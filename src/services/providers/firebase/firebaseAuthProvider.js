@@ -1,0 +1,322 @@
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth'
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { assertFirebaseConfigured } from '../../../firebase/firebaseApp'
+import {
+  applyAuthPersistence,
+  getFirebaseAuth,
+  mapFirebaseAuthError,
+} from '../../../firebase/firebaseAuth'
+import {
+  getFirebaseDb,
+  mapFirestoreError,
+  timestampToIsoDate,
+} from '../../../firebase/firebaseFirestore'
+import { SERVICE_CONFIG } from '../../serviceConfig'
+import {
+  formatRoleLabel,
+  getDashboardPathForRole,
+  normalizeRoleKey,
+} from '../mock/mockAuthProvider'
+
+const VALID_ROLES = new Set(['admin', 'officer', 'citizen'])
+
+let currentFirebaseSession = null
+
+function buildSessionUser(fbUser, profileDoc) {
+  const roleKey = normalizeRoleKey(profileDoc.role)
+  return {
+    id: fbUser.uid,
+    uid: fbUser.uid,
+    fullName: profileDoc.name || fbUser.displayName || fbUser.email,
+    email: profileDoc.email || fbUser.email,
+    phone: profileDoc.phone || '',
+    role: formatRoleLabel(roleKey),
+    roleKey,
+    department:
+      roleKey === 'admin'
+        ? 'Central Command Authority'
+        : roleKey === 'officer'
+          ? profileDoc.assignedZone || 'Traffic Enforcement Unit'
+          : 'Public Portal User',
+    assignedZone: profileDoc.assignedZone || null,
+    badgeNumber: profileDoc.badgeNumber || null,
+    shift: profileDoc.shift || null,
+    address: profileDoc.address || '',
+    accountStatus: String(profileDoc.accountStatus || '').toLowerCase(),
+    status:
+      String(profileDoc.accountStatus || '').toLowerCase() === 'active'
+        ? 'Active'
+        : profileDoc.accountStatus || 'Inactive',
+    emailVerified: Boolean(fbUser.emailVerified),
+    registrationDate: timestampToIsoDate(profileDoc.createdAt),
+  }
+}
+
+async function fetchAndValidateFirestoreProfile(fbUser) {
+  const db = getFirebaseDb()
+  if (!db) {
+    throw new Error('Cloud Firestore is not initialized. Check Firebase environment variables.')
+  }
+
+  const userRef = doc(db, SERVICE_CONFIG.COLLECTION_NAMES.USERS, fbUser.uid)
+  const snap = await getDoc(userRef)
+
+  if (!snap.exists()) {
+    return {
+      ok: false,
+      error:
+        'Account provisioning incomplete: no Firestore profile exists for this Firebase UID. Please contact an administrator.',
+    }
+  }
+
+  const data = snap.data()
+  const roleKey = normalizeRoleKey(data.role)
+  if (!VALID_ROLES.has(roleKey)) {
+    return {
+      ok: false,
+      error:
+        'Access denied: account role is unprovisioned or unrecognized. Contact an administrator.',
+    }
+  }
+
+  const accountStatus = String(data.accountStatus || '').trim().toLowerCase()
+  if (accountStatus !== 'active') {
+    return {
+      ok: false,
+      error: `Access denied: your account status is "${data.accountStatus || 'inactive'}". Active status is required.`,
+    }
+  }
+
+  return {
+    ok: true,
+    session: {
+      user: buildSessionUser(fbUser, data),
+      issuedAt: new Date().toISOString(),
+      mode: 'Firebase Auth + Firestore (Spark)',
+    },
+  }
+}
+
+export const firebaseAuthProvider = {
+  /**
+   * Public Citizen Registration using Firebase Auth + Firestore users/{uid}.
+   * Hard-codes role = 'citizen' and never accepts privileged roles from client input.
+   */
+  async registerCitizen({ fullName, email, phone, password }) {
+    try {
+      assertFirebaseConfigured()
+      const auth = getFirebaseAuth()
+      const db = getFirebaseDb()
+      if (!auth || !db) {
+        return {
+          success: false,
+          error: 'Firebase Authentication or Firestore is not configured.',
+        }
+      }
+
+      const normalizedEmail = (email || '').trim().toLowerCase()
+      const credential = await createUserWithEmailAndPassword(
+        auth,
+        normalizedEmail,
+        password
+      )
+      const fbUser = credential.user
+
+      // Always create users/{uid} with strict role: 'citizen'
+      await setDoc(doc(db, SERVICE_CONFIG.COLLECTION_NAMES.USERS, fbUser.uid), {
+        uid: fbUser.uid,
+        name: fullName.trim(),
+        email: normalizedEmail,
+        phone: phone.trim(),
+        role: 'citizen',
+        accountStatus: 'active',
+        assignedZone: null,
+        address: '',
+        emailVerified: Boolean(fbUser.emailVerified),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+
+      let verificationSent = false
+      try {
+        await sendEmailVerification(fbUser)
+        verificationSent = true
+      } catch {
+        // Do not fail registration if verification email dispatch throttles
+      }
+
+      // Sign out so user completes verification or signs in explicitly via LoginPage
+      await signOut(auth)
+      currentFirebaseSession = null
+
+      return {
+        success: true,
+        data: {
+          id: fbUser.uid,
+          uid: fbUser.uid,
+          fullName: fullName.trim(),
+          email: normalizedEmail,
+          phone: phone.trim(),
+          role: 'Citizen',
+          roleKey: 'citizen',
+        },
+        message: verificationSent
+          ? `Citizen account created in Firebase (${normalizedEmail}). A verification email was sent—please verify your email and sign in.`
+          : `Citizen account created in Firebase (${normalizedEmail}). You may now sign in.`,
+        isSimulation: false,
+      }
+    } catch (error) {
+      return {
+        success: false,
+        error: error?.code?.startsWith('auth/')
+          ? mapFirebaseAuthError(error)
+          : mapFirestoreError(error, 'Failed to complete Firebase Citizen registration.'),
+        isSimulation: false,
+      }
+    }
+  },
+
+  /**
+   * Signs in with Firebase Auth, verifies users/{uid} profile & active status,
+   * and reads the authoritative role strictly from Firestore.
+   */
+  async login({ email, password, rememberMe = false }) {
+    try {
+      assertFirebaseConfigured()
+      const auth = getFirebaseAuth()
+      if (!auth) {
+        return { success: false, error: 'Firebase Authentication is not configured.' }
+      }
+
+      await applyAuthPersistence(rememberMe)
+      const normalizedEmail = (email || '').trim().toLowerCase()
+      const credential = await signInWithEmailAndPassword(
+        auth,
+        normalizedEmail,
+        password
+      )
+
+      const profileCheck = await fetchAndValidateFirestoreProfile(credential.user)
+      if (!profileCheck.ok) {
+        await signOut(auth)
+        currentFirebaseSession = null
+        return {
+          success: false,
+          error: profileCheck.error,
+          isSimulation: false,
+        }
+      }
+
+      currentFirebaseSession = profileCheck.session
+      return {
+        success: true,
+        data: profileCheck.session,
+        redirectTo: getDashboardPathForRole(profileCheck.session.user.roleKey),
+        message: `Signed in as ${profileCheck.session.user.fullName} (${profileCheck.session.user.role}).`,
+        isSimulation: false,
+      }
+    } catch (error) {
+      return {
+        success: false,
+        error: error?.code?.startsWith('auth/')
+          ? mapFirebaseAuthError(error)
+          : mapFirestoreError(error, 'Unable to sign in with Firebase Authentication.'),
+        isSimulation: false,
+      }
+    }
+  },
+
+  async loginAsDemoRole() {
+    return {
+      success: false,
+      error:
+        'One-click demo role switching is disabled in Firebase mode. Sign in with real Firebase credentials.',
+      isSimulation: false,
+    }
+  },
+
+  async requestPasswordReset(email) {
+    try {
+      assertFirebaseConfigured()
+      const auth = getFirebaseAuth()
+      const normalizedEmail = (email || '').trim().toLowerCase()
+      await sendPasswordResetEmail(auth, normalizedEmail)
+      return {
+        success: true,
+        data: { email: normalizedEmail },
+        message: `Password reset email sent to ${normalizedEmail} via Firebase Authentication.`,
+        isSimulation: false,
+      }
+    } catch (error) {
+      return {
+        success: false,
+        error: mapFirebaseAuthError(error),
+        isSimulation: false,
+      }
+    }
+  },
+
+  getCurrentSession() {
+    return currentFirebaseSession
+  },
+
+  /**
+   * Restores and tracks authenticated session via Firebase onAuthStateChanged.
+   * Rejects missing profiles, unknown roles, and inactive accounts.
+   */
+  subscribeToAuthState(callback) {
+    try {
+      assertFirebaseConfigured()
+    } catch (configError) {
+      currentFirebaseSession = null
+      callback(null, configError.message)
+      return () => {}
+    }
+
+    const auth = getFirebaseAuth()
+    if (!auth) {
+      currentFirebaseSession = null
+      callback(null, 'Firebase Authentication is not configured.')
+      return () => {}
+    }
+
+    return onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        currentFirebaseSession = null
+        callback(null, null)
+        return
+      }
+
+      try {
+        const profileCheck = await fetchAndValidateFirestoreProfile(fbUser)
+        if (!profileCheck.ok) {
+          await signOut(auth)
+          currentFirebaseSession = null
+          callback(null, profileCheck.error)
+          return
+        }
+        currentFirebaseSession = profileCheck.session
+        callback(profileCheck.session, null)
+      } catch (error) {
+        currentFirebaseSession = null
+        callback(null, mapFirestoreError(error, 'Unable to load user profile from Firestore.'))
+      }
+    })
+  },
+
+  async logout() {
+    const auth = getFirebaseAuth()
+    if (auth) {
+      await signOut(auth)
+    }
+    currentFirebaseSession = null
+    return { success: true, isSimulation: false }
+  },
+}

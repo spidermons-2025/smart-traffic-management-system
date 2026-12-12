@@ -1,0 +1,853 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures for the
+// Smart Traffic Violation & Road Safety Management System:
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, == uid) - Firebase Auth UID
+//   - name: string (required, 1..100 chars) - Full display name
+//   - email: string (required, valid email, <= 254 chars) - User email
+//   - phone: string (optional on legacy/admin-seeded officer docs, required on client signup, <= 30 chars)
+//   - role: string (required, immutable on client updates, enum: 'citizen' | 'officer' | 'admin')
+//   - accountStatus: string (required, enum: 'active' | 'inactive' | 'suspended')
+//   - assignedZone: string | null (optional, <= 100 chars) - Officer enforcement zone
+//   - badgeNumber: string | null (optional, <= 50 chars) - Officer badge identifier
+//   - shift: string | null (optional, <= 50 chars) - Officer duty shift
+//   - address: string | null (optional, <= 300 chars) - Postal address
+//   - emailVerified: bool (optional) - Email verification flag
+//   - createdAt: timestamp (optional on pre-seeded docs, immutable when present)
+//   - updatedAt: timestamp (required on writes)
+//
+// Collection: vehicles
+// Document ID: {vehicleId}
+// Fields:
+//   - vehicleId: string (required, immutable, == vehicleId, 1..64 chars)
+//   - ownerId: string (required, immutable, 1..128 chars) - Citizen owner UID
+//   - registrationNumber: string (required, 4..20 chars)
+//   - normalizedRegistrationNumber: string (required, 4..20 chars)
+//   - vehicleType: string (required, enum: 'Motorcycle' | 'Scooter' | 'Car' | 'Bus' | 'Truck' | 'Other')
+//   - manufacturer: string (required, 2..50 chars)
+//   - model: string (required, 1..60 chars)
+//   - color: string (required, 2..30 chars)
+//   - fuelType: string (required, enum: 'Petrol' | 'Diesel' | 'Electric' | 'CNG' | 'Hybrid' | 'Other')
+//   - registrationDate: string (required, YYYY-MM-DD)
+//   - status: string (required, enum: 'Pending Verification' | 'Verified' | 'Rejected' | 'Suspended')
+//   - rejectionReason: string (optional, <= 300 chars; >= 5 chars when Rejected)
+//   - verifiedAt: timestamp | null (optional)
+//   - verifiedBy: string | null (optional, <= 128 chars)
+//   - insuranceStatus: string (optional, <= 50 chars)
+//   - pucStatus: string (optional, <= 50 chars)
+//   - isDemonstrationData: bool (optional)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: violationTypes
+// Document ID: {violationTypeId}
+// Fields:
+//   - violationTypeId: string (required, immutable, == violationTypeId, 1..64 chars)
+//   - name: string (required, 3..60 chars)
+//   - description: string (required, 10..500 chars)
+//   - vehicleCategory: string (required, enum: 'All Vehicles' | 'Two-Wheeler' | 'Four-Wheeler' | 'Heavy Vehicle')
+//   - fineAmount: number (required, 50..50000)
+//   - defaultFineAmount: number (optional, 50..50000)
+//   - legalReference: string (required, <= 120 chars)
+//   - severity: string (required, enum: 'Low' | 'Medium' | 'High' | 'Critical')
+//   - status: string (required, enum: 'Active' | 'Inactive')
+//   - isDemonstrationData: bool (optional)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: violations
+// Document ID: {violationId}
+// Fields:
+//   - violationId: string (required, immutable, == violationId, 1..64 chars)
+//   - vehicleId: string (required, immutable, 1..64 chars)
+//   - ownerId: string (required, immutable, 1..128 chars)
+//   - violationTypeId: string (required, immutable, 1..64 chars)
+//   - violationType: string (required, 1..80 chars)
+//   - registrationNumber: string (required, 4..20 chars)
+//   - location: string (required, 3..200 chars)
+//   - latitude: number | null (optional)
+//   - longitude: number | null (optional)
+//   - violationDate: string (required, YYYY-MM-DD)
+//   - violationTime: string (required, HH:MM)
+//   - description: string (required, 10..1000 chars)
+//   - evidenceReference: string (required, 1..200 chars)
+//   - evidenceUrl: string (required, '' or valid http/https URL, <= 500 chars)
+//   - evidenceType: string (required, 1..60 chars)
+//   - reportedBy: string (required, 1..100 chars)
+//   - createdByOfficerId: string | null (required, immutable, <= 128 chars)
+//   - assignedOfficerId: string | null (required, <= 128 chars)
+//   - detectionSource: string (required, 1..60 chars)
+//   - detectionConfidence: number | null (optional, 0..100)
+//   - reviewStatus: string (required, enum: 'Pending Review' | 'Assigned' | 'Under Review' | 'Approved' | 'Rejected' | 'Challan Issued')
+//   - citizenNotes: string (required, <= 500 chars)
+//   - rejectionReason: string (optional, <= 500 chars; >= 5 chars when Rejected)
+//   - reviewedBy: string | null (required, <= 128 chars)
+//   - reviewedAt: timestamp | null (required)
+//   - fineAmountSnapshot: number (required, immutable, > 0 && <= 100000)
+//   - isDemonstrationData: bool (optional)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: violationPrivateNotes
+// Document ID: {violationId}
+// Fields:
+//   - violationId: string (required, immutable, == violationId, 1..64 chars)
+//   - officerId: string (required, 1..128 chars)
+//   - reviewNotes: string (required, 1..2000 chars)
+//   - updatedAt: timestamp (required)
+//
+// Collection: challans
+// Document ID: {challanId} (must equal 'CHL-' + violationId)
+// Fields:
+//   - challanId: string (required, immutable, == challanId, 1..64 chars)
+//   - challanNumber: string (required, immutable, 1..40 chars)
+//   - violationId: string (required, immutable, 1..64 chars)
+//   - vehicleId: string (required, immutable, 1..64 chars)
+//   - ownerId: string (required, immutable, 1..128 chars)
+//   - registrationNumber: string (required, 4..20 chars)
+//   - violationTypeId: string (required, 1..64 chars)
+//   - violationType: string (required, <= 80 chars)
+//   - violationDescription: string (required, <= 1000 chars)
+//   - location: string (required, <= 200 chars)
+//   - fineAmount: number (required, immutable, > 0 && <= 100000)
+//   - status: string (required, enum: 'Pending Payment' | 'Paid' | 'Cancelled')
+//   - issuedAt: timestamp (required, immutable)
+//   - dueAt: string (required, <= 30 chars)
+//   - createdBy: string (required, immutable, 1..128 chars)
+//   - cancellationReason: string (required, <= 300 chars; >= 5 chars when Cancelled)
+//   - cancelledAt: timestamp | null (required)
+//   - cancelledBy: string | null (optional, <= 128 chars)
+//   - paidAt: timestamp | null (required)
+//   - paymentId: string | null (required, <= 64 chars)
+//   - isDemonstrationData: bool (optional)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: payments
+// Document ID: {paymentId}
+// Fields:
+//   - paymentId: string (required, immutable, == paymentId, 1..64 chars)
+//   - transactionId: string (required, immutable, 1..64 chars)
+//   - challanId: string (required, immutable, 1..64 chars)
+//   - challanNumber: string (required, immutable, 1..40 chars)
+//   - ownerId: string (required, immutable, 1..128 chars)
+//   - registrationNumber: string (required, 4..20 chars)
+//   - amount: number (required, immutable, > 0 && <= 100000)
+//   - paymentMethod: string (required, immutable, enum: 'UPI Demo' | 'Card Demo' | 'Net Banking Demo')
+//   - paymentStatus: string (required, enum: 'Initiated' | 'Successful' | 'Failed')
+//   - initiatedAt: timestamp (required, immutable)
+//   - completedAt: timestamp | null (required)
+//   - failureReason: string | null (required, <= 300 chars)
+//   - receiptNumber: string | null (required, <= 64 chars)
+//   - demoOnly: bool (required, == true)
+//   - isDemonstrationData: bool (optional)
+//
+// Collection: notifications
+// Document ID: {notificationId}
+// Fields:
+//   - notificationId: string (required, immutable, == notificationId, 1..64 chars)
+//   - userId: string (required, immutable, 1..128 chars)
+//   - title: string (required, 1..120 chars)
+//   - message: string (required, 1..500 chars)
+//   - type: string (required, enum: 'info' | 'success' | 'warning' | 'error')
+//   - read: bool (required)
+//   - createdAt: timestamp (required, immutable)
+//
+// Collection: activities
+// Document ID: {activityId}
+// Fields:
+//   - activityId: string (required, == activityId, 1..64 chars)
+//   - actorId: string (required, 1..128 chars)
+//   - actorRole: string (required, enum: 'admin' | 'officer' | 'citizen')
+//   - actorName: string (required, <= 100 chars)
+//   - action: string (required, 1..100 chars)
+//   - targetId: string (required, <= 64 chars)
+//   - targetType: string (required, <= 80 chars)
+//   - description: string (required, 1..500 chars)
+//   - createdAt: timestamp (required)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Core Auth & Role Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isActiveUser() {
+      return userExists() && userDoc().data.accountStatus == 'active';
+    }
+
+    function isAdmin() {
+      return isActiveUser() && userDoc().data.role == 'admin';
+    }
+
+    function isOfficer() {
+      return isActiveUser() && userDoc().data.role == 'officer';
+    }
+
+    function isCitizen() {
+      return isActiveUser() && userDoc().data.role == 'citizen';
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    // ===============================================================
+    // Common Validation Helper Functions
+    // ===============================================================
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, field, maxLen) {
+      return !(field in data) || isBoundedString(data[field], maxLen);
+    }
+
+    function isOptionalNullableString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || isBoundedString(data[field], maxLen);
+    }
+
+    function isNullableString(val, minLen, maxLen) {
+      return val == null || isNonEmptyString(val, minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() <= 254 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() <= 500 &&
+             (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches("^\\d{4}-\\d{2}-\\d{2}$");
+    }
+
+    function isValidTimeHHMM(val) {
+      return val is string && val.size() == 5 && val.matches("^\\d{2}:\\d{2}$");
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, uid) {
+      return hasRequiredFields(data, ['uid', 'name', 'email', 'role', 'accountStatus']) &&
+             hasOnlyAllowedFields(data, [
+               'uid', 'name', 'email', 'phone', 'role', 'accountStatus',
+               'assignedZone', 'badgeNumber', 'shift', 'address',
+               'emailVerified', 'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.uid, 1, 128) &&
+             data.uid == uid &&
+             isNonEmptyString(data.name, 1, 100) &&
+             isValidEmail(data.email) &&
+             isOptionalBoundedString(data, 'phone', 30) &&
+             data.role in ['citizen', 'officer', 'admin'] &&
+             data.accountStatus in ['active', 'inactive', 'suspended'] &&
+             isOptionalNullableString(data, 'assignedZone', 100) &&
+             isOptionalNullableString(data, 'badgeNumber', 50) &&
+             isOptionalNullableString(data, 'shift', 50) &&
+             isOptionalNullableString(data, 'address', 300) &&
+             (!('emailVerified' in data) || data.emailVerified is bool) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidVehicle(data, vehicleId) {
+      return hasRequiredFields(data, [
+               'vehicleId', 'ownerId', 'registrationNumber',
+               'normalizedRegistrationNumber', 'vehicleType', 'manufacturer',
+               'model', 'color', 'fuelType', 'registrationDate', 'status',
+               'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'vehicleId', 'ownerId', 'registrationNumber',
+               'normalizedRegistrationNumber', 'vehicleType', 'manufacturer',
+               'model', 'color', 'fuelType', 'registrationDate', 'status',
+               'rejectionReason', 'verifiedAt', 'verifiedBy',
+               'insuranceStatus', 'pucStatus', 'isDemonstrationData',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.vehicleId, 1, 64) &&
+             data.vehicleId == vehicleId &&
+             isNonEmptyString(data.ownerId, 1, 128) &&
+             isNonEmptyString(data.registrationNumber, 4, 20) &&
+             isNonEmptyString(data.normalizedRegistrationNumber, 4, 20) &&
+             data.vehicleType in ['Motorcycle', 'Scooter', 'Car', 'Bus', 'Truck', 'Other'] &&
+             isNonEmptyString(data.manufacturer, 2, 50) &&
+             isNonEmptyString(data.model, 1, 60) &&
+             isNonEmptyString(data.color, 2, 30) &&
+             data.fuelType in ['Petrol', 'Diesel', 'Electric', 'CNG', 'Hybrid', 'Other'] &&
+             isValidIsoDate(data.registrationDate) &&
+             data.status in ['Pending Verification', 'Verified', 'Rejected', 'Suspended'] &&
+             isOptionalBoundedString(data, 'rejectionReason', 300) &&
+             (!('verifiedAt' in data) || data.verifiedAt == null || data.verifiedAt is timestamp) &&
+             isOptionalNullableString(data, 'verifiedBy', 128) &&
+             isOptionalBoundedString(data, 'insuranceStatus', 50) &&
+             isOptionalBoundedString(data, 'pucStatus', 50) &&
+             (!('isDemonstrationData' in data) || data.isDemonstrationData is bool) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidViolationType(data, violationTypeId) {
+      return hasRequiredFields(data, [
+               'violationTypeId', 'name', 'description', 'vehicleCategory',
+               'fineAmount', 'legalReference', 'severity', 'status',
+               'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'violationTypeId', 'name', 'description', 'vehicleCategory',
+               'fineAmount', 'defaultFineAmount', 'legalReference', 'severity',
+               'status', 'isDemonstrationData', 'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.violationTypeId, 1, 64) &&
+             data.violationTypeId == violationTypeId &&
+             isNonEmptyString(data.name, 3, 60) &&
+             isNonEmptyString(data.description, 10, 500) &&
+             data.vehicleCategory in ['All Vehicles', 'Two-Wheeler', 'Four-Wheeler', 'Heavy Vehicle'] &&
+             data.fineAmount is number && data.fineAmount >= 50 && data.fineAmount <= 50000 &&
+             (!('defaultFineAmount' in data) || (data.defaultFineAmount is number && data.defaultFineAmount >= 50 && data.defaultFineAmount <= 50000)) &&
+             isBoundedString(data.legalReference, 120) &&
+             data.severity in ['Low', 'Medium', 'High', 'Critical'] &&
+             data.status in ['Active', 'Inactive'] &&
+             (!('isDemonstrationData' in data) || data.isDemonstrationData is bool) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidViolation(data, violationId) {
+      return hasRequiredFields(data, [
+               'violationId', 'vehicleId', 'ownerId', 'violationTypeId',
+               'violationType', 'registrationNumber', 'location',
+               'violationDate', 'violationTime', 'description',
+               'evidenceReference', 'evidenceUrl', 'evidenceType',
+               'reportedBy', 'createdByOfficerId', 'assignedOfficerId',
+               'detectionSource', 'reviewStatus', 'citizenNotes',
+               'reviewedBy', 'reviewedAt', 'fineAmountSnapshot',
+               'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'violationId', 'vehicleId', 'ownerId', 'violationTypeId',
+               'violationType', 'registrationNumber', 'location', 'latitude',
+               'longitude', 'violationDate', 'violationTime', 'description',
+               'evidenceReference', 'evidenceUrl', 'evidenceType',
+               'reportedBy', 'createdByOfficerId', 'assignedOfficerId',
+               'detectionSource', 'detectionConfidence', 'reviewStatus',
+               'citizenNotes', 'rejectionReason', 'reviewedBy', 'reviewedAt',
+               'fineAmountSnapshot', 'isDemonstrationData', 'createdAt',
+               'updatedAt'
+             ]) &&
+             isNonEmptyString(data.violationId, 1, 64) &&
+             data.violationId == violationId &&
+             isNonEmptyString(data.vehicleId, 1, 64) &&
+             isNonEmptyString(data.ownerId, 1, 128) &&
+             isNonEmptyString(data.violationTypeId, 1, 64) &&
+             isNonEmptyString(data.violationType, 1, 80) &&
+             isNonEmptyString(data.registrationNumber, 4, 20) &&
+             isNonEmptyString(data.location, 3, 200) &&
+             (!('latitude' in data) || data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             isValidIsoDate(data.violationDate) &&
+             isValidTimeHHMM(data.violationTime) &&
+             isNonEmptyString(data.description, 10, 1000) &&
+             isNonEmptyString(data.evidenceReference, 1, 200) &&
+             (data.evidenceUrl == '' || isValidUrl(data.evidenceUrl)) &&
+             isNonEmptyString(data.evidenceType, 1, 60) &&
+             isNonEmptyString(data.reportedBy, 1, 100) &&
+             isNullableString(data.createdByOfficerId, 1, 128) &&
+             isNullableString(data.assignedOfficerId, 1, 128) &&
+             isNonEmptyString(data.detectionSource, 1, 60) &&
+             (!('detectionConfidence' in data) || data.detectionConfidence == null || (data.detectionConfidence is number && data.detectionConfidence >= 0 && data.detectionConfidence <= 100)) &&
+             data.reviewStatus in ['Pending Review', 'Assigned', 'Under Review', 'Approved', 'Rejected', 'Challan Issued'] &&
+             isBoundedString(data.citizenNotes, 500) &&
+             isOptionalBoundedString(data, 'rejectionReason', 500) &&
+             isNullableString(data.reviewedBy, 1, 128) &&
+             (data.reviewedAt == null || data.reviewedAt is timestamp) &&
+             data.fineAmountSnapshot is number && data.fineAmountSnapshot > 0 && data.fineAmountSnapshot <= 100000 &&
+             (!('isDemonstrationData' in data) || data.isDemonstrationData is bool) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidViolationPrivateNote(data, violationId) {
+      return hasRequiredFields(data, ['violationId', 'officerId', 'reviewNotes', 'updatedAt']) &&
+             hasOnlyAllowedFields(data, ['violationId', 'officerId', 'reviewNotes', 'updatedAt']) &&
+             isNonEmptyString(data.violationId, 1, 64) &&
+             data.violationId == violationId &&
+             isNonEmptyString(data.officerId, 1, 128) &&
+             isNonEmptyString(data.reviewNotes, 1, 2000) &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidChallan(data, challanId) {
+      return hasRequiredFields(data, [
+               'challanId', 'challanNumber', 'violationId', 'vehicleId',
+               'ownerId', 'registrationNumber', 'violationTypeId',
+               'violationType', 'violationDescription', 'location',
+               'fineAmount', 'status', 'issuedAt', 'dueAt', 'createdBy',
+               'cancellationReason', 'cancelledAt', 'paidAt', 'paymentId',
+               'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'challanId', 'challanNumber', 'violationId', 'vehicleId',
+               'ownerId', 'registrationNumber', 'violationTypeId',
+               'violationType', 'violationDescription', 'location',
+               'fineAmount', 'status', 'issuedAt', 'dueAt', 'createdBy',
+               'cancellationReason', 'cancelledAt', 'cancelledBy', 'paidAt',
+               'paymentId', 'isDemonstrationData', 'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.challanId, 1, 64) &&
+             data.challanId == challanId &&
+             isNonEmptyString(data.challanNumber, 1, 40) &&
+             isNonEmptyString(data.violationId, 1, 64) &&
+             isNonEmptyString(data.vehicleId, 1, 64) &&
+             isNonEmptyString(data.ownerId, 1, 128) &&
+             isNonEmptyString(data.registrationNumber, 4, 20) &&
+             isNonEmptyString(data.violationTypeId, 1, 64) &&
+             isBoundedString(data.violationType, 80) &&
+             isBoundedString(data.violationDescription, 1000) &&
+             isBoundedString(data.location, 200) &&
+             data.fineAmount is number && data.fineAmount > 0 && data.fineAmount <= 100000 &&
+             data.status in ['Pending Payment', 'Paid', 'Cancelled'] &&
+             data.issuedAt is timestamp &&
+             isBoundedString(data.dueAt, 30) &&
+             isNonEmptyString(data.createdBy, 1, 128) &&
+             isBoundedString(data.cancellationReason, 300) &&
+             (data.cancelledAt == null || data.cancelledAt is timestamp) &&
+             isOptionalNullableString(data, 'cancelledBy', 128) &&
+             (data.paidAt == null || data.paidAt is timestamp) &&
+             isNullableString(data.paymentId, 1, 64) &&
+             (!('isDemonstrationData' in data) || data.isDemonstrationData is bool) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data, paymentId) {
+      return hasRequiredFields(data, [
+               'paymentId', 'transactionId', 'challanId', 'challanNumber',
+               'ownerId', 'registrationNumber', 'amount', 'paymentMethod',
+               'paymentStatus', 'initiatedAt', 'completedAt', 'failureReason',
+               'receiptNumber', 'demoOnly'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'paymentId', 'transactionId', 'challanId', 'challanNumber',
+               'ownerId', 'registrationNumber', 'amount', 'paymentMethod',
+               'paymentStatus', 'initiatedAt', 'completedAt', 'failureReason',
+               'receiptNumber', 'demoOnly', 'isDemonstrationData'
+             ]) &&
+             isNonEmptyString(data.paymentId, 1, 64) &&
+             data.paymentId == paymentId &&
+             isNonEmptyString(data.transactionId, 1, 64) &&
+             isNonEmptyString(data.challanId, 1, 64) &&
+             isNonEmptyString(data.challanNumber, 1, 40) &&
+             isNonEmptyString(data.ownerId, 1, 128) &&
+             isNonEmptyString(data.registrationNumber, 4, 20) &&
+             data.amount is number && data.amount > 0 && data.amount <= 100000 &&
+             data.paymentMethod in ['UPI Demo', 'Card Demo', 'Net Banking Demo'] &&
+             data.paymentStatus in ['Initiated', 'Successful', 'Failed'] &&
+             data.initiatedAt is timestamp &&
+             (data.completedAt == null || data.completedAt is timestamp) &&
+             (data.failureReason == null || isBoundedString(data.failureReason, 300)) &&
+             isNullableString(data.receiptNumber, 1, 64) &&
+             data.demoOnly == true &&
+             (!('isDemonstrationData' in data) || data.isDemonstrationData is bool);
+    }
+
+    function isValidNotification(data, notificationId) {
+      return hasRequiredFields(data, [
+               'notificationId', 'userId', 'title', 'message', 'type', 'read', 'createdAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'notificationId', 'userId', 'title', 'message', 'type', 'read', 'createdAt'
+             ]) &&
+             isNonEmptyString(data.notificationId, 1, 64) &&
+             data.notificationId == notificationId &&
+             isNonEmptyString(data.userId, 1, 128) &&
+             isNonEmptyString(data.title, 1, 120) &&
+             isNonEmptyString(data.message, 1, 500) &&
+             data.type in ['info', 'success', 'warning', 'error'] &&
+             data.read is bool &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidActivity(data, activityId) {
+      return hasRequiredFields(data, [
+               'activityId', 'actorId', 'actorRole', 'actorName',
+               'action', 'targetId', 'targetType', 'description', 'createdAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'activityId', 'actorId', 'actorRole', 'actorName',
+               'action', 'targetId', 'targetType', 'description', 'createdAt'
+             ]) &&
+             isNonEmptyString(data.activityId, 1, 64) &&
+             data.activityId == activityId &&
+             isNonEmptyString(data.actorId, 1, 128) &&
+             data.actorRole in ['admin', 'officer', 'citizen'] &&
+             isBoundedString(data.actorName, 100) &&
+             isNonEmptyString(data.action, 1, 100) &&
+             isBoundedString(data.targetId, 64) &&
+             isBoundedString(data.targetType, 80) &&
+             isNonEmptyString(data.description, 1, 500) &&
+             data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Users collection (contains PII: email, phone, address)
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin() || (isOfficer() && resource.data.role == 'officer');
+      allow list: if isAdmin() || (isOfficer() && resource.data.role == 'officer');
+
+      // Self-registration strictly creates an active 'citizen' profile
+      allow create: if isSignedIn() &&
+                       isOwner(uid) &&
+                       isValidUser(request.resource.data, uid) &&
+                       hasRequiredFields(request.resource.data, [
+                         'uid', 'name', 'email', 'phone', 'role',
+                         'accountStatus', 'address', 'emailVerified',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.uid == request.auth.uid &&
+                       request.resource.data.role == 'citizen' &&
+                       request.resource.data.accountStatus == 'active' &&
+                       request.resource.data.createdAt is timestamp &&
+                       request.resource.data.updatedAt is timestamp;
+
+      // Active owners may update only safe profile fields; Admins may update only officer operational metadata
+      allow update: if (isActiveUser() &&
+                        isOwner(uid) &&
+                        isValidUser(request.resource.data, uid) &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'name', 'phone', 'address', 'emailVerified', 'updatedAt'
+                        ]) &&
+                        request.resource.data.role == resource.data.role &&
+                        request.resource.data.uid == resource.data.uid &&
+                        request.resource.data.accountStatus == resource.data.accountStatus &&
+                        request.resource.data.email == resource.data.email &&
+                        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+                        request.resource.data.updatedAt is timestamp) ||
+                       (isAdmin() &&
+                        resource.data.role == 'officer' &&
+                        isValidUser(request.resource.data, uid) &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'assignedZone', 'badgeNumber', 'shift', 'accountStatus', 'updatedAt'
+                        ]) &&
+                        request.resource.data.role == resource.data.role &&
+                        request.resource.data.uid == resource.data.uid &&
+                        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+                        request.resource.data.updatedAt is timestamp);
+
+      allow delete: if false;
+    }
+
+    // Vehicles registry
+    match /vehicles/{vehicleId} {
+      allow read: if isAdmin() || isOfficer() || (isCitizen() && isOwner(resource.data.ownerId));
+
+      allow create: if isCitizen() &&
+                       isValidVehicle(request.resource.data, vehicleId) &&
+                       request.resource.data.vehicleId == vehicleId &&
+                       request.resource.data.ownerId == request.auth.uid &&
+                       request.resource.data.status == 'Pending Verification';
+
+      allow update: if (isAdmin() &&
+                        isValidVehicle(request.resource.data, vehicleId) &&
+                        areImmutableFieldsUnchanged(['vehicleId', 'ownerId', 'createdAt']) &&
+                        (request.resource.data.status != 'Rejected' ||
+                         ('rejectionReason' in request.resource.data &&
+                          isNonEmptyString(request.resource.data.rejectionReason, 5, 300)))) ||
+                       (isCitizen() &&
+                        isOwner(resource.data.ownerId) &&
+                        isValidVehicle(request.resource.data, vehicleId) &&
+                        resource.data.status == 'Pending Verification' &&
+                        request.resource.data.ownerId == resource.data.ownerId &&
+                        request.resource.data.status == 'Pending Verification' &&
+                        request.resource.data.vehicleId == resource.data.vehicleId &&
+                        areImmutableFieldsUnchanged([
+                          'vehicleId', 'ownerId', 'status', 'verifiedAt',
+                          'verifiedBy', 'rejectionReason', 'createdAt'
+                        ]));
+
+      allow delete: if isCitizen() &&
+                       isOwner(resource.data.ownerId) &&
+                       resource.data.status == 'Pending Verification';
+    }
+
+    // Violation types catalog
+    match /violationTypes/{violationTypeId} {
+      allow read: if isActiveUser();
+
+      allow create: if isAdmin() &&
+                       isValidViolationType(request.resource.data, violationTypeId);
+
+      allow update: if isAdmin() &&
+                       isValidViolationType(request.resource.data, violationTypeId) &&
+                       areImmutableFieldsUnchanged(['violationTypeId', 'createdAt']);
+
+      allow delete: if isAdmin();
+    }
+
+    // Traffic violations queue
+    match /violations/{violationId} {
+      allow read: if isAdmin() || isOfficer() || (isCitizen() && isOwner(resource.data.ownerId));
+
+      // Only officers submit manual violations; self-assignment and pre-approval are forbidden
+      allow create: if isOfficer() &&
+                       isValidViolation(request.resource.data, violationId) &&
+                       request.resource.data.violationId == violationId &&
+                       request.resource.data.createdByOfficerId == request.auth.uid &&
+                       request.resource.data.assignedOfficerId == null &&
+                       request.resource.data.reviewStatus == 'Pending Review' &&
+                       request.resource.data.reviewedBy == null &&
+                       request.resource.data.reviewedAt == null;
+
+      // Admins assign/reassign non-finalized cases; assigned non-creator officers review & finalize
+      allow update: if (isAdmin() &&
+                        !(resource.data.reviewStatus in ['Approved', 'Rejected', 'Challan Issued']) &&
+                        isValidViolation(request.resource.data, violationId) &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'assignedOfficerId', 'reviewStatus', 'updatedAt'
+                        ]) &&
+                        request.resource.data.reviewStatus in ['Pending Review', 'Assigned', 'Under Review'] &&
+                        (request.resource.data.assignedOfficerId == null ||
+                         (request.resource.data.assignedOfficerId != resource.data.createdByOfficerId &&
+                          get(/databases/$(database)/documents/users/$(request.resource.data.assignedOfficerId)).data.role == 'officer'))) ||
+                       (isOfficer() &&
+                        isValidViolation(request.resource.data, violationId) &&
+                        resource.data.assignedOfficerId == request.auth.uid &&
+                        resource.data.createdByOfficerId != request.auth.uid &&
+                        resource.data.reviewStatus in ['Pending Review', 'Assigned', 'Under Review'] &&
+                        request.resource.data.reviewStatus in ['Under Review', 'Approved', 'Rejected'] &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'reviewStatus', 'citizenNotes', 'rejectionReason',
+                          'reviewedBy', 'reviewedAt', 'updatedAt'
+                        ]) &&
+                        request.resource.data.ownerId == resource.data.ownerId &&
+                        request.resource.data.vehicleId == resource.data.vehicleId &&
+                        request.resource.data.createdByOfficerId == resource.data.createdByOfficerId &&
+                        request.resource.data.fineAmountSnapshot == resource.data.fineAmountSnapshot &&
+                        request.resource.data.reviewedBy == request.auth.uid &&
+                        (request.resource.data.reviewStatus != 'Rejected' ||
+                         ('rejectionReason' in request.resource.data &&
+                          isNonEmptyString(request.resource.data.rejectionReason, 5, 500))) &&
+                        (request.resource.data.reviewStatus == 'Under Review' ||
+                         request.resource.data.reviewedAt is timestamp));
+
+      allow delete: if false;
+    }
+
+    // Internal officer review notes (never citizen-readable)
+    match /violationPrivateNotes/{violationId} {
+      allow read: if isAdmin() || isOfficer();
+
+      allow create: if (isAdmin() || isOfficer()) &&
+                       isValidViolationPrivateNote(request.resource.data, violationId) &&
+                       (isAdmin() || request.resource.data.officerId == request.auth.uid);
+
+      allow update: if (isAdmin() || isOfficer()) &&
+                       isValidViolationPrivateNote(request.resource.data, violationId) &&
+                       areImmutableFieldsUnchanged(['violationId']) &&
+                       (isAdmin() || request.resource.data.officerId == request.auth.uid);
+
+      allow delete: if false;
+    }
+
+    // E-Challans (1-to-1 deterministic CHL-{violationId} locked to approved violation)
+    match /challans/{challanId} {
+      allow read: if isAdmin() ||
+                     (isCitizen() && isOwner(resource.data.ownerId)) ||
+                     (isOfficer() && (
+                       resource.data.createdBy == request.auth.uid ||
+                       get(/databases/$(database)/documents/violations/$(resource.data.violationId)).data.assignedOfficerId == request.auth.uid ||
+                       get(/databases/$(database)/documents/violations/$(resource.data.violationId)).data.reviewedBy == request.auth.uid
+                     ));
+
+      allow create: if isOfficer() &&
+                       isValidChallan(request.resource.data, challanId) &&
+                       challanId == ('CHL-' + request.resource.data.violationId) &&
+                       !exists(/databases/$(database)/documents/challans/$(challanId)) &&
+                       request.resource.data.challanId == challanId &&
+                       request.resource.data.status == 'Pending Payment' &&
+                       request.resource.data.createdBy == request.auth.uid &&
+                       request.resource.data.cancelledAt == null &&
+                       request.resource.data.paidAt == null &&
+                       request.resource.data.paymentId == null &&
+                       getAfter(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.reviewStatus == 'Approved' &&
+                       getAfter(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.assignedOfficerId == request.auth.uid &&
+                       request.resource.data.fineAmount == get(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.fineAmountSnapshot &&
+                       request.resource.data.ownerId == get(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.ownerId;
+
+      allow update: if (isAdmin() &&
+                        isValidChallan(request.resource.data, challanId) &&
+                        resource.data.status == 'Pending Payment' &&
+                        request.resource.data.status == 'Cancelled' &&
+                        request.resource.data.cancellationReason is string &&
+                        request.resource.data.cancellationReason.size() >= 5 &&
+                        request.resource.data.cancelledAt is timestamp &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'status', 'cancellationReason', 'cancelledAt', 'cancelledBy', 'updatedAt'
+                        ]) &&
+                        request.resource.data.fineAmount == resource.data.fineAmount &&
+                        request.resource.data.ownerId == resource.data.ownerId &&
+                        request.resource.data.violationId == resource.data.violationId &&
+                        areImmutableFieldsUnchanged([
+                          'challanId', 'challanNumber', 'violationId', 'vehicleId',
+                          'ownerId', 'fineAmount', 'createdBy', 'issuedAt',
+                          'createdAt', 'paidAt', 'paymentId'
+                        ])) ||
+                       (isCitizen() &&
+                        isOwner(resource.data.ownerId) &&
+                        isValidChallan(request.resource.data, challanId) &&
+                        resource.data.status == 'Pending Payment' &&
+                        request.resource.data.status == 'Paid' &&
+                        request.resource.data.paymentId is string &&
+                        request.resource.data.paidAt is timestamp &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'status', 'paidAt', 'paymentId', 'updatedAt'
+                        ]) &&
+                        request.resource.data.fineAmount == resource.data.fineAmount &&
+                        request.resource.data.ownerId == resource.data.ownerId &&
+                        request.resource.data.violationId == resource.data.violationId &&
+                        areImmutableFieldsUnchanged([
+                          'challanId', 'challanNumber', 'violationId', 'vehicleId',
+                          'ownerId', 'fineAmount', 'createdBy', 'issuedAt',
+                          'createdAt', 'cancellationReason', 'cancelledAt'
+                        ]) &&
+                        getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.paymentStatus == 'Successful' &&
+                        getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.ownerId == request.auth.uid &&
+                        getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.challanId == challanId &&
+                        getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.amount == resource.data.fineAmount);
+
+      allow delete: if false;
+    }
+
+    // Demo payments (strictly coupled to owned Pending Payment challan)
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || (isCitizen() && isOwner(resource.data.ownerId));
+
+      allow create: if isCitizen() &&
+                       isValidPayment(request.resource.data, paymentId) &&
+                       request.resource.data.paymentId == paymentId &&
+                       request.resource.data.ownerId == request.auth.uid &&
+                       request.resource.data.paymentStatus == 'Initiated' &&
+                       request.resource.data.completedAt == null &&
+                       request.resource.data.receiptNumber == null &&
+                       request.resource.data.demoOnly == true &&
+                       get(/databases/$(database)/documents/challans/$(request.resource.data.challanId)).data.ownerId == request.auth.uid &&
+                       get(/databases/$(database)/documents/challans/$(request.resource.data.challanId)).data.status == 'Pending Payment' &&
+                       get(/databases/$(database)/documents/challans/$(request.resource.data.challanId)).data.fineAmount == request.resource.data.amount;
+
+      allow update: if isCitizen() &&
+                       isOwner(resource.data.ownerId) &&
+                       isValidPayment(request.resource.data, paymentId) &&
+                       resource.data.paymentStatus == 'Initiated' &&
+                       request.resource.data.ownerId == resource.data.ownerId &&
+                       request.resource.data.challanId == resource.data.challanId &&
+                       request.resource.data.amount == resource.data.amount &&
+                       request.resource.data.demoOnly == true &&
+                       areImmutableFieldsUnchanged([
+                         'paymentId', 'transactionId', 'challanId', 'challanNumber',
+                         'ownerId', 'registrationNumber', 'amount', 'paymentMethod',
+                         'initiatedAt', 'demoOnly'
+                       ]) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'paymentStatus', 'completedAt', 'failureReason', 'receiptNumber'
+                       ]) &&
+                       (
+                         (request.resource.data.paymentStatus == 'Successful' &&
+                          request.resource.data.receiptNumber is string &&
+                          request.resource.data.completedAt is timestamp &&
+                          request.resource.data.failureReason == null &&
+                          getAfter(/databases/$(database)/documents/challans/$(resource.data.challanId)).data.status == 'Paid' &&
+                          getAfter(/databases/$(database)/documents/challans/$(resource.data.challanId)).data.paymentId == paymentId) ||
+                         (request.resource.data.paymentStatus == 'Failed' &&
+                          request.resource.data.receiptNumber == null &&
+                          request.resource.data.completedAt is timestamp)
+                       );
+
+      allow delete: if false;
+    }
+
+    // Per-user notifications
+    match /notifications/{notificationId} {
+      allow read: if isActiveUser() && isOwner(resource.data.userId);
+
+      allow create: if (isAdmin() || isOfficer() || (isCitizen() && isOwner(request.resource.data.userId))) &&
+                       isValidNotification(request.resource.data, notificationId) &&
+                       request.resource.data.read == false;
+
+      allow update: if isActiveUser() &&
+                       isOwner(resource.data.userId) &&
+                       isValidNotification(request.resource.data, notificationId) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
+                       request.resource.data.read == true;
+
+      allow delete: if false;
+    }
+
+    // Append-only audit activities
+    match /activities/{activityId} {
+      allow read: if isAdmin();
+
+      allow create: if isActiveUser() &&
+                       isValidActivity(request.resource.data, activityId) &&
+                       request.resource.data.actorId == request.auth.uid &&
+                       request.resource.data.actorRole == userDoc().data.role;
+
+      allow update, delete: if false;
+    }
+
+    // Default deny fallback
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

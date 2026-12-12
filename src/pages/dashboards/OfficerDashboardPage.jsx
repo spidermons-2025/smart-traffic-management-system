@@ -1,0 +1,1800 @@
+import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import {
+  BarChart3,
+  Camera,
+  Car,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  Eye,
+  FilePlus2,
+  FileText,
+  LayoutDashboard,
+  Lock,
+  MessageSquarePlus,
+  Search,
+  ShieldAlert,
+  Timer,
+  Upload,
+  UserCircle,
+  XCircle,
+} from 'lucide-react'
+import { DigitalChallanModal } from '../../components/challans/DigitalChallanModal'
+import { DataTable } from '../../components/dashboard/DataTable'
+import { StatCard } from '../../components/dashboard/StatCard'
+import { StatusBadge } from '../../components/dashboard/StatusBadge'
+import { Alert } from '../../components/ui/Alert'
+import { Badge } from '../../components/ui/Badge'
+import { Button } from '../../components/ui/Button'
+import { InputField } from '../../components/ui/InputField'
+import { VehicleDetailsModal } from '../../components/vehicles/VehicleDetailsModal'
+import { ViolationDetailsModal } from '../../components/violations/ViolationDetailsModal'
+import { useAuth } from '../../context/useAuth'
+import { DashboardLayout } from '../../layouts/DashboardLayout'
+import { CHALLAN_STATUSES } from '../../mockData/mockChallans'
+import { analyticsService } from '../../services/analyticsService'
+import { dashboardDataService } from '../../services/dashboardDataService'
+import {
+  EVIDENCE_TYPES,
+  evidenceStorageService,
+  SAMPLE_EVIDENCE_PRESETS,
+} from '../../services/evidenceStorageService'
+import { SERVICE_CONFIG } from '../../services/serviceConfig'
+import { validateManualViolationForm } from '../../utils/validation'
+
+const SECTION_TITLES = {
+  overview: 'Overview',
+  'report-violation': 'Report Violation',
+  assigned: 'Assigned Violations',
+  pending: 'Pending Reviews',
+  approved: 'Approved Cases',
+  rejected: 'Rejected Cases',
+  challans: 'Issued Challans',
+  analytics: 'Performance Analytics',
+  vehicles: 'Vehicle Lookup',
+  profile: 'Profile',
+}
+
+/**
+ * Traffic Officer Enforcement Dashboard featuring a live mock review queue
+ * (View Evidence, Approve, Reject, Add Review Notes) and Issued Challans tracking.
+ */
+export function OfficerDashboardPage() {
+  const { section = 'overview' } = useParams()
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const activeSection = SECTION_TITLES[section] ? section : 'overview'
+
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [officerData, setOfficerData] = useState(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [challanSearch, setChallanSearch] = useState('')
+  const [challanStatusFilter, setChallanStatusFilter] = useState('all')
+  const [selectedChallanDetails, setSelectedChallanDetails] = useState(null)
+  const [selectedViolationDetails, setSelectedViolationDetails] = useState(null)
+  const [actionBanner, setActionBanner] = useState(null)
+  const [isMutating, setIsMutating] = useState(false)
+  const [inlineNotes, setInlineNotes] = useState({})
+  const [refreshTick, setRefreshTick] = useState(0)
+
+  // Phase 6 Officer Performance Analytics state
+  const [analyticsTimeRange, setAnalyticsTimeRange] = useState('all')
+  const [officerAnalytics, setOfficerAnalytics] = useState(null)
+
+  // Read-only Vehicle Lookup state
+  const [vehicleQuery, setVehicleQuery] = useState('')
+  const [vehicleResults, setVehicleResults] = useState([])
+  const [vehicleLookupLoading, setVehicleLookupLoading] = useState(true)
+  const [selectedVehicleDetails, setSelectedVehicleDetails] = useState(null)
+
+  // Phase 4 Manual Violation Reporting state
+  const [activeViolationTypes, setActiveViolationTypes] = useState([])
+  const [reportVehicleSearch, setReportVehicleSearch] = useState('')
+  const [reportVehicleMatches, setReportVehicleMatches] = useState([])
+  const [selectedReportVehicle, setSelectedReportVehicle] = useState(null)
+  const [reportForm, setReportForm] = useState({
+    violationTypeId: '',
+    violationDate: SERVICE_CONFIG.TODAY_DATE_PREFIX,
+    violationTime: '12:00',
+    location: '',
+    description: '',
+    evidenceType: 'Officer Photo',
+    evidencePresetId: SAMPLE_EVIDENCE_PRESETS[0].id,
+    optionalNotes: '',
+  })
+  const [uploadedEvidence, setUploadedEvidence] = useState(null)
+  const [uploadError, setUploadError] = useState('')
+  const [reportFieldErrors, setReportFieldErrors] = useState({})
+  const [reportSubmitBanner, setReportSubmitBanner] = useState(null)
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false)
+
+  const loadOfficerData = () => {
+    setLoading(true)
+    setError('')
+    setRefreshTick((t) => t + 1)
+  }
+
+  useEffect(() => {
+    if (!user) return
+    let active = true
+    Promise.all([
+      dashboardDataService.getOfficerDashboardData(user.id),
+      analyticsService.getOfficerPerformanceAnalytics(user, {
+        timeRange: analyticsTimeRange,
+      }),
+    ])
+      .then(([data, perfAnalytics]) => {
+        if (!active) return
+        setOfficerData(data)
+        setOfficerAnalytics(perfAnalytics)
+        setError('')
+        setLoading(false)
+      })
+      .catch(() => {
+        if (!active) return
+        setError('Unable to load Traffic Officer mock queue.')
+        setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [user, analyticsTimeRange, refreshTick])
+
+  useEffect(() => {
+    let active = true
+    dashboardDataService
+      .searchVehicles({ query: vehicleQuery })
+      .then((results) => {
+        if (!active) return
+        setVehicleResults(results)
+        setVehicleLookupLoading(false)
+      })
+      .catch(() => {
+        if (!active) return
+        setVehicleLookupLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [vehicleQuery, refreshTick])
+
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      dashboardDataService.getViolationTypes({ status: 'Active' }),
+      dashboardDataService.searchVehicles({ query: reportVehicleSearch }),
+    ]).then(([types, vehicles]) => {
+      if (!active) return
+      setActiveViolationTypes(types)
+      setReportVehicleMatches(vehicles)
+      setReportForm((prev) =>
+        prev.violationTypeId || !types.length
+          ? prev
+          : { ...prev, violationTypeId: types[0].typeId }
+      )
+    })
+    return () => {
+      active = false
+    }
+  }, [reportVehicleSearch, refreshTick])
+
+  const navItems = [
+    { label: 'Overview', to: '/dashboard/officer', end: true, icon: LayoutDashboard },
+    {
+      label: 'Report Violation',
+      to: '/dashboard/officer/report-violation',
+      icon: FilePlus2,
+    },
+    { label: 'Assigned Violations', to: '/dashboard/officer/assigned', icon: ShieldAlert },
+    {
+      label: 'Pending Reviews',
+      to: '/dashboard/officer/pending',
+      icon: Clock,
+      badge: officerData?.metrics?.pendingReviews || 0,
+    },
+    { label: 'Approved Cases', to: '/dashboard/officer/approved', icon: CheckCircle2 },
+    { label: 'Rejected Cases', to: '/dashboard/officer/rejected', icon: XCircle },
+    { label: 'Issued Challans', to: '/dashboard/officer/challans', icon: FileText },
+    { label: 'Performance Analytics', to: '/dashboard/officer/analytics', icon: BarChart3 },
+    { label: 'Vehicle Lookup', to: '/dashboard/officer/vehicles', icon: Car },
+    { label: 'Profile', to: '/dashboard/officer/profile', icon: UserCircle },
+  ]
+
+  const handleApproveViolation = async (violationId, notesPayload = {}) => {
+    setIsMutating(true)
+    const result = await dashboardDataService.approveViolation(
+      violationId,
+      {
+        reviewNotes:
+          notesPayload.reviewNotes !== undefined
+            ? notesPayload.reviewNotes
+            : inlineNotes[violationId] || '',
+        citizenNotes: notesPayload.citizenNotes || '',
+      },
+      user
+    )
+    setIsMutating(false)
+
+    if (!result.success) {
+      setActionBanner({
+        type: 'error',
+        title: 'Approval Blocked',
+        message: result.error,
+      })
+      return
+    }
+
+    setSelectedViolationDetails(null)
+    setActionBanner({
+      type: 'success',
+      title: 'Violation Approved',
+      message: result.message,
+    })
+    setRefreshTick((t) => t + 1)
+  }
+
+  const handleRejectViolation = async (violationId, payload) => {
+    setIsMutating(true)
+    const result = await dashboardDataService.rejectViolation(
+      violationId,
+      payload,
+      user
+    )
+    setIsMutating(false)
+
+    if (!result.success) {
+      setActionBanner({
+        type: 'error',
+        title: 'Rejection Failed',
+        message: result.error,
+      })
+      return
+    }
+
+    setSelectedViolationDetails(null)
+    setActionBanner({
+      type: 'success',
+      title: 'Violation Rejected',
+      message: result.message,
+    })
+    setRefreshTick((t) => t + 1)
+  }
+
+  const handleMarkUnderReview = async (violationId, payload) => {
+    setIsMutating(true)
+    const result = await dashboardDataService.markViolationUnderReview(
+      violationId,
+      payload,
+      user
+    )
+    setIsMutating(false)
+
+    if (!result.success) {
+      setActionBanner({
+        type: 'error',
+        title: 'Update Failed',
+        message: result.error,
+      })
+      return
+    }
+
+    setSelectedViolationDetails(result.data)
+    setActionBanner({
+      type: 'info',
+      title: 'Marked Under Review',
+      message: result.message,
+    })
+    setRefreshTick((t) => t + 1)
+  }
+
+  const handleLocalEvidenceChange = (event) => {
+    setUploadError('')
+    const file = event.target.files?.[0]
+    if (!file) return
+    const result = evidenceStorageService.registerLocalImageUpload(file)
+    if (!result.success) {
+      setUploadError(result.error)
+      return
+    }
+    setUploadedEvidence(result.data)
+  }
+
+  const handleReportSubmit = async (event) => {
+    event.preventDefault()
+    setReportSubmitBanner(null)
+
+    const payload = {
+      vehicleId: selectedReportVehicle?.vehicleId || '',
+      violationTypeId: reportForm.violationTypeId,
+      violationDate: reportForm.violationDate,
+      violationTime: reportForm.violationTime,
+      location: reportForm.location,
+      description: reportForm.description,
+      evidenceType: reportForm.evidenceType,
+      evidenceRefId: uploadedEvidence?.evidenceId || null,
+      evidenceFileName: uploadedEvidence?.fileName || '',
+      cameraCode:
+        SAMPLE_EVIDENCE_PRESETS.find((p) => p.id === reportForm.evidencePresetId)
+          ?.cameraCode || 'MANUAL-REPORT',
+      optionalNotes: reportForm.optionalNotes,
+    }
+
+    const validation = validateManualViolationForm(payload)
+    if (!validation.isValid) {
+      setReportFieldErrors(validation.errors)
+      setReportSubmitBanner({
+        type: 'error',
+        title: 'Please complete all required fields',
+        message: 'Resolve the highlighted errors before submitting the report.',
+      })
+      return
+    }
+
+    setReportFieldErrors({})
+    setIsSubmittingReport(true)
+    const result = await dashboardDataService.createManualViolation(payload, user)
+    setIsSubmittingReport(false)
+
+    if (!result.success) {
+      setReportSubmitBanner({
+        type: 'error',
+        title: 'Report Submission Failed',
+        message: result.error,
+      })
+      if (result.fieldErrors) setReportFieldErrors(result.fieldErrors)
+      return
+    }
+
+    setReportSubmitBanner({
+      type: 'success',
+      title: `Violation Reported: ${result.data.violationId}`,
+      message: `${result.message} Because you submitted this report, an administrator will assign another independent officer to review it.`,
+    })
+    setSelectedReportVehicle(null)
+    setUploadedEvidence(null)
+    setReportForm((prev) => ({
+      ...prev,
+      location: '',
+      description: '',
+      optionalNotes: '',
+    }))
+    setRefreshTick((t) => t + 1)
+  }
+
+  const filterBySearch = (rows) => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return rows
+    return rows.filter(
+      (item) =>
+        item.id.toLowerCase().includes(q) ||
+        item.registrationNumber.toLowerCase().includes(q) ||
+        item.violationType.toLowerCase().includes(q) ||
+        item.location.toLowerCase().includes(q)
+    )
+  }
+
+  const renderReviewQueueCards = (rows, emptyTitle, emptyDescription) => {
+    const filtered = filterBySearch(rows)
+    if (loading) return <DataTable loading rows={[]} />
+    if (error) return <DataTable error={error} onRetry={loadOfficerData} rows={[]} />
+    if (!filtered.length) {
+      return (
+        <DataTable
+          rows={[]}
+          emptyTitle={emptyTitle}
+          emptyDescription={emptyDescription}
+        />
+      )
+    }
+
+    return (
+      <div className="space-y-4">
+        {filtered.map((record) => {
+          const isActionable = ['Pending Review', 'Assigned', 'Under Review'].includes(
+            record.reviewStatus
+          )
+          const isSelfSubmitted =
+            Boolean(record.createdByOfficerId) &&
+            record.createdByOfficerId === officerData?.officerProfile?.id
+
+          return (
+            <article
+              key={record.violationId}
+              className="rounded-lg border border-slate-200 bg-white p-5 transition-colors hover:border-slate-300"
+            >
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-center">
+                {/* Evidence Thumbnail */}
+                <div className="lg:col-span-4">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedViolationDetails(record)}
+                    className="group relative block w-full overflow-hidden rounded-md border border-slate-200 bg-slate-900 text-left cursor-pointer"
+                  >
+                    <img
+                      src={record.evidenceImage}
+                      alt={`Sample evidence for ${record.registrationNumber}`}
+                      className="w-full h-auto block"
+                    />
+                    <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded bg-[#101B2D]/90 px-2 py-1 text-[11px] font-medium text-white group-hover:bg-[#101B2D]">
+                      <Eye className="h-3 w-3 text-[#F5A623]" aria-hidden="true" />
+                      Inspect Details
+                    </span>
+                  </button>
+                </div>
+
+                {/* Violation Metadata & Actions */}
+                <div className="lg:col-span-8 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-semibold text-[#101B2D] bg-slate-100 border border-slate-200 rounded px-2 py-0.5">
+                          {record.violationId}
+                        </span>
+                        <span className="font-mono text-xs font-semibold text-[#101B2D]">
+                          {record.registrationNumber}
+                        </span>
+                        <Badge variant="neutral">
+                          {record.detectionSource || 'Sample Seed'}
+                        </Badge>
+                        {record.detectionSource !== 'Manual Report' &&
+                          record.detectionConfidence != null && (
+                            <Badge variant="amber">
+                              Sample Confidence: {record.detectionConfidence}%
+                            </Badge>
+                          )}
+                        <Badge variant="neutral">
+                          Fine Snapshot: ₹{record.fineAmountSnapshot ?? record.fineAmount}
+                        </Badge>
+                      </div>
+                      <h3 className="mt-2 text-base font-semibold text-[#101B2D]">
+                        {record.violationType}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        {record.location} • {record.dateTime} • Owner:{' '}
+                        <strong className="text-[#101B2D]">{record.ownerName}</strong>
+                        {record.vehicleDetails
+                          ? ` (${record.vehicleDetails.manufacturer} ${record.vehicleDetails.model})`
+                          : ''}
+                      </p>
+                      {record.description && (
+                        <p className="mt-1.5 text-xs text-slate-600 line-clamp-2">
+                          {record.description}
+                        </p>
+                      )}
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        Submitted by: {record.createdByOfficerName}
+                      </p>
+                    </div>
+                    <StatusBadge status={record.reviewStatus} />
+                  </div>
+
+                  {isSelfSubmitted && isActionable && (
+                    <Alert variant="warning" title="Self-Report Guard">
+                      You submitted this report and cannot approve or reject it yourself.
+                    </Alert>
+                  )}
+
+                  {/* Review Notes Input or Saved Notes */}
+                  {isActionable && !isSelfSubmitted ? (
+                    <div className="space-y-2">
+                      <label
+                        htmlFor={`notes-${record.violationId}`}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700"
+                      >
+                        <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        Review Notes (Optional for approval; rejection requires a reason in modal)
+                      </label>
+                      <input
+                        id={`notes-${record.violationId}`}
+                        type="text"
+                        value={inlineNotes[record.violationId] ?? record.reviewNotes}
+                        onChange={(e) =>
+                          setInlineNotes((prev) => ({
+                            ...prev,
+                            [record.violationId]: e.target.value,
+                          }))
+                        }
+                        placeholder="Add verification note..."
+                        className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#101B2D] focus:outline-none"
+                      />
+                    </div>
+                  ) : (
+                    record.reviewNotes && (
+                      <div className="rounded-md border border-slate-200 bg-[#F5F7FA] px-3.5 py-2.5 text-xs text-slate-700">
+                        <span className="font-semibold text-[#101B2D]">Officer Note:</span>{' '}
+                        {record.reviewNotes}{' '}
+                        {record.reviewedAt && (
+                          <span className="text-slate-400">({record.reviewedAt})</span>
+                        )}
+                      </div>
+                    )
+                  )}
+
+                  {/* Actions */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setSelectedViolationDetails(record)}
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      View Details &amp; History
+                    </Button>
+
+                    {isActionable && !isSelfSubmitted && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={isMutating}
+                          onClick={() => setSelectedViolationDetails(record)}
+                          className="border-red-300 text-red-700 hover:bg-red-50"
+                        >
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          Reject (Add Reason)
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={isMutating}
+                          onClick={() => handleApproveViolation(record.violationId)}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
+                          Approve
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </article>
+          )
+        })}
+      </div>
+    )
+  }
+
+  const renderOverview = () => {
+    if (!officerData && loading) return <DataTable loading rows={[]} />
+    if (error || !officerData) {
+      return <DataTable error={error} onRetry={loadOfficerData} rows={[]} />
+    }
+
+    const { officerProfile, metrics, recentlyProcessed } = officerData
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#101B2D]">
+              Traffic Officer Enforcement Desk
+            </h1>
+            <p className="text-sm text-slate-600">
+              {officerProfile.name} • {officerProfile.assignedZone}
+            </p>
+          </div>
+          <Button
+            variant="primary"
+            size="md"
+            onClick={() => navigate('/dashboard/officer/pending')}
+          >
+            <ClipboardCheck className="h-4 w-4 text-[#F5A623]" aria-hidden="true" />
+            Open Pending Reviews ({metrics.pendingReviews})
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            label="Assigned Cases"
+            value={metrics.assignedCases}
+            subtext="Total violations assigned to your zone"
+            icon={ShieldAlert}
+            accent="navy"
+          />
+          <StatCard
+            label="Pending Reviews"
+            value={metrics.pendingReviews}
+            subtext="Awaiting officer verification"
+            icon={Clock}
+            accent="amber"
+          />
+          <StatCard
+            label="Approved Today"
+            value={metrics.approvedToday}
+            subtext="Verified & forwarded to E-Challan registry"
+            icon={CheckCircle2}
+            accent="emerald"
+          />
+          <StatCard
+            label="Rejected Cases"
+            value={metrics.rejectedCases}
+            subtext="Dismissed due to occlusion or exemption"
+            icon={XCircle}
+            accent="slate"
+          />
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-[#101B2D]">
+              Recently Processed Cases
+            </h2>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => navigate('/dashboard/officer/assigned')}
+            >
+              View All Assigned
+            </Button>
+          </div>
+
+          <DataTable
+            rows={recentlyProcessed.slice(0, 6)}
+            columns={[
+              {
+                key: 'id',
+                label: 'Violation ID',
+                render: (v) => <span className="font-mono text-xs font-semibold">{v.id}</span>,
+              },
+              {
+                key: 'registrationNumber',
+                label: 'Vehicle Plate',
+                render: (v) => <span className="font-mono text-xs">{v.registrationNumber}</span>,
+              },
+              { key: 'violationType', label: 'Violation Type' },
+              {
+                key: 'reviewedAt',
+                label: 'Processed At',
+                render: (v) => <span className="font-mono text-xs">{v.reviewedAt}</span>,
+              },
+              {
+                key: 'reviewStatus',
+                label: 'Decision',
+                render: (v) => <StatusBadge status={v.reviewStatus} />,
+              },
+              {
+                key: 'actions',
+                label: 'Details',
+                render: (v) => (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelectedViolationDetails(v)}
+                  >
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    Inspect
+                  </Button>
+                ),
+              },
+            ]}
+          />
+        </div>
+      </div>
+    )
+  }
+
+  const renderSearchHeader = (title, subtitle) => (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-bold text-[#101B2D]">{title}</h1>
+        <p className="text-sm text-slate-600">{subtitle}</p>
+      </div>
+      <div className="rounded-lg border border-slate-200 bg-white p-4">
+        <InputField
+          id="officer-search-input"
+          placeholder="Search by Violation ID, Vehicle Plate, Violation Type, or Location..."
+          leftIcon={Search}
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+        />
+      </div>
+    </div>
+  )
+
+  const renderChallansSection = () => {
+    const q = challanSearch.trim().toLowerCase()
+    const filteredChallans = (officerData?.issuedChallans || []).filter((c) => {
+      const matchesStatus =
+        challanStatusFilter === 'all' || c.status === challanStatusFilter
+      const matchesSearch =
+        !q ||
+        String(c.challanNumber || '').toLowerCase().includes(q) ||
+        String(c.challanId || c.id || '').toLowerCase().includes(q) ||
+        String(c.violationId || '').toLowerCase().includes(q) ||
+        String(c.registrationNumber || '').toLowerCase().includes(q) ||
+        String(c.violationType || '').toLowerCase().includes(q) ||
+        String(c.location || '').toLowerCase().includes(q)
+      return matchesStatus && matchesSearch
+    })
+
+    return (
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold text-[#101B2D]">
+              Issued Challans (Read-Only Tracking)
+            </h1>
+            <p className="text-sm text-slate-600">
+              Track E-Challans linked to your assigned or reviewed violation cases,
+              inspect evidence, and check citizen payment status.
+            </p>
+          </div>
+          <Badge variant="neutral">
+            <Lock className="h-3 w-3" aria-hidden="true" />
+            Read-Only Officer View
+          </Badge>
+        </div>
+
+        <Alert variant="info" title="Role Separation Policy — Read-Only Challan Access">
+          Traffic Officers can inspect challans, linked violation evidence, and
+          payment status for their cases, but cannot mark challans as Paid, edit
+          fine amounts, modify payment records, or cancel/delete challans.
+        </Alert>
+
+        <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-12">
+          <div className="sm:col-span-8">
+            <InputField
+              id="officer-challan-search"
+              placeholder="Search by Challan Number, Violation ID, Vehicle Plate, or Offense..."
+              leftIcon={Search}
+              value={challanSearch}
+              onChange={(e) => setChallanSearch(e.target.value)}
+            />
+          </div>
+          <div className="sm:col-span-4">
+            <select
+              aria-label="Filter issued challans by status"
+              value={challanStatusFilter}
+              onChange={(e) => setChallanStatusFilter(e.target.value)}
+              className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-[#101B2D] focus:outline-none"
+            >
+              <option value="all">All Challan Statuses</option>
+              {CHALLAN_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <DataTable
+          loading={loading}
+          error={error}
+          onRetry={loadOfficerData}
+          rows={filteredChallans}
+          rowKey="challanId"
+          emptyTitle="No linked E-Challans found"
+          emptyDescription="Approved violations assigned to or reviewed by you appear here automatically."
+          columns={[
+            {
+              key: 'challanNumber',
+              label: 'Challan Number',
+              render: (c) => (
+                <span className="font-mono text-xs font-semibold text-[#101B2D]">
+                  {c.challanNumber}
+                </span>
+              ),
+            },
+            {
+              key: 'registrationNumber',
+              label: 'Vehicle Reg. No.',
+              render: (c) => (
+                <span className="font-mono text-xs font-semibold">
+                  {c.registrationNumber}
+                </span>
+              ),
+            },
+            {
+              key: 'violationId',
+              label: 'Violation ID',
+              render: (c) => (
+                <span className="font-mono text-xs">{c.violationId}</span>
+              ),
+            },
+            { key: 'violationType', label: 'Violation Type' },
+            {
+              key: 'fineAmount',
+              label: 'Fine Amount',
+              render: (c) => (
+                <span className="font-semibold">
+                  ₹{Number(c.fineAmount || 0).toLocaleString('en-IN')}
+                </span>
+              ),
+            },
+            {
+              key: 'issuedAt',
+              label: 'Issue Date',
+              render: (c) => (
+                <span className="font-mono text-xs">{c.issuedAt}</span>
+              ),
+            },
+            {
+              key: 'status',
+              label: 'Current Status',
+              render: (c) => <StatusBadge status={c.status} />,
+            },
+            {
+              key: 'paymentStatus',
+              label: 'Payment Status',
+              render: (c) => <StatusBadge status={c.paymentStatus} />,
+            },
+            {
+              key: 'actions',
+              label: 'Actions',
+              render: (c) => (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setSelectedChallanDetails(c)}
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  Details &amp; Evidence
+                </Button>
+              ),
+            },
+          ]}
+        />
+      </div>
+    )
+  }
+
+  const renderReportViolationSection = () => {
+    const selectedType = activeViolationTypes.find(
+      (vt) => vt.typeId === reportForm.violationTypeId
+    )
+    const fallbackPreview = selectedReportVehicle
+      ? evidenceStorageService.resolveEvidencePreview({
+          violationId: 'PREVIEW',
+          registrationNumber: selectedReportVehicle.registrationNumber,
+          violationType: selectedType?.name || 'Manual Report',
+          location: reportForm.location || 'Field Location',
+          dateTime: `${reportForm.violationDate} ${reportForm.violationTime}`,
+          cameraCode:
+            SAMPLE_EVIDENCE_PRESETS.find((p) => p.id === reportForm.evidencePresetId)
+              ?.cameraCode || 'MANUAL-REPORT',
+        })
+      : null
+
+    return (
+      <div className="space-y-6 max-w-5xl">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#101B2D]">
+              Manual Traffic Violation Report
+            </h1>
+            <p className="text-sm text-slate-600">
+              Submit a manual field violation report for an existing{' '}
+              <strong>Verified</strong> vehicle. Detection source is recorded as{' '}
+              <code>Manual Report</code> without AI confidence scores.
+            </p>
+          </div>
+          <Badge variant="navy">Manual Report Mode</Badge>
+        </div>
+
+        {reportSubmitBanner && (
+          <Alert variant={reportSubmitBanner.type} title={reportSubmitBanner.title}>
+            {reportSubmitBanner.message}
+          </Alert>
+        )}
+
+        <form onSubmit={handleReportSubmit} noValidate className="space-y-6">
+          {/* Section A: Vehicle Information */}
+          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-[#101B2D]">
+                A. Verified Vehicle Selection
+              </h2>
+              <span className="text-xs text-slate-500">
+                Only Verified vehicles are eligible
+              </span>
+            </div>
+
+            <InputField
+              id="report-vehicle-search"
+              label="Search Vehicle Registration Number"
+              placeholder="Search plate (e.g., MH-12-TR-4821 or MH12TR4821)..."
+              leftIcon={Search}
+              value={reportVehicleSearch}
+              onChange={(e) => setReportVehicleSearch(e.target.value)}
+            />
+
+            {reportFieldErrors.vehicleId && (
+              <p className="text-xs font-medium text-red-600">
+                {reportFieldErrors.vehicleId}
+              </p>
+            )}
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {reportVehicleMatches.slice(0, 6).map((veh) => {
+                const isVerified = veh.status === 'Verified'
+                const isSelected = selectedReportVehicle?.vehicleId === veh.vehicleId
+                return (
+                  <button
+                    key={veh.vehicleId}
+                    type="button"
+                    disabled={!isVerified}
+                    onClick={() => {
+                      setSelectedReportVehicle(veh)
+                      if (reportFieldErrors.vehicleId) {
+                        setReportFieldErrors((prev) => ({ ...prev, vehicleId: '' }))
+                      }
+                    }}
+                    className={`flex items-start justify-between gap-2 rounded-md border p-3 text-left transition-colors ${
+                      isSelected
+                        ? 'border-[#101B2D] bg-[#101B2D]/5 ring-1 ring-[#101B2D]'
+                        : isVerified
+                          ? 'border-slate-200 bg-white hover:border-slate-400 cursor-pointer'
+                          : 'border-slate-200 bg-slate-50 opacity-65 cursor-not-allowed'
+                    }`}
+                  >
+                    <div className="space-y-0.5">
+                      <p className="font-mono text-xs font-bold text-[#101B2D]">
+                        {veh.registrationNumber}
+                      </p>
+                      <p className="text-xs text-slate-700">
+                        {veh.manufacturer} {veh.model} ({veh.vehicleType})
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Owner: {veh.ownerName}
+                      </p>
+                    </div>
+                    <StatusBadge status={veh.status} />
+                  </button>
+                )
+              })}
+            </div>
+
+            {selectedReportVehicle && (
+              <div className="rounded-md border border-emerald-200 bg-emerald-50/70 p-4 text-xs space-y-1">
+                <p className="font-semibold text-emerald-950">
+                  Selected Vehicle: {selectedReportVehicle.registrationNumber} (
+                  {selectedReportVehicle.vehicleId})
+                </p>
+                <p className="text-emerald-900">
+                  {selectedReportVehicle.manufacturer} {selectedReportVehicle.model} •{' '}
+                  {selectedReportVehicle.color} • {selectedReportVehicle.fuelType}
+                </p>
+                <p className="text-emerald-900">
+                  Linked Owner: <strong>{selectedReportVehicle.ownerName}</strong> (
+                  {selectedReportVehicle.ownerPhone || selectedReportVehicle.ownerEmail})
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Section B: Violation Information */}
+          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+            <h2 className="border-b border-slate-100 pb-3 text-sm font-semibold uppercase tracking-wider text-[#101B2D]">
+              B. Violation Details
+            </h2>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="sm:col-span-1 space-y-1.5">
+                <label
+                  htmlFor="report-vt-select"
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  Violation Category <span className="text-red-600">*</span>
+                </label>
+                <select
+                  id="report-vt-select"
+                  value={reportForm.violationTypeId}
+                  onChange={(e) =>
+                    setReportForm((prev) => ({
+                      ...prev,
+                      violationTypeId: e.target.value,
+                    }))
+                  }
+                  className="h-[42px] w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-[#101B2D] focus:outline-none"
+                >
+                  {activeViolationTypes.map((vt) => (
+                    <option key={vt.typeId} value={vt.typeId}>
+                      {vt.name} (Demo Fine: ₹{vt.defaultFineAmount})
+                    </option>
+                  ))}
+                </select>
+                {reportFieldErrors.violationTypeId && (
+                  <p className="text-xs font-medium text-red-600">
+                    {reportFieldErrors.violationTypeId}
+                  </p>
+                )}
+              </div>
+
+              <InputField
+                id="report-date"
+                type="date"
+                label="Violation Date"
+                required
+                value={reportForm.violationDate}
+                onChange={(e) =>
+                  setReportForm((prev) => ({ ...prev, violationDate: e.target.value }))
+                }
+                error={reportFieldErrors.violationDate}
+              />
+
+              <InputField
+                id="report-time"
+                type="time"
+                label="Violation Time"
+                required
+                value={reportForm.violationTime}
+                onChange={(e) =>
+                  setReportForm((prev) => ({ ...prev, violationTime: e.target.value }))
+                }
+                error={reportFieldErrors.violationTime}
+              />
+            </div>
+
+            <InputField
+              id="report-location"
+              label="Location / Intersection"
+              placeholder="e.g., MG Road & Camp Junction, Lane 2"
+              required
+              value={reportForm.location}
+              onChange={(e) =>
+                setReportForm((prev) => ({ ...prev, location: e.target.value }))
+              }
+              error={reportFieldErrors.location}
+            />
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="report-description"
+                className="block text-sm font-medium text-slate-800"
+              >
+                Violation Description <span className="text-red-600">*</span>
+              </label>
+              <textarea
+                id="report-description"
+                rows={3}
+                value={reportForm.description}
+                onChange={(e) =>
+                  setReportForm((prev) => ({ ...prev, description: e.target.value }))
+                }
+                placeholder="Describe the observed violation, traffic conditions, and lane details..."
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#101B2D] focus:outline-none"
+              />
+              {reportFieldErrors.description && (
+                <p className="text-xs font-medium text-red-600">
+                  {reportFieldErrors.description}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Section C: Evidence */}
+          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+            <h2 className="border-b border-slate-100 pb-3 text-sm font-semibold uppercase tracking-wider text-[#101B2D]">
+              C. Evidence Attachment
+            </h2>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="report-evidence-type"
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  Evidence Type <span className="text-red-600">*</span>
+                </label>
+                <select
+                  id="report-evidence-type"
+                  value={reportForm.evidenceType}
+                  onChange={(e) =>
+                    setReportForm((prev) => ({
+                      ...prev,
+                      evidenceType: e.target.value,
+                    }))
+                  }
+                  className="h-[42px] w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-[#101B2D] focus:outline-none"
+                >
+                  {EVIDENCE_TYPES.map((et) => (
+                    <option key={et} value={et}>
+                      {et}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="report-preset-select"
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  Sample Evidence Preset (If No File Uploaded)
+                </label>
+                <select
+                  id="report-preset-select"
+                  value={reportForm.evidencePresetId}
+                  onChange={(e) =>
+                    setReportForm((prev) => ({
+                      ...prev,
+                      evidencePresetId: e.target.value,
+                    }))
+                  }
+                  className="h-[42px] w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-[#101B2D] focus:outline-none"
+                >
+                  {SAMPLE_EVIDENCE_PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="rounded-md border border-dashed border-slate-300 bg-[#F5F7FA] p-4 space-y-2">
+              <label
+                htmlFor="report-image-upload"
+                className="inline-flex items-center gap-2 text-xs font-semibold text-[#101B2D] cursor-pointer"
+              >
+                <Upload className="h-4 w-4 text-[#F5A623]" aria-hidden="true" />
+                <span>Optional Local Evidence Image (JPG, PNG, WEBP • max 5 MB)</span>
+              </label>
+              <input
+                id="report-image-upload"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleLocalEvidenceChange}
+                className="block w-full text-xs text-slate-600 file:mr-3 file:rounded file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[#101B2D]"
+              />
+              <p className="text-[11px] text-slate-500">
+                {evidenceStorageService.getStoragePolicyNotice()}
+              </p>
+              {uploadError && (
+                <p className="text-xs font-medium text-red-600">{uploadError}</p>
+              )}
+              {uploadedEvidence && (
+                <p className="text-xs font-medium text-amber-800">
+                  Temporary browser preview only (not uploaded to cloud storage):{' '}
+                  {uploadedEvidence.fileName} (
+                  {Math.round(uploadedEvidence.fileSizeBytes / 1024)} KB)
+                </p>
+              )}
+            </div>
+
+            {(uploadedEvidence?.previewUrl || fallbackPreview) && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-slate-600 flex items-center gap-1.5">
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  Evidence Preview
+                </p>
+                <div className="overflow-hidden rounded-md border border-slate-200 bg-slate-900">
+                  <img
+                    src={uploadedEvidence?.previewUrl || fallbackPreview}
+                    alt="Violation evidence preview"
+                    className="w-full max-h-60 object-contain mx-auto block"
+                  />
+                </div>
+              </div>
+            )}
+
+            <InputField
+              id="report-optional-notes"
+              label="Optional Additional Notes"
+              placeholder="Any supplemental field observation..."
+              value={reportForm.optionalNotes}
+              onChange={(e) =>
+                setReportForm((prev) => ({ ...prev, optionalNotes: e.target.value }))
+              }
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-slate-500">
+              Submitting officer: <strong>{officerData?.officerProfile?.name}</strong> (
+              {officerData?.officerProfile?.id}) • Configured snapshot fine:{' '}
+              <strong>₹{selectedType?.defaultFineAmount ?? 0}</strong>
+            </p>
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              disabled={isSubmittingReport}
+            >
+              <FilePlus2 className="h-4 w-4 text-[#F5A623]" aria-hidden="true" />
+              {isSubmittingReport ? 'Submitting Report...' : 'Submit Manual Violation Report'}
+            </Button>
+          </div>
+        </form>
+      </div>
+    )
+  }
+
+  const renderVehicleLookupSection = () => (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-[#101B2D]">Vehicle Lookup</h1>
+          <p className="text-sm text-slate-600">
+            Search registered vehicles by registration number to verify status and
+            authorized owner details during enforcement review.
+          </p>
+        </div>
+        <Badge variant="neutral">
+          <Lock className="h-3 w-3" aria-hidden="true" />
+          Read-Only Officer Access
+        </Badge>
+      </div>
+
+      <Alert variant="info" title="Read-Only Registry Permissions">
+        Traffic Officers may inspect vehicle verification status and linked owner records,
+        but cannot create, edit, approve, reject, or suspend vehicle registrations.
+      </Alert>
+
+      <div className="rounded-lg border border-slate-200 bg-white p-4">
+        <InputField
+          id="officer-vehicle-lookup-input"
+          label="Search by Vehicle Registration Number"
+          placeholder="Enter registration number (e.g., MH-12-TR-4821 or MH12TR4821)..."
+          leftIcon={Search}
+          value={vehicleQuery}
+          onChange={(e) => setVehicleQuery(e.target.value)}
+          hint="Spaces and hyphens are normalized automatically for lookup."
+        />
+      </div>
+
+      <DataTable
+        loading={vehicleLookupLoading}
+        rows={vehicleResults}
+        emptyTitle="No matching vehicles found"
+        emptyDescription="Verify the registration number and try again."
+        columns={[
+          {
+            key: 'vehicleId',
+            label: 'Vehicle ID',
+            render: (v) => (
+              <span className="font-mono text-xs font-semibold">{v.vehicleId}</span>
+            ),
+          },
+          {
+            key: 'registrationNumber',
+            label: 'Registration Number',
+            render: (v) => (
+              <div>
+                <p className="font-mono text-xs font-semibold text-[#101B2D]">
+                  {v.registrationNumber}
+                </p>
+                <p className="font-mono text-[10px] text-slate-400">
+                  {v.normalizedRegistrationNumber}
+                </p>
+              </div>
+            ),
+          },
+          {
+            key: 'makeModel',
+            label: 'Vehicle',
+            render: (v) => (
+              <div>
+                <p className="font-medium text-[#101B2D]">
+                  {v.manufacturer} {v.model}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {v.vehicleType} • {v.color}
+                </p>
+              </div>
+            ),
+          },
+          {
+            key: 'status',
+            label: 'Registration Status',
+            render: (v) => <StatusBadge status={v.status} />,
+          },
+          {
+            key: 'ownerName',
+            label: 'Linked Owner (Authorized)',
+            render: (v) => (
+              <div>
+                <p className="text-xs font-semibold text-[#101B2D]">{v.ownerName}</p>
+                <p className="text-[11px] text-slate-500">{v.ownerPhone || v.ownerEmail}</p>
+              </div>
+            ),
+          },
+          {
+            key: 'actions',
+            label: 'Details',
+            render: (v) => (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setSelectedVehicleDetails(v)}
+              >
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                View Details
+              </Button>
+            ),
+          },
+        ]}
+      />
+    </div>
+  )
+
+  const renderAnalyticsSection = () => {
+    const kpis = officerAnalytics?.kpis || {
+      assignedCases: 0,
+      reviewedCases: 0,
+      approvedCases: 0,
+      rejectedCases: 0,
+      pendingReviews: 0,
+      averageReviewTimeLabel: 'N/A',
+      challansGenerated: 0,
+    }
+    const dailyActivity = officerAnalytics?.dailyReviewActivity || []
+    const maxDaily = Math.max(1, ...dailyActivity.map((d) => d.total || 0))
+    const approvalDist = officerAnalytics?.approvalDistribution || []
+    const typesHandled = officerAnalytics?.violationTypesHandled || []
+    const maxTypeCount = Math.max(1, ...typesHandled.map((t) => t.count || 0))
+    const turnaround = officerAnalytics?.turnaroundRecords || []
+    const maxTurnaroundMin = Math.max(1, ...turnaround.map((r) => r.minutes || 0))
+    const benchmark = officerAnalytics?.departmentalAggregateBenchmark
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#101B2D]">
+              Officer Performance Analytics
+            </h1>
+            <p className="text-sm text-slate-600">
+              Operational statistics scoped exclusively to your assigned and
+              reviewed violation cases ({officerAnalytics?.officerProfile?.id}).
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="Officer analytics time range"
+              value={analyticsTimeRange}
+              onChange={(e) => setAnalyticsTimeRange(e.target.value)}
+              className="h-9 rounded-md border border-slate-300 bg-white px-3 text-xs text-slate-800 focus:border-[#101B2D] focus:outline-none"
+            >
+              <option value="all">All Available Dates</option>
+              <option value="7d">Last 7 Days</option>
+              <option value="30d">Last 30 Days</option>
+              <option value="90d">Last 90 Days</option>
+              <option value="year">This Year (2026)</option>
+            </select>
+            <Badge variant="neutral">
+              <Lock className="h-3 w-3" aria-hidden="true" />
+              Personal Officer Scope
+            </Badge>
+          </div>
+        </div>
+
+        <Alert variant="info" title="Privacy &amp; Sample-Size Policy">
+          You can view only your own operational metrics. Other officers&apos;
+          private performance records and individual rankings are never exposed.
+        </Alert>
+
+        {/* 7 Officer KPIs */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            label="Assigned Cases"
+            value={kpis.assignedCases}
+            subtext="Routed or reviewed by you"
+            icon={ShieldAlert}
+            accent="navy"
+          />
+          <StatCard
+            label="Reviewed Cases"
+            value={kpis.reviewedCases}
+            subtext={`${kpis.approvedCases} approved • ${kpis.rejectedCases} rejected`}
+            icon={ClipboardCheck}
+            accent="emerald"
+          />
+          <StatCard
+            label="Pending Reviews"
+            value={kpis.pendingReviews}
+            subtext="Awaiting your verification"
+            icon={Clock}
+            accent="amber"
+          />
+          <StatCard
+            label="Avg. Review Time"
+            value={kpis.averageReviewTimeLabel}
+            subtext="From case creation to review"
+            icon={Timer}
+            accent="slate"
+          />
+          <StatCard
+            label="Approved Cases"
+            value={kpis.approvedCases}
+            icon={CheckCircle2}
+            accent="emerald"
+          />
+          <StatCard
+            label="Rejected Cases"
+            value={kpis.rejectedCases}
+            icon={XCircle}
+            accent="slate"
+          />
+          <StatCard
+            label="Challans Generated"
+            value={kpis.challansGenerated}
+            subtext="From your approved cases"
+            icon={FileText}
+            accent="navy"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {/* Daily Review Activity */}
+          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-semibold text-[#101B2D]">
+                  Daily Review Activity
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Grouped by <span className="font-mono">reviewedAt</span> date
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-[11px]">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" /> Approved
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-red-600" /> Rejected
+                </span>
+              </div>
+            </div>
+
+            {dailyActivity.length === 0 ? (
+              <div className="rounded border border-dashed border-slate-200 bg-[#F5F7FA] p-6 text-center text-xs text-slate-500">
+                No completed reviews in the selected time range.
+              </div>
+            ) : (
+              <div className="flex items-end gap-3 border-t border-slate-100 pt-6 h-44">
+                {dailyActivity.map((day) => {
+                  const apprH =
+                    day.approved > 0
+                      ? Math.max(10, Math.round((day.approved / maxDaily) * 100))
+                      : 0
+                  const rejH =
+                    day.rejected > 0
+                      ? Math.max(10, Math.round((day.rejected / maxDaily) * 100))
+                      : 0
+                  return (
+                    <div
+                      key={day.date}
+                      className="flex-1 h-full flex flex-col items-center justify-end gap-1.5"
+                    >
+                      <div className="flex h-28 w-full items-end justify-center gap-1">
+                        <div
+                          style={{ height: `${apprH}%` }}
+                          className="w-3 rounded-t bg-emerald-600"
+                          title={`${day.date} Approved: ${day.approved}`}
+                        />
+                        <div
+                          style={{ height: `${rejH}%` }}
+                          className="w-3 rounded-t bg-red-600"
+                          title={`${day.date} Rejected: ${day.rejected}`}
+                        />
+                      </div>
+                      <span className="font-mono text-[10px] text-slate-600">
+                        {day.label}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Approval vs Rejection Distribution & Violation Types Handled */}
+          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-5">
+            <div className="space-y-3">
+              <h2 className="text-sm font-semibold text-[#101B2D]">
+                Approval vs. Rejection Distribution
+              </h2>
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
+                {approvalDist.map((item) =>
+                  item.percentage > 0 ? (
+                    <div
+                      key={item.label}
+                      style={{ width: `${item.percentage}%` }}
+                      className={item.color}
+                    />
+                  ) : null
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {approvalDist.map((item) => (
+                  <div
+                    key={item.label}
+                    className="flex items-center justify-between rounded border border-slate-200 bg-[#F5F7FA] px-3 py-2 text-xs"
+                  >
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <span className={`h-2.5 w-2.5 rounded-full ${item.color}`} />
+                      {item.label}
+                    </span>
+                    <span className="font-mono font-semibold text-[#101B2D]">
+                      {item.count} ({item.percentage}%)
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="border-t border-slate-100 pt-4 space-y-2.5">
+              <h2 className="text-sm font-semibold text-[#101B2D]">
+                Violation Types Handled
+              </h2>
+              {typesHandled.length === 0 ? (
+                <p className="text-xs text-slate-500">No assigned violations.</p>
+              ) : (
+                <div className="space-y-2">
+                  {typesHandled.map((t) => (
+                    <div key={t.name} className="space-y-1 text-xs">
+                      <div className="flex justify-between">
+                        <span className="font-medium text-slate-700">{t.name}</span>
+                        <span className="font-mono font-semibold text-[#101B2D]">
+                          {t.count} ({t.percentage}%)
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          style={{
+                            width: `${Math.max(
+                              8,
+                              Math.round((t.count / maxTypeCount) * 100)
+                            )}%`,
+                          }}
+                          className="h-full rounded-full bg-[#101B2D]"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Review Turnaround Time & Privacy-Safe Aggregate Baseline */}
+        <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-[#101B2D]">
+                Review Turnaround Time (Per Reviewed Case)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Elapsed time from case creation to review completion
+              </p>
+            </div>
+            {benchmark && (
+              <div className="rounded border border-slate-200 bg-[#F5F7FA] px-3 py-1.5 text-xs">
+                Departmental Aggregate Avg:{' '}
+                <strong>{benchmark.averageReviewTimeLabel}</strong> (n=
+                {benchmark.totalReviewedSampleSize} reviewed cases)
+              </div>
+            )}
+          </div>
+
+          {turnaround.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              No reviewed cases with complete timestamps in this window.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {turnaround.map((rec) => {
+                const widthPct = Math.max(
+                  6,
+                  Math.round((rec.minutes / maxTurnaroundMin) * 100)
+                )
+                return (
+                  <div
+                    key={rec.violationId}
+                    className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-center text-xs"
+                  >
+                    <div className="sm:col-span-4 flex items-center gap-2">
+                      <span className="font-mono font-semibold text-[#101B2D]">
+                        {rec.violationId}
+                      </span>
+                      <StatusBadge status={rec.reviewStatus} />
+                    </div>
+                    <div className="sm:col-span-6">
+                      <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          style={{ width: `${widthPct}%` }}
+                          className="h-full rounded-full bg-[#F5A623]"
+                        />
+                      </div>
+                    </div>
+                    <div className="sm:col-span-2 text-right font-mono font-semibold text-[#101B2D]">
+                      {rec.durationLabel}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          {benchmark?.sampleSizeNote && (
+            <p className="text-[11px] text-slate-500 border-t border-slate-100 pt-3">
+              {benchmark.sampleSizeNote}
+            </p>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  const renderProfileSection = () => {
+    const profile = officerData?.officerProfile
+    return (
+      <div className="space-y-5 max-w-3xl">
+        <div>
+          <h1 className="text-xl font-bold text-[#101B2D]">Officer Profile</h1>
+          <p className="text-sm text-slate-600">
+            Demonstration officer identity and assigned patrol jurisdiction.
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-slate-200 bg-white p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+            <div>
+              <h2 className="text-lg font-semibold text-[#101B2D]">
+                {profile?.name || user?.fullName}
+              </h2>
+              <p className="text-xs text-slate-500">{user?.email}</p>
+            </div>
+            <StatusBadge status={profile?.status || 'Active'} />
+          </div>
+
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-sm">
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Officer ID</dt>
+              <dd className="mt-1 font-mono font-semibold text-[#101B2D]">
+                {profile?.id || 'OFF-204'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Badge Number</dt>
+              <dd className="mt-1 font-mono font-semibold text-[#101B2D]">
+                {profile?.badgeNumber || 'TRF-MTR-204'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Assigned Zone</dt>
+              <dd className="mt-1 font-medium text-slate-800">
+                {profile?.assignedZone}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Duty Shift</dt>
+              <dd className="mt-1 font-medium text-slate-800">{profile?.shift}</dd>
+            </div>
+          </dl>
+
+          <Alert variant="info" title="Authorized Role Policy">
+            Officer profile details and zone assignments are managed centrally by system
+            administrators in Phase 3.
+          </Alert>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <DashboardLayout
+      portalLabel="Officer Portal"
+      currentSectionLabel={SECTION_TITLES[activeSection]}
+      navItems={navItems}
+      profilePath="/dashboard/officer/profile"
+      notificationRefreshToken={refreshTick}
+      onDataReset={() => {
+        setActionBanner({
+          type: 'info',
+          title: 'Demo Queue Reset',
+          message: 'All violation review statuses have been restored to initial mock state.',
+        })
+        setRefreshTick((t) => t + 1)
+      }}
+    >
+      {actionBanner && (
+        <Alert variant={actionBanner.type} title={actionBanner.title}>
+          {actionBanner.message}
+        </Alert>
+      )}
+
+      {activeSection === 'overview' && renderOverview()}
+      {activeSection === 'report-violation' && renderReportViolationSection()}
+
+      {activeSection === 'assigned' && (
+        <div className="space-y-5">
+          {renderSearchHeader(
+            'Assigned Violations',
+            'All violation captures routed to your jurisdiction, including pending and processed items.'
+          )}
+          {renderReviewQueueCards(
+            officerData?.assignedViolations || [],
+            'No assigned violations match your search',
+            'Clear the search filter to inspect all assigned cases.'
+          )}
+        </div>
+      )}
+
+      {activeSection === 'pending' && (
+        <div className="space-y-5">
+          {renderSearchHeader(
+            'Pending Violation Reviews',
+            'Inspect sample evidence, add review notes, and Approve or Reject each flagged capture.'
+          )}
+          {renderReviewQueueCards(
+            officerData?.pendingReviews || [],
+            'All pending reviews cleared',
+            'Every violation assigned to your queue has been reviewed. Use "Reset Mock Demo Data" in the profile menu to restore sample pending cases.'
+          )}
+        </div>
+      )}
+
+      {activeSection === 'approved' && (
+        <div className="space-y-5">
+          {renderSearchHeader(
+            'Approved Cases',
+            'Verified violations that generated digital E-Challan records.'
+          )}
+          {renderReviewQueueCards(
+            officerData?.approvedCases || [],
+            'No approved cases match your filter',
+            'Approved violations will appear here once verified.'
+          )}
+        </div>
+      )}
+
+      {activeSection === 'rejected' && (
+        <div className="space-y-5">
+          {renderSearchHeader(
+            'Rejected Cases',
+            'Dismissed captures with recorded officer rejection rationale.'
+          )}
+          {renderReviewQueueCards(
+            officerData?.rejectedCases || [],
+            'No rejected cases match your filter',
+            'Rejected captures will appear here.'
+          )}
+        </div>
+      )}
+
+      {activeSection === 'challans' && renderChallansSection()}
+      {activeSection === 'analytics' && renderAnalyticsSection()}
+      {activeSection === 'vehicles' && renderVehicleLookupSection()}
+      {activeSection === 'profile' && renderProfileSection()}
+
+      <ViolationDetailsModal
+        key={selectedViolationDetails?.violationId || 'none'}
+        violation={selectedViolationDetails}
+        viewerRole="officer"
+        currentOfficerId={officerData?.officerProfile?.id}
+        isSubmitting={isMutating}
+        onClose={() => setSelectedViolationDetails(null)}
+        onMarkUnderReview={handleMarkUnderReview}
+        onApprove={handleApproveViolation}
+        onReject={handleRejectViolation}
+      />
+
+      <VehicleDetailsModal
+        vehicle={selectedVehicleDetails}
+        onClose={() => setSelectedVehicleDetails(null)}
+        showOwnerDetails={true}
+      />
+
+      <DigitalChallanModal
+        challan={selectedChallanDetails}
+        viewerRole="officer"
+        onClose={() => setSelectedChallanDetails(null)}
+        onInspectViolation={(violationId) => {
+          const match = (officerData?.assignedViolations || []).find(
+            (v) => v.violationId === violationId || v.id === violationId
+          )
+          if (match) {
+            setSelectedChallanDetails(null)
+            setSelectedViolationDetails(match)
+          }
+        }}
+      />
+    </DashboardLayout>
+  )
+}
