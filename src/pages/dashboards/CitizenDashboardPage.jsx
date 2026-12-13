@@ -1762,7 +1762,7 @@ export function CitizenDashboardPage() {
         key={
           vehicleFormState
             ? `${vehicleFormState.mode}-${vehicleFormState.vehicle?.vehicleId || 'new'}`
-            : 'closed'
+            : 'vehicle-form-closed'
         }
         isOpen={Boolean(vehicleFormState)}
         mode={vehicleFormState?.mode || 'register'}
@@ -1785,7 +1785,7 @@ export function CitizenDashboardPage() {
         key={
           confirmVehicleAction
             ? `${confirmVehicleAction.type}-${confirmVehicleAction.vehicle?.vehicleId}`
-            : 'closed'
+            : 'confirm-vehicle-closed'
         }
         actionState={confirmVehicleAction}
         isSubmitting={isVehicleSaving}

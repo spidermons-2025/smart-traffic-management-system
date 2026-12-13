@@ -126,16 +126,23 @@ export function DashboardLayout({
             }}
             className={({ isActive }) =>
               cn(
-                'flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors',
-                isActive
-                  ? 'bg-white/12 text-white border-l-2 border-[#F5A623]'
-                  : 'text-slate-300 hover:bg-white/6 hover:text-white',
+                'group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-all duration-200',
+                 isActive
+                   ? 'bg-[#2475D0]/20 text-white shadow-sm border-l-[3px] border-[#2475D0]'
+                   : 'border-l-[3px] border-transparent text-slate-400 hover:bg-white/[0.06] hover:text-white',
                 sidebarCollapsed && !isMobile ? 'justify-center px-2' : ''
               )
             }
             title={sidebarCollapsed && !isMobile ? item.label : undefined}
           >
-            <Icon className="h-4 w-4 shrink-0 text-[#F5A623]" aria-hidden="true" />
+            <Icon
+              className={cn(
+                'h-[18px] w-[18px] shrink-0 transition-colors',
+                'group-hover:text-white',
+                'text-slate-400'
+             )}
+             aria-hidden="true"
+            />
             {(!sidebarCollapsed || isMobile) && (
               <span className="flex-1 truncate">{item.label}</span>
             )}
@@ -168,8 +175,12 @@ export function DashboardLayout({
             />
             {!sidebarCollapsed && (
               <div className="leading-tight truncate">
-                <p className="text-sm font-semibold text-white">SmartTraffic</p>
-                <p className="text-[11px] text-slate-400 truncate">{portalLabel}</p>
+               <p className="text-sm font-bold tracking-tight text-white">
+                 Smart Traffic
+              </p>
+              <p className="text-[10px] font-medium tracking-wide text-slate-400 truncate">
+                ROAD SAFETY PLATFORM
+              </p> 
               </div>
             )}
           </Link>

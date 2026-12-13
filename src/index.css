@@ -1,39 +1,117 @@
+
 @import "tailwindcss";
 
 @theme {
-  --color-navy-950: #0a121f;
-  --color-navy-900: #101b2d;
-  --color-navy-800: #17263d;
-  --color-navy-700: #223552;
+  /* Brand colors */
+  --color-navy-950: #101b2d;
+  --color-navy-900: #14243b;
+  --color-navy-800: #1c304b;
+  --color-navy-700: #29415f;
 
-  --color-amber-500: #f5a623;
-  --color-amber-600: #d98d12;
-  --color-amber-100: #fef3d9;
+  --color-primary-50: #eff6ff;
+  --color-primary-100: #dbeafe;
+  --color-primary-500: #2475d0;
+  --color-primary-600: #1d63b5;
+  --color-primary-700: #194f91;
 
-  --color-canvas: #f5f7fa;
+  /* Status colors */
+  --color-success-50: #ecfdf5;
+  --color-success-500: #16a477;
+  --color-warning-50: #fffbeb;
+  --color-warning-500: #e5a02a;
+  --color-danger-50: #fef2f2;
+  --color-danger-500: #dc4b50;
+
+  /* Surfaces */
+  --color-canvas: #f3f6fa;
   --color-surface: #ffffff;
-  --color-border-subtle: #e2e8f0;
+  --color-border-subtle: #e5eaf1;
 
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Typography */
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, sans-serif;
+
+  --font-mono: "JetBrains Mono", monospace;
 }
 
 @layer base {
+  * {
+    box-sizing: border-box;
+  }
+
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    background: #f3f6fa;
     color: #1e293b;
-    background-color: #f5f7fa;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
   }
 
   body {
     margin: 0;
+    min-width: 320px;
     min-height: 100vh;
-    background-color: #f5f7fa;
+    background: #f3f6fa;
     color: #1e293b;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #2475d0;
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: #dbeafe;
+    color: #14243b;
   }
 }
 
+/* Scrollbar styling */
+@layer utilities {
+  .custom-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 10px;
+  }
+
+  .dashboard-card {
+    background: #ffffff;
+    border: 1px solid #e5eaf1;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+
+  .dashboard-shadow {
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+  }
+}
+
+/* Preserve printable challan and receipt layouts */
 @media print {
   body * {
     visibility: hidden !important;
