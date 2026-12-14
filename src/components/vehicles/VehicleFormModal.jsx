@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Car, X } from 'lucide-react'
-import { FUEL_TYPES, VEHICLE_TYPES } from '../../mockData/mockVehicles'
+import { Car } from 'lucide-react'
+import { FUEL_TYPES, VEHICLE_TYPES } from '../../constants/vehicleConstants'
 import {
   formatRegistrationNumber,
   normalizeRegistrationNumber,
@@ -9,6 +9,7 @@ import {
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
 import { InputField } from '../ui/InputField'
+import { Modal } from '../ui/Modal'
 
 /**
  * Reusable modal for Citizen Vehicle Registration, Citizen Pending Vehicle Edit,
@@ -77,36 +78,17 @@ export function VehicleFormModal({
   const normalizedPreview = normalizeRegistrationNumber(formValues.registrationNumber)
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="vehicle-form-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+    <Modal
+      open={Boolean(isOpen)}
+      onClose={onClose}
+      icon={Car}
+      maxWidthClass="max-w-xl"
+      titleId="vehicle-form-modal-title"
+      subtitle={mode === 'admin-edit' ? 'ADMIN REGISTRY EDITOR' : 'CITIZEN VEHICLE REGISTRY'}
+      title={title}
+      bodyClassName="p-0"
     >
-      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-[#101B2D] px-5 py-4 text-white">
-          <div className="flex items-center gap-2.5">
-            <Car className="h-5 w-5 text-[#F5A623]" aria-hidden="true" />
-            <div>
-              <p className="font-mono text-[11px] uppercase tracking-wider text-[#F5A623]">
-                {mode === 'admin-edit' ? 'Admin Registry Editor' : 'Citizen Vehicle Registry'}
-              </p>
-              <h2 id="vehicle-form-modal-title" className="text-base font-semibold">
-                {title}
-              </h2>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close vehicle form"
-            className="rounded p-1.5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="p-6 space-y-4">
           {mode === 'register' && ownerLabel && (
             <div className="rounded-md border border-slate-200 bg-[#F5F7FA] px-3.5 py-2.5 text-xs text-slate-700">
               Registered Owner: <strong className="text-[#101B2D]">{ownerLabel}</strong>{' '}
@@ -248,7 +230,6 @@ export function VehicleFormModal({
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   )
 }

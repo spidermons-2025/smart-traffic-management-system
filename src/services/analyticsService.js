@@ -1,7 +1,5 @@
-import { getAllDemoUsers } from './authService'
-import { getMockDbSnapshot } from './dashboardDataService'
-import { firebaseDashboardProvider } from './providers/firebase/firebaseDashboardProvider'
-import { SERVICE_CONFIG } from './serviceConfig'
+import { getTodayIsoDate } from '../utils/dateUtils.js'
+import { firebaseDashboardProvider } from './providers/firebase/firebaseDashboardProvider.js'
 
 const APPROVED_REVIEW_STATUSES = new Set(['Approved', 'Challan Issued'])
 const PENDING_REVIEW_STATUSES = new Set([
@@ -82,7 +80,7 @@ export function resolveAnalyticsDateRange({
   dateFrom = '',
   dateTo = '',
 } = {}) {
-  const ref = SERVICE_CONFIG.TODAY_DATE_PREFIX
+  const ref = getTodayIsoDate()
   switch (timeRange) {
     case '7d':
       return { from: shiftIsoDate(ref, -6), to: ref }
@@ -136,7 +134,7 @@ function getWeekStartIso(isoDate) {
 }
 
 function getSnapshot(snapshotOverride) {
-  const raw = snapshotOverride || getMockDbSnapshot() || {}
+  const raw = snapshotOverride || {}
   return {
     violations: Array.isArray(raw.violations) ? raw.violations : [],
     violationTypes: Array.isArray(raw.violationTypes) ? raw.violationTypes : [],
@@ -144,25 +142,20 @@ function getSnapshot(snapshotOverride) {
     officers: Array.isArray(raw.officers) ? raw.officers : [],
     challans: Array.isArray(raw.challans) ? raw.challans : [],
     payments: Array.isArray(raw.payments) ? raw.payments : [],
-    users: Array.isArray(raw.users) ? raw.users : null,
+    users: Array.isArray(raw.users) ? raw.users : [],
+    dataCoverage: raw.dataCoverage || null,
   }
 }
 
 async function resolveSnapshotAndUsers(actingUser, snapshotOverride) {
   if (snapshotOverride) {
     const db = getSnapshot(snapshotOverride)
-    const users = db.users || getAllDemoUsers()
-    return { db, usersMap: new Map(users.map((u) => [u.id, u])) }
-  }
-  if (SERVICE_CONFIG.IS_FIREBASE_MODE) {
-    // Strictly read Firestore data; never silently fall back to mock data
-    const raw = await firebaseDashboardProvider.getAnalyticsSnapshot(actingUser)
-    const db = getSnapshot(raw)
     const users = db.users || []
     return { db, usersMap: new Map(users.map((u) => [u.id, u])) }
   }
-  const db = getSnapshot(null)
-  const users = getAllDemoUsers()
+  const raw = await firebaseDashboardProvider.getAnalyticsSnapshot(actingUser)
+  const db = getSnapshot(raw)
+  const users = db.users || []
   return { db, usersMap: new Map(users.map((u) => [u.id, u])) }
 }
 
@@ -957,6 +950,7 @@ export const analyticsService = {
     return {
       isDemonstration: true,
       dateRange,
+      dataCoverage: db.dataCoverage || null,
       kpis,
       trend,
       categories,
@@ -1253,8 +1247,9 @@ export const analyticsService = {
         averageReviewTimeLabel: formatDurationMinutes(deptAvgMinutes),
         averageReviewMinutes: deptAvgMinutes,
         sampleSizeNote:
-          'Aggregate anonymized baseline across all demo cases; no individual peer officer statistics or rankings are exposed.',
+          'Scoped strictly to cases accessible to this Officer under Firestore Security Rules; no peer rankings exposed.',
       },
+      dataCoverage: db.dataCoverage || null,
     }
   },
 
@@ -1374,6 +1369,7 @@ export const analyticsService = {
       vehicleCount: Array.from(vehiclesMap.values()).filter(
         (v) => v.ownerId === actingUser.id
       ).length,
+      dataCoverage: db.dataCoverage || null,
     }
   },
 }

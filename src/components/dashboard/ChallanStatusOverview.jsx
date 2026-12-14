@@ -1,5 +1,5 @@
 /**
- * Proportional status breakdown of all E-Challan records in the mock dataset.
+ * Proportional status breakdown of active digital E-Challan records.
  */
 export function ChallanStatusOverview({ statusCounts = {} }) {
   const entries = [
@@ -9,7 +9,7 @@ export function ChallanStatusOverview({ statusCounts = {} }) {
       color: 'bg-emerald-600',
     },
     {
-      label: 'Pending Payment',
+      label: 'Pending',
       count: statusCounts['Pending Payment'] || statusCounts.Pending || 0,
       color: 'bg-[#F5A623]',
     },
@@ -20,20 +20,20 @@ export function ChallanStatusOverview({ statusCounts = {} }) {
     },
   ]
 
-  const total = Math.max(
-    1,
-    entries.reduce((sum, item) => sum + item.count, 0)
-  )
+  const totalRaw = entries.reduce((sum, item) => sum + item.count, 0)
+  const total = Math.max(1, totalRaw)
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-5">
-      <div>
-        <h3 className="text-base font-semibold text-[#101B2D]">
-          Challan Status Overview
-        </h3>
-        <p className="text-xs text-slate-500">
-          Derived directly from current mock E-Challan records
-        </p>
+    <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4 shadow-2xs">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h3 className="text-base font-semibold text-[#101B2D]">
+            Challan Status Breakdown
+          </h3>
+          <p className="text-xs text-[#64748B]">
+            Proportion across {totalRaw} recorded E-Challans
+          </p>
+        </div>
       </div>
 
       {/* Stacked proportion bar */}
@@ -45,27 +45,27 @@ export function ChallanStatusOverview({ statusCounts = {} }) {
             <div
               key={entry.label}
               style={{ width: `${widthPct}%` }}
-              className={entry.color}
+              className={`${entry.color} transition-all duration-300`}
               title={`${entry.label}: ${entry.count}`}
             />
           )
         })}
       </div>
 
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
         {entries.map((entry) => (
           <div
             key={entry.label}
-            className="flex items-center justify-between rounded-md border border-slate-200 bg-[#F5F7FA] px-3 py-2.5"
+            className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] px-3 py-2.5"
           >
-            <dt className="flex items-center gap-2 text-xs font-medium text-slate-700">
+            <dt className="flex items-center gap-2 text-xs font-medium text-[#17243A] truncate">
               <span
-                className={`h-2.5 w-2.5 rounded-full ${entry.color}`}
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ${entry.color}`}
                 aria-hidden="true"
               />
-              {entry.label}
+              <span className="truncate">{entry.label}</span>
             </dt>
-            <dd className="text-sm font-bold text-[#101B2D]">{entry.count}</dd>
+            <dd className="text-sm font-bold text-[#101B2D] pl-2">{entry.count}</dd>
           </div>
         ))}
       </dl>

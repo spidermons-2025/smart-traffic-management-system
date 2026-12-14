@@ -1,7 +1,11 @@
+import { useEffect } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { initFirebaseAnalytics } from './firebase/firebaseApp'
 import { ProtectedRoute } from './components/auth/ProtectedRoute'
+import { AppErrorBoundary } from './components/common/AppErrorBoundary'
 import { ScrollToHash } from './components/common/ScrollToHash'
 import { AuthProvider } from './context/AuthContext'
+import { ToastProvider } from './context/ToastContext'
 import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -17,9 +21,15 @@ import { OfficerDashboardPage } from './pages/dashboards/OfficerDashboardPage'
  * role-guarded dashboards for Admin, Traffic Officer, and Citizen accounts.
  */
 function App() {
+  useEffect(() => {
+    initFirebaseAnalytics()
+  }, [])
+
   return (
-    <AuthProvider>
-      <BrowserRouter>
+    <AppErrorBoundary>
+      <ToastProvider>
+        <AuthProvider>
+          <BrowserRouter>
         <ScrollToHash />
         <Routes>
           {/* Phase 1 Public Routes */}
@@ -85,6 +95,8 @@ function App() {
         </Routes>
       </BrowserRouter>
     </AuthProvider>
+      </ToastProvider>
+    </AppErrorBoundary>
   )
 }
 

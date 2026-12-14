@@ -1,37 +1,23 @@
-
 @import "tailwindcss";
 
 @theme {
-  /* Brand colors */
-  --color-navy-950: #101b2d;
-  --color-navy-900: #14243b;
-  --color-navy-800: #1c304b;
-  --color-navy-700: #29415f;
+  --color-navy-950: #0b1423;
+  --color-navy-900: #101b2d;
+  --color-navy-800: #17243a;
+  --color-navy-700: #223552;
 
-  --color-primary-50: #eff6ff;
-  --color-primary-100: #dbeafe;
-  --color-primary-500: #2475d0;
-  --color-primary-600: #1d63b5;
-  --color-primary-700: #194f91;
+  --color-amber-500: #f5a623;
+  --color-amber-600: #d98d12;
+  --color-amber-100: #fef3d9;
 
-  /* Status colors */
-  --color-success-50: #ecfdf5;
-  --color-success-500: #16a477;
-  --color-warning-50: #fffbeb;
-  --color-warning-500: #e5a02a;
-  --color-danger-50: #fef2f2;
-  --color-danger-500: #dc4b50;
-
-  /* Surfaces */
-  --color-canvas: #f3f6fa;
+  --color-canvas: #f5f7fa;
   --color-surface: #ffffff;
-  --color-border-subtle: #e5eaf1;
+  --color-border-subtle: #e2e8f0;
+  --color-text-primary: #17243a;
+  --color-text-secondary: #64748b;
 
-  /* Typography */
-  --font-sans: Inter, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, sans-serif;
-
-  --font-mono: "JetBrains Mono", monospace;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
@@ -42,9 +28,9 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
-    background: #f3f6fa;
-    color: #1e293b;
-    font-synthesis: none;
+    color: #17243a;
+    background-color: #f5f7fa;
+    -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
@@ -52,8 +38,8 @@
     margin: 0;
     min-width: 320px;
     min-height: 100vh;
-    background: #f3f6fa;
-    color: #1e293b;
+    background-color: #f5f7fa;
+    color: #17243a;
   }
 
   button,
@@ -66,23 +52,8 @@
   button {
     -webkit-tap-highlight-color: transparent;
   }
-
-  button:focus-visible,
-  a:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible {
-    outline: 2px solid #2475d0;
-    outline-offset: 3px;
-  }
-
-  ::selection {
-    background: #dbeafe;
-    color: #14243b;
-  }
 }
 
-/* Scrollbar styling */
 @layer utilities {
   .custom-scrollbar {
     scrollbar-width: thin;
@@ -98,20 +69,105 @@
     background: #cbd5e1;
     border-radius: 10px;
   }
+}
 
-  .dashboard-card {
-    background: #ffffff;
-    border: 1px solid #e5eaf1;
-    border-radius: 12px;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+@keyframes st-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
   }
-
-  .dashboard-shadow {
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
-/* Preserve printable challan and receipt layouts */
+@keyframes st-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes st-drawer-in {
+  from {
+    opacity: 0.4;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.st-animate-page {
+  animation: st-fade-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.st-animate-modal {
+  animation: st-modal-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.st-animate-drawer {
+  animation: st-drawer-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 3D Command Authentication Scene & Isometric Grid */
+.iso-scene {
+  perspective: 1200px;
+}
+
+.iso-plane {
+  transform: rotateX(60deg) rotateZ(-35deg) scale(1.25);
+  transform-style: preserve-3d;
+}
+
+@keyframes floatSignal {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes nodePulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+}
+
+.animate-float-signal {
+  animation: floatSignal 4.2s ease-in-out infinite;
+}
+
+.animate-node-pulse {
+  animation: nodePulse 3.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-animate-page,
+  .st-animate-modal,
+  .st-animate-drawer,
+  .animate-float-signal,
+  .animate-node-pulse {
+    animation: none;
+  }
+}
+
 @media print {
   body * {
     visibility: hidden !important;

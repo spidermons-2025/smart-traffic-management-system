@@ -1,42 +1,16 @@
-import { buildSampleEvidenceSvg } from '../utils/sampleEvidence'
-import { SERVICE_CONFIG } from './serviceConfig'
-
 /**
- * Evidence Storage Abstraction (Spark-Compatible Mode — Phase 7).
+ * Evidence Storage Abstraction (Firebase Spark Plan Compatible).
  *
- * Firebase Cloud Storage is intentionally disabled so the platform stays on the
- * Firebase Spark (Free) plan.
- * - Static/preset sample evidence frames render via clean inline SVG artwork.
- * - Local image uploads are validated ONLY for ephemeral browser-session preview;
- *   large Base64 payloads and object URLs are NEVER stored in Firestore or localStorage.
+ * Firebase Cloud Storage is disabled so the platform stays within the
+ * Firebase Spark (Free) tier.
+ * - Local image uploads create ephemeral browser-session object URLs for preview
+ *   only; large Base64 payloads and object URLs are NEVER persisted in Firestore.
  */
 
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024 // 5 MB
 
-// In-memory preview registry (ephemeral per page session; never persisted)
 const memoryPreviewRegistry = new Map()
-
-export const SAMPLE_EVIDENCE_PRESETS = [
-  {
-    id: 'preset-junction-cam',
-    label: 'Junction Camera Frame (Sample)',
-    evidenceType: 'Camera Frame',
-    cameraCode: 'CAM-MAN-01',
-  },
-  {
-    id: 'preset-patrol-photo',
-    label: 'Field Patrol Snapshot (Sample)',
-    evidenceType: 'Officer Photo',
-    cameraCode: 'PATROL-UNIT-04',
-  },
-  {
-    id: 'preset-corridor-dashcam',
-    label: 'Corridor Dashcam Frame (Sample)',
-    evidenceType: 'Dashcam Snapshot',
-    cameraCode: 'DASH-ZNA-02',
-  },
-]
 
 export const EVIDENCE_TYPES = [
   'Officer Photo',
@@ -46,24 +20,14 @@ export const EVIDENCE_TYPES = [
 ]
 
 export const evidenceStorageService = {
-  /**
-   * Permanent cloud object-storage uploads are intentionally disabled on the Spark plan.
-   */
   isPermanentUploadSupported() {
     return false
   },
 
   getStoragePolicyNotice() {
-    return SERVICE_CONFIG.IS_FIREBASE_MODE
-      ? 'Firebase Cloud Storage is disabled to maintain Spark (Free) plan compatibility. Selecting a local image creates a temporary browser-session preview only; static sample evidence references are stored in Firestore.'
-      : 'Local previews stay in browser memory only (no Base64 data is saved to storage).'
+    return 'Firebase Cloud Storage is disabled to remain compatible with the Firebase Spark (Free) plan. Selecting a local image creates a temporary browser-session preview only; metadata references are stored in Firestore.'
   },
 
-  /**
-   * Validates an uploaded image file for type and size, registers an ephemeral
-   * object URL preview in memory, and returns lightweight metadata without uploading
-   * to Firebase Storage or encoding Base64 into Firestore.
-   */
   registerLocalImageUpload(file) {
     if (!file) {
       return { success: false, error: 'Please select an image file to preview.' }
@@ -118,9 +82,8 @@ export const evidenceStorageService = {
   },
 
   /**
-   * Resolves an evidence image URL for display.
-   * Never resolves persistent cloud URLs from object URLs; falls back cleanly to
-   * deterministic sample evidence SVG artwork derived from stored metadata.
+   * Resolves an evidence image URL only when a real image or session preview exists.
+   * Returns null under Spark Storage-disabled mode when only metadata exists.
    */
   resolveEvidencePreview(violation) {
     if (!violation) return null
@@ -129,32 +92,20 @@ export const evidenceStorageService = {
       return memoryPreviewRegistry.get(violation.evidenceRefId)
     }
 
-    if (violation.evidenceImage) {
+    if (
+      typeof violation.evidenceImage === 'string' &&
+      violation.evidenceImage.trim().length > 0
+    ) {
       return violation.evidenceImage
     }
 
     if (
       typeof violation.evidenceUrl === 'string' &&
-      violation.evidenceUrl.startsWith('data:image/svg+xml')
+      violation.evidenceUrl.trim().length > 0
     ) {
       return violation.evidenceUrl
     }
 
-    return buildSampleEvidenceSvg({
-      violationId: violation.violationId || violation.id,
-      plateNumber: violation.registrationNumber,
-      violationType:
-        violation.violationType || violation.violationTypeName || 'Traffic Violation',
-      location: violation.location,
-      timestamp:
-        violation.dateTime ||
-        `${violation.violationDate || ''} ${violation.violationTime || ''}`.trim(),
-      cameraCode:
-        violation.evidenceFileName ||
-        violation.evidenceReference ||
-        violation.cameraCode ||
-        violation.evidenceType ||
-        'SPARK-SAMPLE-EVIDENCE',
-    })
+    return null
   },
 }

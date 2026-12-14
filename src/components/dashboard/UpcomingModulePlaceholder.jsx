@@ -2,25 +2,25 @@ import { Clock, Layers } from 'lucide-react'
 import { Badge } from '../ui/Badge'
 
 /**
- * Honest, structured placeholder for modules whose full backend/AI/payment
- * functionality belongs to Phase 3 or later.
+ * Honest, structured boundary notice for future integrations (e.g., AI/ANPR, Blaze Storage).
  */
 export function UpcomingModulePlaceholder({
   title,
-  targetPhase = 'Phase 3 Planned Module',
+  targetPhase = 'Planned Integration',
   description,
   plannedItems = [],
+  className = '',
 }) {
   return (
-    <div className="rounded-lg border border-dashed border-slate-300 bg-white p-6 space-y-4">
+    <div className={`rounded-xl border border-dashed border-slate-300 bg-white p-6 space-y-4 ${className}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#F5F7FA] border border-slate-200 text-[#101B2D]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#F5F7FA] border border-[#E2E8F0] text-[#101B2D]">
             <Layers className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
             <h3 className="text-base font-semibold text-[#101B2D]">{title}</h3>
-            <p className="mt-1 text-sm leading-relaxed text-slate-600">{description}</p>
+            <p className="mt-1 text-sm leading-relaxed text-[#64748B]">{description}</p>
           </div>
         </div>
         <Badge variant="amber">
@@ -30,9 +30,9 @@ export function UpcomingModulePlaceholder({
       </div>
 
       {plannedItems.length > 0 && (
-        <div className="border-t border-slate-100 pt-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2.5">
-            Scheduled Capabilities (Not Active in Phase 2)
+        <div className="border-t border-[#E2E8F0] pt-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B] mb-2.5">
+            Reserved Architecture Scope (Not Connected)
           </p>
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {plannedItems.map((item) => (

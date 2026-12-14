@@ -1,62 +1,88 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import {
-  BadgeCheck,
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
   Eye,
   EyeOff,
-  KeyRound,
+  Landmark,
+  Loader2,
   Lock,
   Mail,
-  Shield,
-  UserCheck,
+  ShieldCheck,
+  User,
 } from 'lucide-react'
-import { Alert } from '../components/ui/Alert'
-import { Badge } from '../components/ui/Badge'
-import { Button } from '../components/ui/Button'
-import { InputField } from '../components/ui/InputField'
+import { GoogleIcon } from '../components/auth/GoogleIcon'
+import { Login3DBackground } from '../components/auth/Login3DBackground'
+import {
+  CitizenRegister3DModal,
+  ForgotPassword3DModal,
+} from '../components/auth/Login3DModals'
 import { useAuth } from '../context/useAuth'
-import { AuthLayout } from '../layouts/AuthLayout'
-import { authService } from '../services/authService'
-import { platformService } from '../services/platformService'
-import { validateEmail, validateLoginForm } from '../utils/validation'
+import {
+  getMissingFirebaseConfigKeys,
+  hasValidFirebaseConfig,
+} from '../firebase/firebaseConfig'
+import { validateLoginForm } from '../utils/validation'
 
-const AUTH_SIDEBAR_HIGHLIGHTS = [
+const REMEMBERED_EMAIL_KEY = 'stms_remembered_identifier'
+
+const ROLE_OPTIONS = [
   {
-    title: 'Role-Based Dashboard Redirects',
-    detail:
-      'Signing in as Administrator, Traffic Officer, or Citizen redirects automatically to that department’s dedicated dashboard.',
+    key: 'ADMIN',
+    label: 'Admin',
+    heading: 'Administrator Access',
+    description: 'Manage the complete traffic management system.',
+    allowPublicRegistration: false,
+    icon: ShieldCheck,
   },
   {
-    title: 'Development-Only Demo Access',
-    detail:
-      'Use the demo role selector buttons to preview any dashboard locally. Firebase Authentication will replace this layer in Phase 3.',
+    key: 'OFFICIAL',
+    label: 'Official',
+    heading: 'Official Access',
+    description: 'Access authorized traffic monitoring and operations.',
+    allowPublicRegistration: false,
+    icon: Landmark,
+  },
+  {
+    key: 'CITIZEN',
+    label: 'Citizen',
+    heading: 'Citizen Access',
+    description: 'Access public traffic services and report road issues.',
+    allowPublicRegistration: true,
+    icon: User,
   },
 ]
 
-const DEMO_ROLES = [
-  {
-    roleKey: 'admin',
-    label: 'Admin Demo',
-    email: 'admin@roadsafe.demo',
-    icon: Shield,
-  },
-  {
-    roleKey: 'officer',
-    label: 'Officer Demo',
-    email: 'officer@roadsafe.demo',
-    icon: BadgeCheck,
-  },
-  {
-    roleKey: 'citizen',
-    label: 'Citizen Demo',
-    email: 'citizen@roadsafe.demo',
-    icon: UserCheck,
-  },
-]
+function readRememberedEmail() {
+  try {
+    return typeof window !== 'undefined' && window.localStorage
+      ? window.localStorage.getItem(REMEMBERED_EMAIL_KEY) || ''
+      : ''
+  } catch {
+    return ''
+  }
+}
+
+function writeRememberedEmail(email) {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      if (email) {
+        window.localStorage.setItem(REMEMBERED_EMAIL_KEY, email)
+      } else {
+        window.localStorage.removeItem(REMEMBERED_EMAIL_KEY)
+      }
+    }
+  } catch {
+    // Ignore storage quota or private-mode restrictions
+  }
+}
 
 /**
- * Simulated Portal Login Page with validation, password visibility toggle,
- * Remember Me persistence, Forgot Password drawer, and development-only demo role buttons.
+ * 3D Command Authentication Login Page styled after smart_traffic_management_system_3d_login.html,
+ * wired strictly to Firebase Authentication and Firestore role profiles.
  */
 export function LoginPage() {
   const navigate = useNavigate()
@@ -64,48 +90,67 @@ export function LoginPage() {
     isAuthenticated,
     authLoading,
     authError,
-    isFirebaseMode,
     dashboardPath,
     login,
-    loginAsDemoRole,
+    loginWithGoogle,
   } = useAuth()
+  const firebaseReady = hasValidFirebaseConfig()
+  const missingConfigKeys = getMissingFirebaseConfigKeys()
 
+  const remembered = readRememberedEmail()
+  const [selectedRole, setSelectedRole] = useState('CITIZEN')
   const [formValues, setFormValues] = useState({
-    email: '',
+    email: remembered,
     password: '',
-    rememberMe: false,
+    rememberMe: Boolean(remembered),
   })
   const [fieldErrors, setFieldErrors] = useState({})
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [demoLoadingRole, setDemoLoadingRole] = useState(null)
+  const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false)
   const [authFeedback, setAuthFeedback] = useState(null)
 
-  // Forgot password simulated panel state
-  const [showResetPanel, setShowResetPanel] = useState(false)
-  const [resetEmail, setResetEmail] = useState('')
-  const [resetError, setResetError] = useState('')
-  const [resetStatus, setResetStatus] = useState(null)
-  const [isResetting, setIsResetting] = useState(false)
-
-  const demoHint = !isFirebaseMode ? platformService.getDemoLoginHint() : null
+  const [forgotModalOpen, setForgotModalOpen] = useState(false)
+  const [registerModalOpen, setRegisterModalOpen] = useState(false)
+  const roleRefs = useRef([])
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F5F7FA] p-6">
-        <div className="rounded-lg border border-slate-200 bg-white px-6 py-5 text-center shadow-xs space-y-2">
-          <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-[#101B2D] border-t-[#F5A623]" />
-          <p className="text-sm font-semibold text-[#101B2D]">
-            Checking session...
-          </p>
+      <div className="flex min-h-screen items-center justify-center bg-[#0B1728] p-6 text-white">
+        <div className="rounded-xl border border-[#3C475A]/60 bg-[#142D40]/90 px-6 py-5 text-center shadow-lg space-y-2">
+          <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-[#38BDF8] border-t-transparent" />
+          <p className="text-sm font-semibold text-white">Checking Firebase session…</p>
         </div>
       </div>
     )
   }
 
-  // Redirect already-authenticated users to their role dashboard
   if (isAuthenticated) {
     return <Navigate to={dashboardPath} replace />
+  }
+
+  const activeRoleConfig =
+    ROLE_OPTIONS.find((item) => item.key === selectedRole) || ROLE_OPTIONS[2]
+
+  const handleSelectRole = (roleKey) => {
+    setSelectedRole(roleKey)
+    if (authFeedback?.type === 'error') {
+      setAuthFeedback(null)
+    }
+  }
+
+  const handleRoleKeyDown = (index) => (event) => {
+    let nextIdx = null
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIdx = (index + 1) % ROLE_OPTIONS.length
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIdx = (index - 1 + ROLE_OPTIONS.length) % ROLE_OPTIONS.length
+    }
+    if (nextIdx !== null) {
+      event.preventDefault()
+      roleRefs.current[nextIdx]?.focus()
+      handleSelectRole(ROLE_OPTIONS[nextIdx].key)
+    }
   }
 
   const handleFieldChange = (field) => (event) => {
@@ -120,41 +165,9 @@ export function LoginPage() {
     }
   }
 
-  const handleApplyDemoCredentials = () => {
-    if (!demoHint) return
-    setFormValues((prev) => ({
-      ...prev,
-      email: demoHint.email,
-      password: demoHint.password,
-    }))
-    setFieldErrors({})
-    setAuthFeedback({
-      type: 'info',
-      title: 'Demo Citizen Credentials Filled',
-      message:
-        'Sample credentials entered. Click "Sign In to Portal" to launch the Citizen Dashboard.',
-    })
-  }
-
-  const handleDemoRoleLaunch = async (roleKey) => {
-    setAuthFeedback(null)
-    setDemoLoadingRole(roleKey)
-    const result = await loginAsDemoRole(roleKey)
-    setDemoLoadingRole(null)
-
-    if (result.success && result.redirectTo) {
-      navigate(result.redirectTo, { replace: true })
-    } else {
-      setAuthFeedback({
-        type: 'error',
-        title: 'Demo Switch Failed',
-        message: result.error || 'Unable to initialize demo role session.',
-      })
-    }
-  }
-
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (isSubmitting) return
     setAuthFeedback(null)
 
     const validation = validateLoginForm(formValues)
@@ -163,15 +176,22 @@ export function LoginPage() {
       return
     }
 
+    const trimmedEmail = formValues.email.trim()
+    writeRememberedEmail(formValues.rememberMe ? trimmedEmail : '')
+
     setIsSubmitting(true)
-    const response = await login(formValues)
+    const response = await login({
+      ...formValues,
+      email: trimmedEmail,
+    })
     setIsSubmitting(false)
 
     if (!response.success) {
       setAuthFeedback({
         type: 'error',
-        title: isFirebaseMode ? 'Sign-In Failed' : 'Simulated Sign-In Failed',
-        message: response.error,
+        message:
+          response.error ||
+          'Authentication failed. Please verify your Firebase credentials.',
       })
       return
     }
@@ -179,272 +199,435 @@ export function LoginPage() {
     navigate(response.redirectTo, { replace: true })
   }
 
-  const handleResetSubmit = async (event) => {
-    event.preventDefault()
-    setResetStatus(null)
-    const error = validateEmail(resetEmail)
-    if (error) {
-      setResetError(error)
+  const handleGoogleSignIn = async () => {
+    if (isSubmitting || isGoogleSubmitting) return
+    setAuthFeedback(null)
+    setIsGoogleSubmitting(true)
+    const response = await loginWithGoogle({ rememberMe: formValues.rememberMe })
+    setIsGoogleSubmitting(false)
+
+    if (!response.success) {
+      setAuthFeedback({
+        type: 'error',
+        message: response.error || 'Google Sign-In could not be completed.',
+      })
       return
     }
 
-    setResetError('')
-    setIsResetting(true)
-    const response = await authService.requestPasswordReset(resetEmail)
-    setIsResetting(false)
-    setResetStatus(response.message)
+    navigate(response.redirectTo, { replace: true })
   }
 
+  const activeErrorMessage =
+    authFeedback?.type === 'error'
+      ? authFeedback.message
+      : firebaseReady
+        ? authError
+        : ''
+
   return (
-    <AuthLayout
-      sidebarTitle="Portal Sign In"
-      sidebarDescription="Access the role-based dashboards of the Smart Traffic Violation & Road Safety Management System."
-      highlights={AUTH_SIDEBAR_HIGHLIGHTS}
+    <div
+      className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-hidden bg-gradient-to-br from-[#0B1728] via-[#142D40] to-[#1D3145] px-4 py-6 text-white selection:bg-[#0F9F91]/30 selection:text-white"
+      style={{ fontFamily: "'Instrument Sans', 'Inter', sans-serif" }}
     >
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-5">
-          <div>
-            <h2 className="text-xl font-semibold text-[#101B2D]">
-              Sign in to your account
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              {isFirebaseMode
-                ? 'Sign in with your Firebase Authentication email and password.'
-                : 'Sign in with your demo credentials or use a development demo role below.'}
-            </p>
-          </div>
-          <Badge variant={isFirebaseMode ? 'navy' : 'amber'}>
-            {isFirebaseMode ? 'Firebase Auth Active' : 'Simulated Auth Only'}
-          </Badge>
+      <Login3DBackground />
+
+      {/* CENTERED COMPACT 3D GLASSMORPHIC LOGIN CONTAINER */}
+      <main className="relative z-10 flex w-full max-w-[440px] flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#3C475A]/60 bg-[#0B1728]/70 px-3.5 py-1.5 text-xs font-medium text-[#BBC7DE] backdrop-blur-md transition-colors duration-150 hover:border-[#38BDF8]/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Back to Home</span>
+          </Link>
         </div>
 
-        {isFirebaseMode ? (
-          <Alert variant="info" title="Firebase Authentication &amp; Firestore Roles">
-            Your session and role authorization are verified via Firebase
-            Authentication and Cloud Firestore Security Rules. Admin and Officer
-            accounts are provisioned exclusively through Firebase Console.
-          </Alert>
-        ) : (
-          <Alert variant="warning" title="Development Simulation Notice">
-            Authentication and role switching in this interface are simulated locally for
-            academic demonstration. They do not represent secure production authentication.
-          </Alert>
-        )}
-
-        {(authFeedback || authError) && (
-          <Alert
-            variant={authFeedback?.type || 'error'}
-            title={authFeedback?.title || 'Authentication Notice'}
-          >
-            {authFeedback?.message || authError}
-          </Alert>
-        )}
-
-        <form onSubmit={handleSubmit} noValidate className="space-y-5">
-          <InputField
-            id="login-email"
-            name="email"
-            type="email"
-            label="Email Address"
-            placeholder="citizen@roadsafe.demo"
-            autoComplete="email"
-            required
-            leftIcon={Mail}
-            value={formValues.email}
-            onChange={handleFieldChange('email')}
-            error={fieldErrors.email}
-          />
-
-          <InputField
-            id="login-password"
-            name="password"
-            type={showPassword ? 'text' : 'password'}
-            label="Password"
-            placeholder="Enter your password"
-            autoComplete="current-password"
-            required
-            leftIcon={Lock}
-            value={formValues.password}
-            onChange={handleFieldChange('password')}
-            error={fieldErrors.password}
-            rightElement={
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+        <article className="relative flex flex-col gap-3.5 rounded-2xl border border-[#3C475A]/60 bg-[#142D40]/80 p-6 shadow-[0_28px_64px_-16px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl sm:p-7">
+          {/* Compact 3D Branding Header */}
+          <header className="flex flex-col items-center gap-2 text-center">
+            {/* Floating Miniature 3D Traffic Signal + Connected Road Emblem */}
+            <div className="animate-float-signal flex h-12 w-12 items-center justify-center rounded-xl border border-[#3C475A]/70 bg-gradient-to-b from-[#1D3145] to-[#0B1728] shadow-[0_10px_20px_-6px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.18)]">
+              <svg
+                width="28"
+                height="28"
+                viewBox="0 0 32 32"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
               >
-                {showPassword ? (
-                  <EyeOff className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
-            }
-          />
+                <path
+                  d="M4 25L12 18M20 18L28 25M16 20V28"
+                  stroke="#38BDF8"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                />
+                <circle cx="4" cy="25" r="1.8" fill="#0F9F91" />
+                <circle cx="28" cy="25" r="1.8" fill="#0F9F91" />
+                <circle cx="16" cy="28" r="1.8" fill="#38BDF8" />
+                <rect
+                  x="10.5"
+                  y="3"
+                  width="11"
+                  height="17"
+                  rx="3.2"
+                  fill="#0B1728"
+                  stroke="#38BDF8"
+                  strokeWidth="1.4"
+                />
+                <circle cx="16" cy="7.2" r="1.6" fill="#DC5252" />
+                <circle cx="16" cy="11.5" r="1.6" fill="#E6A23C" />
+                <circle cx="16" cy="15.8" r="1.6" fill="#16A875" />
+              </svg>
+            </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={formValues.rememberMe}
-                onChange={handleFieldChange('rememberMe')}
-                className="h-4 w-4 rounded border-slate-300 text-[#101B2D] focus:ring-[#101B2D]"
-              />
-              <span>Remember me on this device</span>
-            </label>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowResetPanel((prev) => !prev)
-                setResetEmail(formValues.email)
-                setResetError('')
-                setResetStatus(null)
-              }}
-              className="text-sm font-medium text-[#101B2D] underline-offset-4 hover:underline cursor-pointer"
-            >
-              Forgot password?
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-2.5 sm:flex-row">
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              disabled={isSubmitting}
-              className="w-full sm:flex-1"
-            >
-              {isSubmitting
-                ? isFirebaseMode
-                  ? 'Signing In...'
-                  : 'Verifying (Simulation)...'
-                : 'Sign In to Portal'}
-            </Button>
-            {demoHint && !isFirebaseMode && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="lg"
-                onClick={handleApplyDemoCredentials}
+            <div className="flex flex-col gap-1">
+              <span
+                className="text-lg font-semibold uppercase tracking-wider text-white"
+                style={{ fontFamily: "'Red Hat Text', 'Inter', sans-serif" }}
               >
-                <KeyRound className="h-4 w-4 text-[#F5A623]" aria-hidden="true" />
-                Fill Demo Citizen
-              </Button>
-            )}
-          </div>
-        </form>
-
-        {/* Development-only one-click role demo selector (disabled in Firebase mode) */}
-        {!isFirebaseMode && (
-          <div className="rounded-lg border border-slate-200 bg-[#F5F7FA] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#101B2D]">
-                Development-Only Quick Role Preview
-              </p>
-              <span className="text-[11px] text-slate-500">
-                Password for all fixtures: <code>Password123</code>
+                SMART TRAFFIC
+              </span>
+              <span
+                className="text-xs font-medium uppercase tracking-widest text-[#38BDF8]"
+                style={{ fontFamily: "'Red Hat Mono', 'JetBrains Mono', monospace" }}
+              >
+                Traffic Management System
               </span>
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {DEMO_ROLES.map((item) => {
-                const Icon = item.icon
-                const busy = demoLoadingRole === item.roleKey
+
+            <div className="flex flex-col gap-1 pt-1">
+              <h1
+                className="text-[22px] leading-[28px] font-semibold tracking-tight text-white"
+                style={{ fontFamily: "'Red Hat Text', 'Inter', sans-serif" }}
+              >
+                Welcome Back
+              </h1>
+              <p className="text-[13px] leading-[18px] text-[#BBC7DE]">
+                Access your intelligent traffic management portal.
+              </p>
+            </div>
+          </header>
+
+          {/* THREE COMPACT HORIZONTAL ROLE OPTIONS (Single Row) */}
+          <section aria-labelledby="role-selector-label" className="flex flex-col gap-1">
+            <span id="role-selector-label" className="sr-only">
+              Select Access Role
+            </span>
+            <div
+              role="radiogroup"
+              aria-labelledby="role-selector-label"
+              className="grid grid-cols-3 items-stretch gap-2"
+            >
+              {ROLE_OPTIONS.map((role, index) => {
+                const isSelected = selectedRole === role.key
+                const Icon = role.icon
                 return (
                   <button
-                    key={item.roleKey}
+                    key={role.key}
+                    ref={(el) => {
+                      roleRefs.current[index] = el
+                    }}
                     type="button"
-                    disabled={Boolean(demoLoadingRole)}
-                    onClick={() => handleDemoRoleLaunch(item.roleKey)}
-                    className="flex flex-col items-start rounded-md border border-slate-200 bg-white px-3 py-2.5 text-left transition-colors hover:border-[#101B2D] hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => handleSelectRole(role.key)}
+                    onKeyDown={handleRoleKeyDown(index)}
+                    className={`relative flex h-full flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 cursor-pointer transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] ${
+                      isSelected
+                        ? 'border-[#0F9F91] bg-[#0F9F91]/20 -translate-y-0.5 shadow-[0_6px_18px_rgba(15,159,145,0.35),inset_0_1px_0_rgba(255,255,255,0.2)]'
+                        : 'border-[#3C475A]/50 bg-[#101C2D]/80 hover:border-[#0F9F91]/70 hover:-translate-y-0.5 shadow-[0_4px_10px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.06)]'
+                    }`}
                   >
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#101B2D]">
-                      <Icon className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
-                      {busy ? 'Opening...' : item.label}
-                    </span>
-                    <span className="mt-0.5 text-[11px] font-mono text-slate-500 truncate w-full">
-                      {item.email}
+                    {isSelected && (
+                      <CheckCircle2
+                        className="absolute top-1.5 right-1.5 h-3.5 w-3.5 text-[#38BDF8]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <Icon
+                      className={`h-[18px] w-[18px] ${
+                        isSelected ? 'text-[#38BDF8]' : 'text-[#BBC7DE]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`text-xs font-semibold tracking-wide ${
+                        isSelected ? 'text-white' : 'text-[#BBC7DE]'
+                      }`}
+                    >
+                      {role.label}
                     </span>
                   </button>
                 )
               })}
             </div>
-          </div>
-        )}
+          </section>
 
-        {/* Forgot Password inline drawer */}
-        {showResetPanel && (
-          <div className="rounded-lg border border-slate-200 bg-[#F5F7FA] p-5 space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-[#101B2D]">
-                  {isFirebaseMode
-                    ? 'Reset Password (Firebase Authentication)'
-                    : 'Reset Password (Simulated)'}
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  {isFirebaseMode
-                    ? 'Enter your registered email address to receive a Firebase password reset link.'
-                    : 'Enter your email address to preview the password recovery workflow. No external email is sent.'}
+          {/* Dynamic Role-Specific Heading & Description */}
+          <div
+            aria-live="polite"
+            className="flex flex-col gap-1 rounded-xl border border-[#3C475A]/40 bg-[#0B1728]/60 px-4 py-2.5 text-center"
+          >
+            <h2 className="text-[15px] leading-[20px] font-semibold text-white">
+              {activeRoleConfig.heading}
+            </h2>
+            <p className="text-[13px] leading-[18px] text-[#BBC7DE]">
+              {activeRoleConfig.description}
+            </p>
+          </div>
+
+          {/* Firebase Config Notice (when .env.local keys are absent) */}
+          {!firebaseReady && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-md border border-[#E6A23C]/50 bg-[#0B1728]/85 p-3 text-xs text-white"
+            >
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#E6A23C]"
+                aria-hidden="true"
+              />
+              <div className="space-y-0.5 leading-relaxed">
+                <p className="font-semibold text-[#E6A23C]">
+                  Firebase Configuration Required
+                </p>
+                <p className="text-[#BBC7DE]">
+                  Missing keys ({missingConfigKeys.join(', ')}). Add your Firebase Web App
+                  credentials in <code className="font-mono text-white">.env.local</code> to
+                  enable sign-in.
                 </p>
               </div>
+            </div>
+          )}
+
+          {/* Global Success or Error Banner */}
+          {authFeedback?.type === 'success' && (
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-md border border-[#0F9F91]/40 bg-[#0B1728]/85 p-3 text-[13px] text-white st-animate-modal"
+            >
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]"
+                aria-hidden="true"
+              />
+              <span className="flex-1">{authFeedback.message}</span>
+            </div>
+          )}
+
+          {activeErrorMessage && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-md border border-[#FF8985]/40 bg-[#0B1728]/90 p-3 text-[13px] text-white st-animate-modal"
+            >
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#FF8985]"
+                aria-hidden="true"
+              />
+              <span className="flex-1">{activeErrorMessage}</span>
+            </div>
+          )}
+
+          {/* Compact Login Form */}
+          <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+            {/* Email Address */}
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-semibold tracking-wide text-[#BBC7DE]">
+                Email Address
+              </span>
+              <div className="relative flex items-center">
+                <span
+                  className="pointer-events-none absolute left-2.5 flex h-7 w-7 items-center justify-center rounded border border-[#3C475A]/50 bg-[#1D3145] shadow-sm"
+                  aria-hidden="true"
+                >
+                  <Mail className="h-4 w-4 text-[#38BDF8]" />
+                </span>
+                <input
+                  id="login-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  placeholder="Enter your registered email."
+                  value={formValues.email}
+                  onChange={handleFieldChange('email')}
+                  aria-invalid={fieldErrors.email ? 'true' : undefined}
+                  aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
+                  className={`w-full rounded-xl border bg-[#0B1728]/70 py-2.5 pl-12 pr-4 text-sm text-white placeholder:text-[#BBC7DE]/65 shadow-[inset_0_2px_4px_rgba(0,0,0,0.35)] focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 transition-colors duration-150 ${
+                    fieldErrors.email ? 'border-[#FF8985]' : 'border-[#3C475A]/60'
+                  }`}
+                />
+              </div>
+              {fieldErrors.email && (
+                <span
+                  id="login-email-error"
+                  role="alert"
+                  className="text-[13px] text-[#FF8985]"
+                >
+                  {fieldErrors.email}
+                </span>
+              )}
+            </label>
+
+            {/* Password */}
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="login-password"
+                className="text-xs font-semibold tracking-wide text-[#BBC7DE]"
+              >
+                Password
+              </label>
+              <div className="relative flex items-center">
+                <span
+                  className="pointer-events-none absolute left-2.5 flex h-7 w-7 items-center justify-center rounded border border-[#3C475A]/50 bg-[#1D3145] shadow-sm"
+                  aria-hidden="true"
+                >
+                  <Lock className="h-4 w-4 text-[#38BDF8]" />
+                </span>
+                <input
+                  id="login-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                  placeholder="Enter your password."
+                  value={formValues.password}
+                  onChange={handleFieldChange('password')}
+                  aria-invalid={fieldErrors.password ? 'true' : undefined}
+                  aria-describedby={
+                    fieldErrors.password ? 'login-password-error' : undefined
+                  }
+                  className={`w-full rounded-xl border bg-[#0B1728]/70 py-2.5 pl-12 pr-11 text-sm text-white placeholder:text-[#BBC7DE]/65 shadow-[inset_0_2px_4px_rgba(0,0,0,0.35)] focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 transition-colors duration-150 ${
+                    fieldErrors.password ? 'border-[#FF8985]' : 'border-[#3C475A]/60'
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  className="absolute right-1.5 inline-flex h-8 w-8 items-center justify-center rounded text-[#BBC7DE] transition-colors duration-150 hover:bg-[#1D3145] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-[18px] w-[18px]" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-[18px] w-[18px]" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+              {fieldErrors.password && (
+                <span
+                  id="login-password-error"
+                  role="alert"
+                  className="text-[13px] text-[#FF8985]"
+                >
+                  {fieldErrors.password}
+                </span>
+              )}
+            </div>
+
+            {/* Remember Me + Forgot Password */}
+            <div className="flex items-center justify-between gap-2">
+              <label className="inline-flex cursor-pointer select-none items-center gap-2">
+                <input
+                  id="remember-me-checkbox"
+                  type="checkbox"
+                  name="rememberMe"
+                  checked={formValues.rememberMe}
+                  onChange={handleFieldChange('rememberMe')}
+                  className="h-4 w-4 rounded border-[#3C475A] bg-[#0B1728] text-[#0F9F91] accent-[#0F9F91] focus:ring-[#38BDF8]"
+                />
+                <span className="text-[13px] text-[#BBC7DE]">Remember Me</span>
+              </label>
+
               <button
                 type="button"
-                onClick={() => setShowResetPanel(false)}
-                className="text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+                onClick={() => setForgotModalOpen(true)}
+                className="rounded text-xs font-semibold tracking-wide text-[#38BDF8] underline-offset-4 transition-colors duration-150 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] cursor-pointer"
               >
-                Close
+                Forgot Password?
               </button>
             </div>
 
-            {resetStatus && (
-              <Alert variant="success" title="Simulated Reset Processed">
-                {resetStatus}
-              </Alert>
-            )}
-
-            <form
-              onSubmit={handleResetSubmit}
-              noValidate
-              className="flex flex-col gap-3 sm:flex-row sm:items-start"
+            {/* 3D Elevated Primary Sign In Button */}
+            <button
+              type="submit"
+              disabled={isSubmitting || isGoogleSubmitting || !firebaseReady}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0F9F91] to-[#38BDF8] px-6 py-3 text-sm font-semibold tracking-wide text-[#0B1728] shadow-[0_10px_24px_-6px_rgba(56,189,248,0.45),inset_0_1px_0_rgba(255,255,255,0.4)] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B1728] cursor-pointer"
             >
-              <div className="flex-1">
-                <InputField
-                  id="reset-email"
-                  type="email"
-                  placeholder="Enter your account email"
-                  value={resetEmail}
-                  onChange={(e) => {
-                    setResetEmail(e.target.value)
-                    if (resetError) setResetError('')
-                  }}
-                  error={resetError}
-                />
-              </div>
-              <Button
-                type="submit"
-                variant="primary"
-                size="md"
-                disabled={isResetting}
-                className="sm:mt-0.5"
-              >
-                {isResetting ? 'Processing...' : 'Simulate Reset'}
-              </Button>
-            </form>
-          </div>
-        )}
+              {isSubmitting && (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              )}
+              <span>{isSubmitting ? 'VERIFYING...' : 'SIGN IN →'}</span>
+            </button>
 
-        <div className="border-t border-slate-200 pt-5 text-sm text-slate-600 flex flex-wrap items-center justify-between gap-2">
-          <span>New citizen vehicle owner?</span>
-          <Link
-            to="/register"
-            className="font-semibold text-[#101B2D] hover:text-[#17263D] underline underline-offset-4"
-          >
-            Create a Citizen Account
-          </Link>
-        </div>
-      </div>
-    </AuthLayout>
+            <div className="relative flex items-center py-0.5">
+              <div className="flex-grow border-t border-[#3C475A]/50" />
+              <span className="mx-3 shrink-0 text-[11px] font-medium uppercase tracking-widest text-[#BBC7DE]/80">
+                or
+              </span>
+              <div className="flex-grow border-t border-[#3C475A]/50" />
+            </div>
+
+            <button
+              type="button"
+              disabled={isSubmitting || isGoogleSubmitting || !firebaseReady}
+              onClick={handleGoogleSignIn}
+              className="inline-flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#3C475A]/70 bg-[#0B1728]/75 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:border-[#38BDF8]/60 hover:bg-[#101C2D] disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] cursor-pointer"
+            >
+              {isGoogleSubmitting ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[#38BDF8]" aria-hidden="true" />
+              ) : (
+                <GoogleIcon className="h-4 w-4 shrink-0" />
+              )}
+              <span>
+                {isGoogleSubmitting ? 'CONNECTING GOOGLE...' : 'Continue with Google'}
+              </span>
+            </button>
+          </form>
+
+          {/* Citizen-Only Registration Link (Hidden for Admin & Official) */}
+          {activeRoleConfig.allowPublicRegistration && (
+            <footer className="border-t border-[#3C475A]/40 pt-3 text-center">
+              <p className="text-[13px] text-[#BBC7DE]">
+                New Citizen?{' '}
+                <button
+                  type="button"
+                  onClick={() => setRegisterModalOpen(true)}
+                  className="ml-1 rounded text-xs font-semibold tracking-wide text-[#38BDF8] underline-offset-4 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] cursor-pointer"
+                >
+                  Create an Account
+                </button>
+              </p>
+            </footer>
+          )}
+        </article>
+      </main>
+
+      {forgotModalOpen && (
+        <ForgotPassword3DModal
+          initialEmail={formValues.email.trim()}
+          firebaseReady={firebaseReady}
+          onClose={() => setForgotModalOpen(false)}
+        />
+      )}
+
+      {registerModalOpen && (
+        <CitizenRegister3DModal
+          firebaseReady={firebaseReady}
+          onClose={() => setRegisterModalOpen(false)}
+          onRegistered={(registeredEmail, msg) => {
+            setFormValues((prev) => ({
+              ...prev,
+              email: registeredEmail,
+            }))
+            setAuthFeedback({
+              type: 'success',
+              message:
+                msg || 'Citizen account created successfully. You may now sign in.',
+            })
+          }}
+        />
+      )}
+    </div>
   )
 }

@@ -24,6 +24,7 @@ export const firebaseConfig = {
   storageBucket: readEnv('VITE_FIREBASE_STORAGE_BUCKET'),
   messagingSenderId: readEnv('VITE_FIREBASE_MESSAGING_SENDER_ID'),
   appId: readEnv('VITE_FIREBASE_APP_ID'),
+  measurementId: readEnv('VITE_FIREBASE_MEASUREMENT_ID'),
 }
 
 const REQUIRED_KEYS = ['apiKey', 'authDomain', 'projectId', 'appId']

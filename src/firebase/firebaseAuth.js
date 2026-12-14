@@ -1,12 +1,16 @@
 import {
+  GoogleAuthProvider,
   browserLocalPersistence,
   browserSessionPersistence,
   getAuth,
   setPersistence,
 } from 'firebase/auth'
-import { getFirebaseApp } from './firebaseApp'
+import { getFirebaseApp } from './firebaseApp.js'
 
 let cachedAuth = null
+
+export const googleAuthProvider = new GoogleAuthProvider()
+googleAuthProvider.setCustomParameters({ prompt: 'select_account' })
 
 export function getFirebaseAuth() {
   const app = getFirebaseApp()
@@ -46,7 +50,17 @@ export function mapFirebaseAuthError(error) {
     case 'auth/network-request-failed':
       return 'Network error while contacting Firebase Authentication. Check your internet connection.'
     case 'auth/operation-not-allowed':
-      return 'Email/Password sign-in is not enabled in Firebase Authentication Console.'
+      return 'This sign-in method is not enabled in Firebase Authentication Console.'
+    case 'auth/popup-closed-by-user':
+      return 'Google sign-in popup was closed before completing sign-in.'
+    case 'auth/cancelled-popup-request':
+      return 'Google sign-in request was cancelled. Please try again.'
+    case 'auth/popup-blocked':
+      return 'Browser blocked the Google sign-in popup. Allow popups for this site and retry.'
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized for Firebase OAuth. Ensure "localhost" is listed in Firebase Console > Authentication > Settings > Authorized domains.'
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists with this email using a different sign-in method.'
     default:
       return error?.message || 'Authentication request failed.'
   }

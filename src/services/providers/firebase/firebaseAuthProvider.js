@@ -4,30 +4,33 @@ import {
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
 } from 'firebase/auth'
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
-import { assertFirebaseConfigured } from '../../../firebase/firebaseApp'
+import { assertFirebaseConfigured } from '../../../firebase/firebaseApp.js'
 import {
   applyAuthPersistence,
   getFirebaseAuth,
+  googleAuthProvider,
   mapFirebaseAuthError,
-} from '../../../firebase/firebaseAuth'
+} from '../../../firebase/firebaseAuth.js'
 import {
   getFirebaseDb,
   mapFirestoreError,
   timestampToIsoDate,
-} from '../../../firebase/firebaseFirestore'
-import { SERVICE_CONFIG } from '../../serviceConfig'
+} from '../../../firebase/firebaseFirestore.js'
+import { SERVICE_CONFIG } from '../../serviceConfig.js'
 import {
   formatRoleLabel,
   getDashboardPathForRole,
   normalizeRoleKey,
-} from '../mock/mockAuthProvider'
+} from '../../../utils/roleUtils.js'
 
 const VALID_ROLES = new Set(['admin', 'officer', 'citizen'])
 
 let currentFirebaseSession = null
+let isProvisioningAuthFlow = false
 
 function buildSessionUser(fbUser, profileDoc) {
   const roleKey = normalizeRoleKey(profileDoc.role)
@@ -110,6 +113,7 @@ export const firebaseAuthProvider = {
    * Hard-codes role = 'citizen' and never accepts privileged roles from client input.
    */
   async registerCitizen({ fullName, email, phone, password }) {
+    isProvisioningAuthFlow = true
     try {
       assertFirebaseConfigured()
       const auth = getFirebaseAuth()
@@ -180,6 +184,8 @@ export const firebaseAuthProvider = {
           : mapFirestoreError(error, 'Failed to complete Firebase Citizen registration.'),
         isSimulation: false,
       }
+    } finally {
+      isProvisioningAuthFlow = false
     }
   },
 
@@ -233,12 +239,92 @@ export const firebaseAuthProvider = {
     }
   },
 
-  async loginAsDemoRole() {
-    return {
-      success: false,
-      error:
-        'One-click demo role switching is disabled in Firebase mode. Sign in with real Firebase credentials.',
-      isSimulation: false,
+  /**
+   * Signs in via Google Sign-In popup. If the authenticated UID does not yet have
+   * a Firestore profile, provisions a strict role='citizen' user document matching
+   * Firestore Security Rules. Existing Admin/Officer/Citizen roles are preserved.
+   */
+  async loginWithGoogle({ rememberMe = false } = {}) {
+    isProvisioningAuthFlow = true
+    try {
+      assertFirebaseConfigured()
+      const auth = getFirebaseAuth()
+      const db = getFirebaseDb()
+      if (!auth || !db) {
+        return {
+          success: false,
+          error: 'Firebase Authentication or Firestore is not configured.',
+        }
+      }
+
+      await applyAuthPersistence(rememberMe)
+      const credential = await signInWithPopup(auth, googleAuthProvider)
+      const fbUser = credential.user
+
+      const userRef = doc(db, SERVICE_CONFIG.COLLECTION_NAMES.USERS, fbUser.uid)
+      const existingSnap = await getDoc(userRef)
+
+      if (!existingSnap.exists()) {
+        const normalizedEmail = (fbUser.email || '').trim().toLowerCase()
+        if (!normalizedEmail) {
+          await signOut(auth)
+          currentFirebaseSession = null
+          return {
+            success: false,
+            error: 'Google account did not provide a valid email address.',
+            isSimulation: false,
+          }
+        }
+
+        const fallbackName =
+          (fbUser.displayName || '').trim() ||
+          normalizedEmail.split('@')[0].slice(0, 80) ||
+          'Citizen User'
+
+        await setDoc(userRef, {
+          uid: fbUser.uid,
+          name: fallbackName.slice(0, 100),
+          email: normalizedEmail,
+          phone: (fbUser.phoneNumber || '').trim().slice(0, 30),
+          role: 'citizen',
+          accountStatus: 'active',
+          assignedZone: null,
+          address: '',
+          emailVerified: Boolean(fbUser.emailVerified),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      }
+
+      const profileCheck = await fetchAndValidateFirestoreProfile(fbUser)
+      if (!profileCheck.ok) {
+        await signOut(auth)
+        currentFirebaseSession = null
+        return {
+          success: false,
+          error: profileCheck.error,
+          isSimulation: false,
+        }
+      }
+
+      currentFirebaseSession = profileCheck.session
+      return {
+        success: true,
+        data: profileCheck.session,
+        redirectTo: getDashboardPathForRole(profileCheck.session.user.roleKey),
+        message: `Signed in with Google as ${profileCheck.session.user.fullName} (${profileCheck.session.user.role}).`,
+        isSimulation: false,
+      }
+    } catch (error) {
+      return {
+        success: false,
+        error: error?.code?.startsWith('auth/')
+          ? mapFirebaseAuthError(error)
+          : mapFirestoreError(error, 'Unable to complete Google Sign-In with Firebase.'),
+        isSimulation: false,
+      }
+    } finally {
+      isProvisioningAuthFlow = false
     }
   },
 
@@ -288,6 +374,9 @@ export const firebaseAuthProvider = {
     }
 
     return onAuthStateChanged(auth, async (fbUser) => {
+      if (isProvisioningAuthFlow) {
+        return
+      }
       if (!fbUser) {
         currentFirebaseSession = null
         callback(null, null)

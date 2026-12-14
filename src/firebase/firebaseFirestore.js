@@ -1,5 +1,5 @@
 import { getFirestore } from 'firebase/firestore'
-import { getFirebaseApp } from './firebaseApp'
+import { getFirebaseApp } from './firebaseApp.js'
 
 let cachedDb = null
 

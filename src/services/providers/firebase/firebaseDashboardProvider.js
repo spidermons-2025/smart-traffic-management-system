@@ -10,23 +10,21 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore'
-import { assertFirebaseConfigured } from '../../../firebase/firebaseApp'
+import { getCurrentYear } from '../../../utils/dateUtils.js'
+import { assertFirebaseConfigured } from '../../../firebase/firebaseApp.js'
 import {
   getFirebaseDb,
   mapFirestoreError,
   timestampToIsoDate,
   timestampToLabel,
-} from '../../../firebase/firebaseFirestore'
-import { MOCK_CHALLANS } from '../../../mockData/mockChallans'
-import { MOCK_NOTIFICATIONS } from '../../../mockData/mockNotifications'
-import { DEMO_PAYMENT_METHODS, MOCK_PAYMENTS } from '../../../mockData/mockPayments'
-import { MOCK_VEHICLES } from '../../../mockData/mockVehicles'
-import { MOCK_VIOLATIONS } from '../../../mockData/mockViolations'
-import { MOCK_VIOLATION_TYPES } from '../../../mockData/mockViolationTypes'
+} from '../../../firebase/firebaseFirestore.js'
+import { PAYMENT_METHODS } from '../../../constants/challanConstants.js'
+import { formatRoleLabel, normalizeRoleKey } from '../../../utils/roleUtils.js'
 import {
   formatRegistrationNumber,
   normalizeRegistrationNumber,
@@ -35,10 +33,9 @@ import {
   validateManualViolationForm,
   validateVehicleForm,
   validateViolationTypeForm,
-} from '../../../utils/validation'
-import { evidenceStorageService } from '../../evidenceStorageService'
-import { SERVICE_CONFIG } from '../../serviceConfig'
-import { formatRoleLabel, normalizeRoleKey } from '../mock/mockAuthProvider'
+} from '../../../utils/validation.js'
+import { evidenceStorageService } from '../../evidenceStorageService.js'
+import { SERVICE_CONFIG } from '../../serviceConfig.js'
 
 const COLS = SERVICE_CONFIG.COLLECTION_NAMES
 const LIMITS = SERVICE_CONFIG.SPARK_QUERY_LIMITS
@@ -206,6 +203,7 @@ function mapPaymentDoc(snap) {
     ...d,
     id,
     paymentId: id,
+    status: d.paymentStatus || d.status || 'Initiated',
     amount: Number(d.amount || 0),
     initiatedAt: timestampToLabel(d.initiatedAt) || '',
     completedAt: timestampToLabel(d.completedAt) || null,
@@ -270,6 +268,49 @@ async function fetchViolationTypesList(db) {
   return setCached(cacheKey, snap.docs.map(mapViolationTypeDoc))
 }
 
+function buildCoverageMeta(maxDocs, countsByCollection) {
+  const truncatedCollections = Object.entries(countsByCollection)
+    .filter(([, count]) => count >= maxDocs)
+    .map(([name]) => name)
+  return {
+    isPartialSample: truncatedCollections.length > 0,
+    truncatedCollections,
+    fetchLimit: maxDocs,
+    notice: truncatedCollections.length
+      ? `Bounded Spark sample (${maxDocs} records max per collection; truncated: ${truncatedCollections.join(', ')}). Use paginated tables for full record browsing.`
+      : '',
+  }
+}
+
+async function fetchPaginatedCollection(
+  db,
+  {
+    collectionName,
+    filters = [],
+    orderField = 'createdAt',
+    orderDir = 'desc',
+    pageSize = 25,
+    cursor = null,
+    mapper = (snap) => snap.data(),
+  }
+) {
+  const safeLimit = Math.max(1, Math.min(Number(pageSize) || 25, LIMITS.DEFAULT_LIST_LIMIT))
+  const constraints = [...filters, orderBy(orderField, orderDir)]
+  if (cursor) constraints.push(startAfter(cursor))
+  constraints.push(limit(safeLimit + 1))
+
+  const snap = await getDocs(query(collection(db, collectionName), ...constraints))
+  const hasMore = snap.docs.length > safeLimit
+  const pageDocs = hasMore ? snap.docs.slice(0, safeLimit) : snap.docs
+  return {
+    items: pageDocs.map(mapper),
+    nextCursor: hasMore ? pageDocs[pageDocs.length - 1] : null,
+    hasMore,
+    pageSize: safeLimit,
+    isServerFiltered: filters.length > 0,
+  }
+}
+
 async function fetchScopedCollections(db, { roleKey, uid, maxDocs = LIMITS.DEFAULT_LIST_LIMIT }) {
   const cacheKey = `scoped:${roleKey}:${uid}:${maxDocs}`
   const cached = getCached(cacheKey)
@@ -312,6 +353,14 @@ async function fetchScopedCollections(db, { roleKey, uid, maxDocs = LIMITS.DEFAU
         ),
       ])
 
+    const dataCoverage = buildCoverageMeta(maxDocs, {
+      users: users.length,
+      vehicles: vehiclesSnap.docs.length,
+      violations: violationsSnap.docs.length,
+      challans: challansSnap.docs.length,
+      payments: paymentsSnap.docs.length,
+    })
+
     return setCached(cacheKey, {
       users,
       officers,
@@ -321,6 +370,7 @@ async function fetchScopedCollections(db, { roleKey, uid, maxDocs = LIMITS.DEFAU
       challans: challansSnap.docs.map(mapChallanDoc),
       payments: paymentsSnap.docs.map(mapPaymentDoc),
       activities: activitiesSnap.docs.map(mapActivityDoc),
+      dataCoverage,
     })
   }
 
@@ -386,6 +436,13 @@ async function fetchScopedCollections(db, { roleKey, uid, maxDocs = LIMITS.DEFAU
       challans: challansSnap.docs.map(mapChallanDoc),
       payments: [],
       activities: [],
+      dataCoverage: buildCoverageMeta(maxDocs, {
+        vehicles: vehiclesSnap.docs.length,
+        assignedViolations: assignedSnap.docs.length,
+        createdViolations: createdSnap.docs.length,
+        reviewedViolations: reviewedSnap.docs.length,
+        challans: challansSnap.docs.length,
+      }),
     })
   }
 
@@ -432,6 +489,12 @@ async function fetchScopedCollections(db, { roleKey, uid, maxDocs = LIMITS.DEFAU
     challans: challansSnap.docs.map(mapChallanDoc),
     payments: paymentsSnap.docs.map(mapPaymentDoc),
     activities: [],
+    dataCoverage: buildCoverageMeta(maxDocs, {
+      vehicles: vehiclesSnap.docs.length,
+      violations: violationsSnap.docs.length,
+      challans: challansSnap.docs.length,
+      payments: paymentsSnap.docs.length,
+    }),
   })
 }
 
@@ -550,14 +613,6 @@ async function writeActivityAndNotification(
 }
 
 export const firebaseDashboardProvider = {
-  async resetDemoDatabase() {
-    return {
-      success: false,
-      error:
-        'Demo database reset is disabled in Firebase mode. Manage records directly in Cloud Firestore.',
-    }
-  },
-
   /**
    * Returns a normalized snapshot scoped to the acting user for analyticsService.
    */
@@ -643,9 +698,16 @@ export const firebaseDashboardProvider = {
           )
         )
 
+      const totalCitizens = scoped.users.filter(
+        (u) => u.roleKey === 'citizen' || u.role === 'Citizen'
+      ).length
+      const totalOfficers = scoped.officers.length
+
       return {
         metrics: {
           totalUsers: scoped.users.length,
+          totalCitizens,
+          totalOfficers,
           totalVehicles: scoped.vehicles.length,
           totalViolations: scoped.violations.length,
           pendingApprovals,
@@ -656,6 +718,7 @@ export const firebaseDashboardProvider = {
         violationTrends,
         recentViolations,
         recentActivities: scoped.activities.slice(0, 6),
+        dataCoverage: scoped.dataCoverage,
       }
     } catch (error) {
       throw new Error(mapFirestoreError(error, 'Failed to load Admin dashboard from Firestore.'))
@@ -1807,7 +1870,7 @@ export const firebaseDashboardProvider = {
             const snapshotAmount = Number(
               target.fineAmountSnapshot ?? target.fineAmount ?? 0
             )
-            const challanNumber = `STMS-2026-${String(Date.now()).slice(-6)}`
+            const challanNumber = `STMS-${getCurrentYear()}-${String(Date.now()).slice(-6)}`
             createdChallan = {
               challanId: deterministicChallanId,
               challanNumber,
@@ -2179,9 +2242,132 @@ export const firebaseDashboardProvider = {
     return this.getAllPayments(filters)
   },
 
+  async getPaymentById(paymentIdOrTxn, viewerUser = null) {
+    if (!paymentIdOrTxn) return null
+    try {
+      const db = requireDb()
+      let snap = await getDoc(doc(db, COLS.PAYMENTS, paymentIdOrTxn))
+      if (!snap.exists()) {
+        const constraints = [where('transactionId', '==', paymentIdOrTxn), limit(1)]
+        if (viewerUser?.roleKey === 'citizen') {
+          constraints.unshift(where('ownerId', '==', viewerUser.uid || viewerUser.id))
+        }
+        const qSnap = await getDocs(query(collection(db, COLS.PAYMENTS), ...constraints))
+        if (qSnap.empty) return null
+        snap = qSnap.docs[0]
+      }
+      const mapped = mapPaymentDoc(snap)
+      if (
+        viewerUser?.roleKey === 'citizen' &&
+        mapped.ownerId !== (viewerUser.uid || viewerUser.id)
+      ) {
+        return null
+      }
+      return mapped
+    } catch {
+      return null
+    }
+  },
+
   async getPaymentsByOwner(ownerId, filters = {}) {
     if (!ownerId) return []
     return this.getAllPayments({ ...filters, ownerId })
+  },
+
+  async getPaymentsByChallan(challanId) {
+    if (!challanId) return []
+    const db = requireDb()
+    const snap = await getDocs(
+      query(
+        collection(db, COLS.PAYMENTS),
+        where('challanId', '==', challanId),
+        limit(LIMITS.DEFAULT_LIST_LIMIT)
+      )
+    )
+    return snap.docs.map(mapPaymentDoc)
+  },
+
+  async getVehiclesPage({ pageSize = 25, cursor = null, status = 'all', ownerId = 'all' } = {}) {
+    const db = requireDb()
+    const filters = []
+    if (ownerId !== 'all') filters.push(where('ownerId', '==', ownerId))
+    if (status !== 'all') filters.push(where('status', '==', status))
+    return fetchPaginatedCollection(db, {
+      collectionName: COLS.VEHICLES,
+      filters,
+      orderField: 'createdAt',
+      pageSize,
+      cursor,
+      mapper: mapVehicleDoc,
+    })
+  },
+
+  async getViolationsPage({
+    pageSize = 25,
+    cursor = null,
+    reviewStatus = 'all',
+    ownerId = 'all',
+    assignedOfficerId = 'all',
+  } = {}) {
+    const db = requireDb()
+    const filters = []
+    if (ownerId !== 'all') filters.push(where('ownerId', '==', ownerId))
+    if (assignedOfficerId !== 'all') {
+      filters.push(where('assignedOfficerId', '==', assignedOfficerId))
+    }
+    if (reviewStatus !== 'all') {
+      filters.push(where('reviewStatus', '==', reviewStatus))
+    }
+    return fetchPaginatedCollection(db, {
+      collectionName: COLS.VIOLATIONS,
+      filters,
+      orderField: 'createdAt',
+      pageSize,
+      cursor,
+      mapper: mapViolationDoc,
+    })
+  },
+
+  async getChallansPage({
+    pageSize = 25,
+    cursor = null,
+    status = 'all',
+    ownerId = 'all',
+    createdBy = 'all',
+  } = {}) {
+    const db = requireDb()
+    const filters = []
+    if (ownerId !== 'all') filters.push(where('ownerId', '==', ownerId))
+    if (createdBy !== 'all') filters.push(where('createdBy', '==', createdBy))
+    if (status !== 'all') filters.push(where('status', '==', status))
+    return fetchPaginatedCollection(db, {
+      collectionName: COLS.CHALLANS,
+      filters,
+      orderField: 'createdAt',
+      pageSize,
+      cursor,
+      mapper: mapChallanDoc,
+    })
+  },
+
+  async getPaymentsPage({
+    pageSize = 25,
+    cursor = null,
+    paymentStatus = 'all',
+    ownerId = 'all',
+  } = {}) {
+    const db = requireDb()
+    const filters = []
+    if (ownerId !== 'all') filters.push(where('ownerId', '==', ownerId))
+    if (paymentStatus !== 'all') filters.push(where('paymentStatus', '==', paymentStatus))
+    return fetchPaginatedCollection(db, {
+      collectionName: COLS.PAYMENTS,
+      filters,
+      orderField: 'initiatedAt',
+      pageSize,
+      cursor,
+      mapper: mapPaymentDoc,
+    })
   },
 
   async getPaymentStatistics({ ownerId = 'all' } = {}) {
@@ -2221,7 +2407,7 @@ export const firebaseDashboardProvider = {
         challanId,
         paymentMethod,
         amount,
-        allowedMethods: DEMO_PAYMENT_METHODS,
+        allowedMethods: PAYMENT_METHODS,
       })
       if (!validation.isValid) {
         return {
@@ -2658,192 +2844,6 @@ export const firebaseDashboardProvider = {
       snap.docs.forEach((d) => batch.update(d.ref, { read: true }))
       await batch.commit()
       return { success: true }
-    } catch (error) {
-      return { success: false, error: mapFirestoreError(error) }
-    }
-  },
-
-  /**
-   * Development-only, disabled-by-default explicit demo seed importer.
-   * Never overwrites real users/{uid} profiles and marks imported records as demo data.
-   */
-  estimateDemoImportWriteCount() {
-    return (
-      MOCK_VIOLATION_TYPES.length +
-      MOCK_VEHICLES.length +
-      MOCK_VIOLATIONS.length +
-      MOCK_CHALLANS.length +
-      MOCK_PAYMENTS.length +
-      MOCK_NOTIFICATIONS.length
-    )
-  },
-
-  async importDemoSeedToFirestore(actingAdminUser, { confirmed = false } = {}) {
-    if (!SERVICE_CONFIG.ENABLE_DEV_DEMO_SEED) {
-      return {
-        success: false,
-        error:
-          'Demo data importer is disabled. Set VITE_ENABLE_DEMO_IMPORT=true in .env.local to enable.',
-      }
-    }
-    if (actingAdminUser?.roleKey !== 'admin') {
-      return {
-        success: false,
-        error: 'Only an authenticated Administrator may run the dev demo importer.',
-      }
-    }
-    if (!confirmed) {
-      return {
-        success: false,
-        error: 'Explicit confirmation is required before importing demonstration records.',
-      }
-    }
-
-    try {
-      const db = requireDb()
-      const batch = writeBatch(db)
-      let writes = 0
-
-      // Idempotent set with merge=false skipped if doc exists: check violationTypes first
-      const existingTypesSnap = await getDocs(
-        query(collection(db, COLS.VIOLATION_TYPES), limit(1))
-      )
-      if (!existingTypesSnap.empty) {
-        return {
-          success: false,
-          error:
-            'Firestore already contains violationTypes records. Idempotent guard aborted import to avoid mixing with live data.',
-        }
-      }
-
-      for (const vt of MOCK_VIOLATION_TYPES) {
-        batch.set(doc(db, COLS.VIOLATION_TYPES, vt.typeId), {
-          violationTypeId: vt.typeId,
-          name: vt.name,
-          description: vt.description,
-          vehicleCategory: vt.vehicleCategory,
-          fineAmount: vt.defaultFineAmount,
-          legalReference: vt.legalReference,
-          severity: vt.severity,
-          status: vt.status,
-          isDemonstrationData: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        })
-        writes += 1
-      }
-
-      for (const veh of MOCK_VEHICLES) {
-        batch.set(doc(db, COLS.VEHICLES, veh.vehicleId), {
-          vehicleId: veh.vehicleId,
-          ownerId: veh.ownerId,
-          registrationNumber: veh.registrationNumber,
-          normalizedRegistrationNumber: veh.normalizedRegistrationNumber,
-          vehicleType: veh.vehicleType,
-          manufacturer: veh.manufacturer,
-          model: veh.model,
-          color: veh.color,
-          fuelType: veh.fuelType,
-          registrationDate: veh.registrationDate,
-          status: veh.status,
-          rejectionReason: veh.rejectionReason || '',
-          isDemonstrationData: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          verifiedAt: veh.verifiedAt ? serverTimestamp() : null,
-        })
-        writes += 1
-      }
-
-      for (const v of MOCK_VIOLATIONS) {
-        batch.set(doc(db, COLS.VIOLATIONS, v.violationId), {
-          violationId: v.violationId,
-          vehicleId: v.vehicleId,
-          ownerId: v.ownerId,
-          violationTypeId: v.violationTypeId,
-          violationType: v.violationType,
-          registrationNumber: v.registrationNumber,
-          location: v.location,
-          latitude: v.latitude ?? null,
-          longitude: v.longitude ?? null,
-          violationDate: v.violationDate,
-          violationTime: v.violationTime,
-          description: v.description,
-          evidenceReference: v.cameraCode || 'SPARK-SAMPLE-EVIDENCE',
-          evidenceUrl: '',
-          evidenceType: v.evidenceType,
-          reportedBy: v.reportedBy,
-          createdByOfficerId: v.createdByOfficerId || null,
-          assignedOfficerId: v.assignedOfficerId || null,
-          detectionSource: v.detectionSource,
-          detectionConfidence: v.detectionConfidence ?? null,
-          reviewStatus: v.reviewStatus,
-          citizenNotes: v.citizenNotes || '',
-          reviewedBy: v.reviewedBy || null,
-          reviewedAt: v.reviewedAt ? serverTimestamp() : null,
-          fineAmountSnapshot: v.fineAmountSnapshot,
-          isDemonstrationData: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        })
-        writes += 1
-      }
-
-      for (const c of MOCK_CHALLANS) {
-        batch.set(doc(db, COLS.CHALLANS, c.challanId), {
-          challanId: c.challanId,
-          challanNumber: c.challanNumber,
-          violationId: c.violationId,
-          vehicleId: c.vehicleId,
-          ownerId: c.ownerId,
-          registrationNumber: c.registrationNumber,
-          violationTypeId: c.violationTypeId,
-          violationType: c.violationType,
-          violationDescription: c.violationDescription,
-          location: c.location,
-          fineAmount: c.fineAmount,
-          status: c.status,
-          issuedAt: serverTimestamp(),
-          dueAt: c.dueAt,
-          createdBy: c.createdBy,
-          cancellationReason: c.cancellationReason || '',
-          cancelledAt: c.cancelledAt ? serverTimestamp() : null,
-          paidAt: c.paidAt ? serverTimestamp() : null,
-          paymentId: c.paymentId || null,
-          isDemonstrationData: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        })
-        writes += 1
-      }
-
-      for (const p of MOCK_PAYMENTS) {
-        batch.set(doc(db, COLS.PAYMENTS, p.paymentId), {
-          paymentId: p.paymentId,
-          transactionId: p.transactionId,
-          challanId: p.challanId,
-          challanNumber: p.challanNumber,
-          ownerId: p.ownerId,
-          registrationNumber: p.registrationNumber,
-          amount: p.amount,
-          paymentMethod: p.paymentMethod,
-          paymentStatus: p.paymentStatus,
-          initiatedAt: serverTimestamp(),
-          completedAt: p.completedAt ? serverTimestamp() : null,
-          failureReason: p.failureReason || null,
-          receiptNumber: p.receiptNumber || null,
-          demoOnly: true,
-          isDemonstrationData: true,
-        })
-        writes += 1
-      }
-
-      await batch.commit()
-      invalidateCache()
-      return {
-        success: true,
-        message: `Imported ${writes} demonstration documents to Cloud Firestore (real users/* untouched).`,
-      }
     } catch (error) {
       return { success: false, error: mapFirestoreError(error) }
     }

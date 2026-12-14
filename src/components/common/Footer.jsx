@@ -1,30 +1,36 @@
 import { Link } from 'react-router-dom'
-import { Mail, MapPin, Phone, ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
+import { hasValidFirebaseConfig } from '../../firebase/firebaseConfig'
+import { getCurrentYear } from '../../utils/dateUtils'
 import { BrandLogo } from './BrandLogo'
 
 /**
- * Consistent government-grade footer with verified navigation and academic contact details.
+ * Civic-enterprise footer with honest academic prototype disclosure
+ * and zero fabricated contacts or fake statistics.
  */
 export function Footer() {
+  const configured = hasValidFirebaseConfig()
+
   return (
-    <footer className="border-t border-slate-200 bg-[#101B2D] text-slate-300">
+    <footer className="border-t border-[#E2E8F0] bg-[#0B1423] text-slate-300">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
-          {/* Project overview */}
           <div className="md:col-span-5 space-y-4">
             <BrandLogo variant="light" />
             <p className="max-w-md text-sm leading-relaxed text-slate-300">
-              Smart Traffic Violation &amp; Road Safety Management System is an academic
-              Computer Science &amp; Engineering platform designed to modernize urban
-              traffic compliance, E-Challan transparency, and road safety planning.
+              Smart Traffic Violation &amp; Road Safety Management System is a Computer
+              Science &amp; Engineering web application using Firebase Authentication and
+              Cloud Firestore Security Rules for role-based traffic governance.
             </p>
-            <div className="inline-flex items-center gap-2 rounded border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-slate-200">
+            <div className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-slate-200">
               <ShieldCheck className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
-              <span>Phase 1 Frontend Foundation — Simulation Mode</span>
+              <span>
+                Academic Software Platform —{' '}
+                {configured ? 'Firebase Spark Ready' : 'Firebase Config Needed'}
+              </span>
             </div>
           </div>
 
-          {/* Navigation columns */}
           <div className="md:col-span-2 space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
               Navigation
@@ -42,7 +48,7 @@ export function Footer() {
               </li>
               <li>
                 <Link to="/#features" className="hover:text-[#F5A623] transition-colors">
-                  Key Features
+                  Capabilities
                 </Link>
               </li>
               <li>
@@ -63,7 +69,7 @@ export function Footer() {
             <ul className="space-y-2.5 text-sm">
               <li>
                 <Link to="/platform" className="hover:text-[#F5A623] transition-colors">
-                  Platform Info
+                  Platform Overview
                 </Link>
               </li>
               <li>
@@ -78,53 +84,34 @@ export function Footer() {
               </li>
               <li>
                 <Link to="/register" className="hover:text-[#F5A623] transition-colors">
-                  Citizen Registration
+                  Citizen Sign Up
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Contact information */}
           <div className="md:col-span-3 space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
-              Project Contact
+              System Scope
             </h3>
-            <ul className="space-y-3 text-sm text-slate-300">
-              <li className="flex items-start gap-2.5">
-                <MapPin className="h-4 w-4 shrink-0 text-[#F5A623] mt-0.5" aria-hidden="true" />
-                <span>Department of Computer Science &amp; Engineering, Academic Capstone Lab</span>
-              </li>
-              <li className="flex items-center gap-2.5">
-                <Mail className="h-4 w-4 shrink-0 text-[#F5A623]" aria-hidden="true" />
-                <a
-                  href="mailto:support@smarttraffic-project.edu"
-                  className="hover:text-[#F5A623] transition-colors"
-                >
-                  support@smarttraffic-project.edu
-                </a>
-              </li>
-              <li className="flex items-center gap-2.5">
-                <Phone className="h-4 w-4 shrink-0 text-[#F5A623]" aria-hidden="true" />
-                <a
-                  href="tel:+9102025550194"
-                  className="hover:text-[#F5A623] transition-colors"
-                >
-                  +91 (020) 2555-0194
-                </a>
-              </li>
-            </ul>
+            <div className="rounded-lg border border-white/10 bg-white/5 p-3.5 text-xs leading-relaxed text-slate-300 space-y-1.5">
+              <p className="font-semibold text-white">
+                Academic Project Boundaries
+              </p>
+              <p className="text-slate-400">
+                Not an official government portal. AI camera detection, ANPR OCR, and
+                real bank/UPI settlement gateways are not connected.
+              </p>
+            </div>
           </div>
         </div>
 
         <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-white/10 pt-6 text-xs text-slate-400 sm:flex-row sm:items-center">
           <p>
-            © 2026 Smart Traffic Violation &amp; Road Safety Management System. Academic
-            CSE Project — Phase 1.
+            © {getCurrentYear()} SmartTraffic — Smart Traffic Violation &amp; Road Safety
+            Management System.
           </p>
-          <p>
-            Illustrative UI &amp; mock simulation only. No live enforcement or payment
-            processing active.
-          </p>
+          <p>Backed strictly by Firebase Authentication &amp; Cloud Firestore.</p>
         </div>
       </div>
     </footer>

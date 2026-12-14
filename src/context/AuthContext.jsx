@@ -1,17 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { authService, getDashboardPathForRole } from '../services/authService'
-import { SERVICE_CONFIG } from '../services/serviceConfig'
 import { AuthContext } from './useAuth'
 
 /**
- * Provides reactive authentication state across public pages, route guards,
- * and role-based dashboards for both Mock Mode and Firebase Auth + Firestore Mode.
+ * Provides reactive Firebase Authentication state and Cloud Firestore role profile
+ * across public pages, route guards, and role-based portals.
  */
 export function AuthProvider({ children }) {
-  const [session, setSession] = useState(() =>
-    SERVICE_CONFIG.IS_FIREBASE_MODE ? null : authService.getCurrentSession()
-  )
-  const [authLoading, setAuthLoading] = useState(SERVICE_CONFIG.IS_FIREBASE_MODE)
+  const [session, setSession] = useState(null)
+  const [authLoading, setAuthLoading] = useState(true)
   const [authError, setAuthError] = useState('')
 
   useEffect(() => {
@@ -34,9 +31,9 @@ export function AuthProvider({ children }) {
     return result
   }, [])
 
-  const loginAsDemoRole = useCallback(async (roleKey) => {
+  const loginWithGoogle = useCallback(async (options) => {
     setAuthError('')
-    const result = await authService.loginAsDemoRole(roleKey)
+    const result = await authService.loginWithGoogle(options)
     if (result.success) {
       setSession(result.data)
     }
@@ -57,12 +54,12 @@ export function AuthProvider({ children }) {
     authLoading,
     authError,
     clearAuthError: () => setAuthError(''),
-    isFirebaseMode: SERVICE_CONFIG.IS_FIREBASE_MODE,
+    isFirebaseMode: true,
     dashboardPath: session?.user
       ? getDashboardPathForRole(session.user.roleKey)
       : '/login',
     login,
-    loginAsDemoRole,
+    loginWithGoogle,
     logout,
   }
 

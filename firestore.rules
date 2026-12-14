@@ -215,6 +215,12 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == ownerId;
     }
 
+    function isOfficerRelatedToViolationData(vData) {
+      return vData.assignedOfficerId == request.auth.uid ||
+             vData.createdByOfficerId == request.auth.uid ||
+             vData.reviewedBy == request.auth.uid;
+    }
+
     // ===============================================================
     // Common Validation Helper Functions
     // ===============================================================
@@ -596,7 +602,10 @@ service cloud.firestore {
                        isValidVehicle(request.resource.data, vehicleId) &&
                        request.resource.data.vehicleId == vehicleId &&
                        request.resource.data.ownerId == request.auth.uid &&
-                       request.resource.data.status == 'Pending Verification';
+                       request.resource.data.status == 'Pending Verification' &&
+                       (!('verifiedAt' in request.resource.data) || request.resource.data.verifiedAt == null) &&
+                       (!('verifiedBy' in request.resource.data) || request.resource.data.verifiedBy == null) &&
+                       (!('rejectionReason' in request.resource.data) || request.resource.data.rejectionReason == '');
 
       allow update: if (isAdmin() &&
                         isValidVehicle(request.resource.data, vehicleId) &&
@@ -637,7 +646,9 @@ service cloud.firestore {
 
     // Traffic violations queue
     match /violations/{violationId} {
-      allow read: if isAdmin() || isOfficer() || (isCitizen() && isOwner(resource.data.ownerId));
+      allow read: if isAdmin() ||
+                     (isOfficer() && isOfficerRelatedToViolationData(resource.data)) ||
+                     (isCitizen() && isOwner(resource.data.ownerId));
 
       // Only officers submit manual violations; self-assignment and pre-approval are forbidden
       allow create: if isOfficer() &&
@@ -686,16 +697,31 @@ service cloud.firestore {
 
     // Internal officer review notes (never citizen-readable)
     match /violationPrivateNotes/{violationId} {
-      allow read: if isAdmin() || isOfficer();
+      allow read: if isAdmin() ||
+                     (isOfficer() &&
+                      exists(/databases/$(database)/documents/violations/$(violationId)) &&
+                      isOfficerRelatedToViolationData(
+                        get(/databases/$(database)/documents/violations/$(violationId)).data
+                      ));
 
-      allow create: if (isAdmin() || isOfficer()) &&
-                       isValidViolationPrivateNote(request.resource.data, violationId) &&
-                       (isAdmin() || request.resource.data.officerId == request.auth.uid);
+      allow create: if isValidViolationPrivateNote(request.resource.data, violationId) &&
+                       (isAdmin() ||
+                        (isOfficer() &&
+                         request.resource.data.officerId == request.auth.uid &&
+                         existsAfter(/databases/$(database)/documents/violations/$(violationId)) &&
+                         isOfficerRelatedToViolationData(
+                           getAfter(/databases/$(database)/documents/violations/$(violationId)).data
+                         )));
 
-      allow update: if (isAdmin() || isOfficer()) &&
-                       isValidViolationPrivateNote(request.resource.data, violationId) &&
+      allow update: if isValidViolationPrivateNote(request.resource.data, violationId) &&
                        areImmutableFieldsUnchanged(['violationId']) &&
-                       (isAdmin() || request.resource.data.officerId == request.auth.uid);
+                       (isAdmin() ||
+                        (isOfficer() &&
+                         request.resource.data.officerId == request.auth.uid &&
+                         existsAfter(/databases/$(database)/documents/violations/$(violationId)) &&
+                         isOfficerRelatedToViolationData(
+                           getAfter(/databases/$(database)/documents/violations/$(violationId)).data
+                         )));
 
       allow delete: if false;
     }
@@ -706,8 +732,10 @@ service cloud.firestore {
                      (isCitizen() && isOwner(resource.data.ownerId)) ||
                      (isOfficer() && (
                        resource.data.createdBy == request.auth.uid ||
-                       get(/databases/$(database)/documents/violations/$(resource.data.violationId)).data.assignedOfficerId == request.auth.uid ||
-                       get(/databases/$(database)/documents/violations/$(resource.data.violationId)).data.reviewedBy == request.auth.uid
+                       (exists(/databases/$(database)/documents/violations/$(resource.data.violationId)) &&
+                        isOfficerRelatedToViolationData(
+                          get(/databases/$(database)/documents/violations/$(resource.data.violationId)).data
+                        ))
                      ));
 
       allow create: if isOfficer() &&
@@ -717,11 +745,14 @@ service cloud.firestore {
                        request.resource.data.challanId == challanId &&
                        request.resource.data.status == 'Pending Payment' &&
                        request.resource.data.createdBy == request.auth.uid &&
+                       request.resource.data.cancellationReason == '' &&
                        request.resource.data.cancelledAt == null &&
+                       (!('cancelledBy' in request.resource.data) || request.resource.data.cancelledBy == null) &&
                        request.resource.data.paidAt == null &&
                        request.resource.data.paymentId == null &&
                        getAfter(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.reviewStatus == 'Approved' &&
                        getAfter(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.assignedOfficerId == request.auth.uid &&
+                       request.resource.data.vehicleId == get(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.vehicleId &&
                        request.resource.data.fineAmount == get(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.fineAmountSnapshot &&
                        request.resource.data.ownerId == get(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.ownerId;
 
@@ -732,6 +763,7 @@ service cloud.firestore {
                         request.resource.data.cancellationReason is string &&
                         request.resource.data.cancellationReason.size() >= 5 &&
                         request.resource.data.cancelledAt is timestamp &&
+                        (!('cancelledBy' in request.resource.data) || request.resource.data.cancelledBy == null || request.resource.data.cancelledBy == request.auth.uid) &&
                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                           'status', 'cancellationReason', 'cancelledAt', 'cancelledBy', 'updatedAt'
                         ]) &&
@@ -779,6 +811,7 @@ service cloud.firestore {
                        request.resource.data.ownerId == request.auth.uid &&
                        request.resource.data.paymentStatus == 'Initiated' &&
                        request.resource.data.completedAt == null &&
+                       request.resource.data.failureReason == null &&
                        request.resource.data.receiptNumber == null &&
                        request.resource.data.demoOnly == true &&
                        get(/databases/$(database)/documents/challans/$(request.resource.data.challanId)).data.ownerId == request.auth.uid &&

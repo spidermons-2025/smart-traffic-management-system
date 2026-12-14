@@ -10,7 +10,7 @@ import {
   Smartphone,
   XCircle,
 } from 'lucide-react'
-import { DEMO_PAYMENT_METHODS } from '../../mockData/mockPayments'
+import { PAYMENT_METHODS } from '../../constants/challanConstants'
 import { StatusBadge } from '../dashboard/StatusBadge'
 import { Alert } from '../ui/Alert'
 import { Badge } from '../ui/Badge'
@@ -42,8 +42,8 @@ const METHOD_OPTIONS = [
 ]
 
 const DEMO_FAILURE_REASONS = [
-  'Simulated UPI gateway timeout (Demo Failure)',
-  'Simulated Card authorization declined by mock issuer',
+  'Simulated UPI gateway timeout (Test Failure)',
+  'Simulated Card authorization declined by test issuer',
   'Simulated Net Banking session expired prior to confirmation',
 ]
 
@@ -63,7 +63,7 @@ export function DemoPaymentCheckout({
   onViewReceipt,
 }) {
   const [userSelectedChallanId, setUserSelectedChallanId] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState(DEMO_PAYMENT_METHODS[0])
+  const [paymentMethod, setPaymentMethod] = useState(PAYMENT_METHODS[0])
   const [initiatedSession, setInitiatedSession] = useState(null)
   const [outcomeBanner, setOutcomeBanner] = useState(null)
   const [selectedFailureReason, setSelectedFailureReason] = useState(

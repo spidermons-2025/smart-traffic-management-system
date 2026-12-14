@@ -1,31 +1,40 @@
 import { ArrowRight, Compass, ShieldCheck } from 'lucide-react'
+import { hasValidFirebaseConfig } from '../../firebase/firebaseConfig'
+import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { TrafficManagementVisual } from './TrafficManagementVisual'
 
 /**
- * Landing page hero featuring primary value proposition, CTAs,
- * and the illustrative traffic-management preview panel.
+ * SmartTraffic public landing hero featuring headline, honest prototype scope,
+ * primary CTAs, and interactive architecture preview.
  */
-export function HeroSection({ previewScenarios }) {
+export function HeroSection({ previewTabs = [] }) {
+  const isConfigured = hasValidFirebaseConfig()
+
   return (
-    <section className="border-b border-slate-200 bg-white">
+    <section className="border-b border-[#E2E8F0] bg-white">
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-18 lg:px-8 lg:py-22">
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
           {/* Left editorial column */}
           <div className="space-y-6 lg:col-span-6">
-            <div className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-[#F5F7FA] px-3 py-1.5 text-xs font-medium text-[#101B2D]">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
-              <span>Smart City Civic Infrastructure • Phase 1 Portal</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] px-3 py-1.5 text-xs font-medium text-[#101B2D]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
+                <span>Academic Prototype — Firebase Spark Platform</span>
+              </div>
+              <Badge variant={isConfigured ? 'emerald' : 'amber'}>
+                {isConfigured ? 'Connected: Firebase Spark' : 'Firebase Setup Required'}
+              </Badge>
             </div>
 
             <div className="space-y-4">
               <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-bold tracking-tight text-[#101B2D] leading-[1.15]">
                 Smarter Roads. Safer Journeys.
               </h1>
-              <p className="max-w-xl text-base sm:text-lg leading-relaxed text-slate-600">
-                A unified digital platform for transparent traffic violation management,
-                digital E-Challans, and data-driven road safety governance—connecting
-                administrators, traffic officers, and citizens.
+              <p className="max-w-xl text-base sm:text-lg leading-relaxed text-[#64748B]">
+                An enterprise-grade role-based platform for structured violation review,
+                digital E-Challans, test fine settlement, and road safety analytics—backed by
+                Firebase Authentication &amp; Cloud Firestore with clean boundaries for future AI and ANPR detection.
               </p>
             </div>
 
@@ -35,31 +44,37 @@ export function HeroSection({ previewScenarios }) {
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
               <Button to="/platform" variant="secondary" size="lg">
-                <Compass className="h-4 w-4 text-slate-600" aria-hidden="true" />
+                <Compass className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
                 Explore Platform
               </Button>
             </div>
 
-            {/* Concise trust / scope strip */}
-            <div className="grid grid-cols-3 gap-4 border-t border-slate-200 pt-6 text-xs text-slate-600">
+            {/* Scope clarity strip */}
+            <div className="grid grid-cols-1 gap-4 border-t border-[#E2E8F0] pt-6 text-xs text-[#64748B] sm:grid-cols-3">
               <div>
-                <p className="font-semibold text-[#101B2D]">Citizen Access</p>
-                <p className="mt-0.5 text-slate-500">Transparent notice lookup &amp; settlement</p>
+                <p className="font-semibold text-[#101B2D]">Implemented Today</p>
+                <p className="mt-0.5 leading-relaxed">
+                  Admin, Officer &amp; Citizen workspaces, E-Challans &amp; Analytics
+                </p>
               </div>
               <div>
-                <p className="font-semibold text-[#101B2D]">Officer Workflow</p>
-                <p className="mt-0.5 text-slate-500">Verified evidence &amp; E-Challan review</p>
+                <p className="font-semibold text-[#101B2D]">Test Settlement</p>
+                <p className="mt-0.5 leading-relaxed">
+                  Test UPI / Card / Net Banking checkout flows with printable receipts
+                </p>
               </div>
               <div>
-                <p className="font-semibold text-[#101B2D]">Safety Insights</p>
-                <p className="mt-0.5 text-slate-500">Corridor compliance &amp; trend analytics</p>
+                <p className="font-semibold text-[#101B2D]">Planned AI Boundary</p>
+                <p className="mt-0.5 leading-relaxed">
+                  CCTV, YOLO violation framing &amp; ANPR OCR reserved for next stage
+                </p>
               </div>
             </div>
           </div>
 
-          {/* Right interactive visual preview */}
+          {/* Right interactive architecture preview */}
           <div className="lg:col-span-6">
-            <TrafficManagementVisual scenarios={previewScenarios} />
+            <TrafficManagementVisual tabs={previewTabs} />
           </div>
         </div>
       </div>

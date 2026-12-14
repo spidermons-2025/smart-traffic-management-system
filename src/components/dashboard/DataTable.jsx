@@ -1,10 +1,28 @@
-import { AlertCircle, Inbox, RefreshCw } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { cn } from '../../utils/cn'
-import { Button } from '../ui/Button'
+import { EmptyState } from '../ui/EmptyState'
+import { ErrorState } from '../ui/ErrorState'
+import { PaginationControls } from '../ui/PaginationControls'
+
+function compareValues(aVal, bVal, direction) {
+  const dir = direction === 'desc' ? -1 : 1
+  if (aVal == null && bVal == null) return 0
+  if (aVal == null) return 1 * dir
+  if (bVal == null) return -1 * dir
+
+  const numA = Number(aVal)
+  const numB = Number(bVal)
+  if (Number.isFinite(numA) && Number.isFinite(numB) && typeof aVal !== 'boolean') {
+    return (numA - numB) * dir
+  }
+  return String(aVal).localeCompare(String(bVal), undefined, { numeric: true }) * dir
+}
 
 /**
- * Reusable enterprise data table supporting loading skeletons, error retry,
- * empty states, and clean horizontal scrolling on narrow viewports.
+ * Standardized enterprise data table with consistent 8-point spacing,
+ * loading skeletons, categorized error retry, empty states, column sort indicators,
+ * horizontal overflow, and automatic client or cursor-based pagination.
  */
 export function DataTable({
   columns = [],
@@ -15,20 +33,40 @@ export function DataTable({
   onRetry,
   emptyTitle = 'No matching records found',
   emptyDescription = 'Adjust your search or filter criteria to view records.',
+  emptyAction,
+  pageSize = 10,
+  paginate = true,
+  sortable = true,
+  hasMore = false,
+  onLoadMore,
+  loadingMore = false,
+  onRowClick,
   className,
 }) {
+  const [page, setPage] = useState(1)
+  const [sortState, setSortState] = useState({ key: null, direction: 'asc' })
+
+  const sortedRows = useMemo(() => {
+    if (!sortState.key) return rows
+    const activeCol = columns.find((c) => c.key === sortState.key)
+    const getSortVal = activeCol?.sortValue || ((r) => r[sortState.key])
+    return [...rows].sort((a, b) =>
+      compareValues(getSortVal(a), getSortVal(b), sortState.direction)
+    )
+  }, [rows, columns, sortState])
+
   if (loading) {
     return (
       <div
         className={cn(
-          'rounded-lg border border-slate-200 bg-white p-5 space-y-3',
+          'rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3',
           className
         )}
       >
-        {[1, 2, 3, 4].map((skeleton) => (
+        {[1, 2, 3, 4, 5].map((skeleton) => (
           <div
             key={skeleton}
-            className="h-10 w-full animate-pulse rounded bg-slate-100"
+            className="h-11 w-full animate-pulse rounded-lg bg-slate-100"
           />
         ))}
       </div>
@@ -36,84 +74,118 @@ export function DataTable({
   }
 
   if (error) {
-    return (
-      <div
-        role="alert"
-        className={cn(
-          'rounded-lg border border-red-200 bg-red-50 p-6 text-center space-y-3',
-          className
-        )}
-      >
-        <AlertCircle className="mx-auto h-6 w-6 text-red-700" aria-hidden="true" />
-        <div className="space-y-1">
-          <p className="text-sm font-semibold text-red-900">Unable to load records</p>
-          <p className="text-xs text-red-800">{error}</p>
-        </div>
-        {onRetry && (
-          <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Retry
-          </Button>
-        )}
-      </div>
-    )
+    return <ErrorState message={error} onRetry={onRetry} className={className} />
   }
 
   if (!rows.length) {
     return (
-      <div
-        className={cn(
-          'rounded-lg border border-slate-200 bg-white px-6 py-12 text-center space-y-2',
-          className
-        )}
-      >
-        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-md bg-slate-100 text-slate-500">
-          <Inbox className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <p className="text-sm font-semibold text-[#101B2D]">{emptyTitle}</p>
-        <p className="mx-auto max-w-md text-xs leading-relaxed text-slate-500">
-          {emptyDescription}
-        </p>
-      </div>
+      <EmptyState
+        title={emptyTitle}
+        description={emptyDescription}
+        action={emptyAction}
+        className={className}
+      />
     )
   }
+
+  const handleSortClick = (colKey) => {
+    setPage(1)
+    setSortState((prev) => {
+      if (prev.key !== colKey) return { key: colKey, direction: 'asc' }
+      if (prev.direction === 'asc') return { key: colKey, direction: 'desc' }
+      return { key: null, direction: 'asc' }
+    })
+  }
+
+  const useServerCursor = typeof onLoadMore === 'function'
+  const effectivePageSize = Math.max(1, Number(pageSize) || 10)
+  const totalPages =
+    useServerCursor || !paginate
+      ? 1
+      : Math.max(1, Math.ceil(sortedRows.length / effectivePageSize))
+  const safePage = Math.min(page, totalPages)
+  const visibleRows =
+    useServerCursor || !paginate
+      ? sortedRows
+      : sortedRows.slice((safePage - 1) * effectivePageSize, safePage * effectivePageSize)
 
   return (
     <div
       className={cn(
-        'overflow-hidden rounded-lg border border-slate-200 bg-white',
+        'overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-2xs',
         className
       )}
     >
       <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+        <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-sm">
           <thead className="bg-[#F5F7FA]">
             <tr>
-              {columns.map((col) => (
-                <th
-                  key={col.key}
-                  scope="col"
-                  className={cn(
-                    'px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 whitespace-nowrap',
-                    col.headerClassName
-                  )}
-                >
-                  {col.label}
-                </th>
-              ))}
+              {columns.map((col) => {
+                const canSort =
+                  sortable &&
+                  col.sortable !== false &&
+                  col.key !== 'actions' &&
+                  col.key !== 'action'
+                const isSorted = sortState.key === col.key
+                const ariaSort = isSorted
+                  ? sortState.direction === 'asc'
+                    ? 'ascending'
+                    : 'descending'
+                  : undefined
+
+                return (
+                  <th
+                    key={col.key}
+                    scope="col"
+                    aria-sort={ariaSort}
+                    className={cn(
+                      'px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#64748B] whitespace-nowrap select-none',
+                      col.headerClassName
+                    )}
+                  >
+                    {canSort ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSortClick(col.key)}
+                        className="inline-flex items-center gap-1.5 rounded px-1 -mx-1 py-0.5 hover:text-[#101B2D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#101B2D] cursor-pointer transition-colors"
+                      >
+                        <span>{col.label}</span>
+                        {isSorted ? (
+                          sortState.direction === 'asc' ? (
+                            <ArrowUp className="h-3 w-3 text-[#101B2D]" aria-hidden="true" />
+                          ) : (
+                            <ArrowDown className="h-3 w-3 text-[#101B2D]" aria-hidden="true" />
+                          )
+                        ) : (
+                          <ArrowUpDown
+                            className="h-3 w-3 text-slate-400/80"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    ) : (
+                      col.label
+                    )}
+                  </th>
+                )
+              })}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200 bg-white">
-            {rows.map((row) => (
+          <tbody className="divide-y divide-[#E2E8F0] bg-white">
+            {visibleRows.map((row) => (
               <tr
                 key={typeof rowKey === 'function' ? rowKey(row) : row[rowKey]}
-                className="transition-colors hover:bg-slate-50/80"
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                className={cn(
+                  'min-h-[52px] transition-colors hover:bg-[#F5F7FA]/80',
+                  onRowClick ? 'cursor-pointer' : ''
+                )}
               >
                 {columns.map((col) => (
                   <td
                     key={col.key}
                     className={cn(
-                      'px-4 py-3.5 text-sm text-slate-700 align-middle',
+                      'px-4 py-3.5 text-sm text-[#17243A] align-middle',
                       col.cellClassName
                     )}
                   >
@@ -125,6 +197,25 @@ export function DataTable({
           </tbody>
         </table>
       </div>
+
+      {useServerCursor ? (
+        <PaginationControls
+          totalItems={rows.length}
+          hasMore={hasMore}
+          onLoadMore={onLoadMore}
+          loadingMore={loadingMore}
+        />
+      ) : (
+        paginate && (
+          <PaginationControls
+            currentPage={safePage}
+            totalPages={totalPages}
+            totalItems={sortedRows.length}
+            pageSize={effectivePageSize}
+            onPageChange={setPage}
+          />
+        )
+      )}
     </div>
   )
 }

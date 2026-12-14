@@ -192,8 +192,8 @@ export function HotspotsPanel({ hotspots, onSelectLocation }) {
       {/* Future Integration Placeholder for Actual Accident Data */}
       <UpcomingModulePlaceholder
         title="Accident-Data Correlation & Confirmed Black-Spot Analysis"
-        targetPhase="Phase 7 Planned Integration"
-        description="Official municipal collision logs, injury severity datasets, and road-geometry risk overlays are excluded from this phase. No accident statistics are fabricated here."
+        targetPhase="Planned Integration"
+        description="Official municipal collision logs, injury severity datasets, and road-geometry risk overlays are excluded from this prototype. No accident statistics are fabricated here."
         plannedItems={[
           'Ingestion of verified police collision & FIR severity datasets',
           'Cross-correlation of violation corridors against collision density',

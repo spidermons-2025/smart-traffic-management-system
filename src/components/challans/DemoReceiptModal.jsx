@@ -1,6 +1,7 @@
-import { CheckCircle2, Download, Printer, ShieldCheck, X } from 'lucide-react'
+import { CheckCircle2, Download, Printer, ShieldCheck } from 'lucide-react'
 import { StatusBadge } from '../dashboard/StatusBadge'
 import { Button } from '../ui/Button'
+import { Modal } from '../ui/Modal'
 
 function formatInr(amount) {
   return `₹${Number(amount || 0).toLocaleString('en-IN')}`
@@ -18,13 +19,18 @@ export function DemoReceiptModal({ receipt, onClose }) {
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="demo-receipt-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4"
+    <Modal
+      open={Boolean(receipt)}
+      onClose={onClose}
+      icon={ShieldCheck}
+      maxWidthClass="max-w-xl"
+      cardClassName="printable-document relative"
+      titleId="demo-receipt-title"
+      subtitle={`${receipt.projectBrand || 'SmartTraffic'} • ${receipt.receiptNumber}`}
+      title="Digital Payment Receipt (Demonstration)"
+      bodyClassName="relative"
     >
-      <div className="printable-document relative max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl">
+      <div className="relative">
         {/* Watermark */}
         <div
           aria-hidden="true"
@@ -33,31 +39,6 @@ export function DemoReceiptModal({ receipt, onClose }) {
           <p className="rotate-[-28deg] text-5xl font-black tracking-[0.22em] text-[#101B2D] whitespace-nowrap">
             DEMO RECEIPT
           </p>
-        </div>
-
-        {/* Brand Header */}
-        <div className="relative flex items-start justify-between gap-4 border-b border-slate-200 bg-[#101B2D] px-6 py-4 text-white">
-          <div>
-            <p className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#F5A623]">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              {receipt.projectBrand ||
-                'Smart Traffic Violation & Road Safety Management System'}
-            </p>
-            <h2 id="demo-receipt-title" className="mt-1 text-base font-bold">
-              Digital Payment Receipt (Demonstration)
-            </h2>
-            <p className="font-mono text-xs text-slate-300">
-              {receipt.receiptNumber}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close receipt modal"
-            className="no-print rounded p-1.5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
         </div>
 
         <div className="relative p-6 space-y-5">
@@ -156,6 +137,6 @@ export function DemoReceiptModal({ receipt, onClose }) {
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   )
 }

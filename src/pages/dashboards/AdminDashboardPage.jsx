@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  Activity,
   BarChart3,
   Car,
   CheckCircle2,
@@ -25,9 +24,10 @@ import {
   ShieldCheck,
   UserCheck,
   Users,
-  X,
   XCircle,
 } from 'lucide-react'
+import { AdminOfficerModals } from '../../components/admin/AdminOfficerModals'
+import { AdminOverviewSection } from '../../components/admin/AdminOverviewSection'
 import { AnalyticsDrillDownModal } from '../../components/analytics/AnalyticsDrillDownModal'
 import { AnalyticsFilterBar } from '../../components/analytics/AnalyticsFilterBar'
 import { CategoryAnalyticsPanel } from '../../components/analytics/CategoryAnalyticsPanel'
@@ -39,12 +39,10 @@ import { RepeatOffendersPanel } from '../../components/analytics/RepeatOffenders
 import { CancelChallanModal } from '../../components/challans/CancelChallanModal'
 import { DemoReceiptModal } from '../../components/challans/DemoReceiptModal'
 import { DigitalChallanModal } from '../../components/challans/DigitalChallanModal'
-import { ChallanStatusOverview } from '../../components/dashboard/ChallanStatusOverview'
 import { DataTable } from '../../components/dashboard/DataTable'
 import { StatCard } from '../../components/dashboard/StatCard'
 import { StatusBadge } from '../../components/dashboard/StatusBadge'
 import { UpcomingModulePlaceholder } from '../../components/dashboard/UpcomingModulePlaceholder'
-import { ViolationTrendChart } from '../../components/dashboard/ViolationTrendChart'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -57,27 +55,30 @@ import { ViolationDetailsModal } from '../../components/violations/ViolationDeta
 import { ViolationTypeFormModal } from '../../components/violations/ViolationTypeFormModal'
 import { useAuth } from '../../context/useAuth'
 import { DashboardLayout } from '../../layouts/DashboardLayout'
-import { CHALLAN_STATUSES } from '../../mockData/mockChallans'
 import {
-  DEMO_PAYMENT_METHODS,
+  CHALLAN_STATUSES,
+  PAYMENT_METHODS,
   PAYMENT_STATUSES,
-} from '../../mockData/mockPayments'
-import { VEHICLE_STATUSES, VEHICLE_TYPES } from '../../mockData/mockVehicles'
-import { VIOLATION_WORKFLOW_STATUSES } from '../../mockData/mockViolations'
-import { VIOLATION_VEHICLE_CATEGORIES } from '../../mockData/mockViolationTypes'
+} from '../../constants/challanConstants'
+import { VEHICLE_STATUSES, VEHICLE_TYPES } from '../../constants/vehicleConstants'
+import {
+  VIOLATION_VEHICLE_CATEGORIES,
+  VIOLATION_WORKFLOW_STATUSES,
+} from '../../constants/violationConstants'
 import { analyticsService } from '../../services/analyticsService'
 import { dashboardDataService } from '../../services/dashboardDataService'
-import { SERVICE_CONFIG } from '../../services/serviceConfig'
 import { downloadCsvReport } from '../../utils/csvExport'
+import { formatAppErrorMessage } from '../../utils/errorMessages'
+import { formatInr } from '../../utils/formatters'
 
 const ADMIN_NAV_ITEMS = [
   { label: 'Overview', to: '/dashboard/admin', end: true, icon: LayoutDashboard },
   { label: 'User Management', to: '/dashboard/admin/users', icon: Users },
   { label: 'Officer Management', to: '/dashboard/admin/officers', icon: ShieldCheck },
-  { label: 'Vehicle Records', to: '/dashboard/admin/vehicles', icon: Car },
+  { label: 'Vehicle Registry', to: '/dashboard/admin/vehicles', icon: Car },
   { label: 'Violation Management', to: '/dashboard/admin/violations', icon: ShieldAlert },
-  { label: 'Violation Types', to: '/dashboard/admin/violation-types', icon: ListChecks },
-  { label: 'Challan Management', to: '/dashboard/admin/challans', icon: FileText },
+  { label: 'Violation Categories', to: '/dashboard/admin/violation-types', icon: ListChecks },
+  { label: 'E-Challan Management', to: '/dashboard/admin/challans', icon: FileText },
   { label: 'Payment Records', to: '/dashboard/admin/payments', icon: CreditCard },
   { label: 'Analytics & Reports', to: '/dashboard/admin/analytics', icon: BarChart3 },
   { label: 'Settings', to: '/dashboard/admin/settings', icon: Settings },
@@ -87,17 +88,13 @@ const SECTION_TITLES = {
   overview: 'Overview',
   users: 'User Management',
   officers: 'Officer Management',
-  vehicles: 'Vehicle Records',
+  vehicles: 'Vehicle Registry',
   violations: 'Violation Management',
-  'violation-types': 'Violation Types',
-  challans: 'Challan Management',
+  'violation-types': 'Violation Categories',
+  challans: 'E-Challan Management',
   payments: 'Payment Records',
   analytics: 'Analytics & Reports',
   settings: 'Settings',
-}
-
-function formatInr(amount) {
-  return `₹${Number(amount || 0).toLocaleString('en-IN')}`
 }
 
 const DEFAULT_ANALYTICS_FILTERS = {
@@ -208,9 +205,6 @@ export function AdminDashboardPage() {
   const [analyticsFilters, setAnalyticsFilters] = useState(DEFAULT_ANALYTICS_FILTERS)
   const [analyticsData, setAnalyticsData] = useState(null)
   const [analyticsDrillDown, setAnalyticsDrillDown] = useState(null)
-  const [demoImportConfirm, setDemoImportConfirm] = useState(false)
-  const [demoImportStatus, setDemoImportStatus] = useState(null)
-  const [isImportingDemo, setIsImportingDemo] = useState(false)
 
   const [selectedViolationDetails, setSelectedViolationDetails] = useState(null)
   const [refreshTick, setRefreshTick] = useState(0)
@@ -310,9 +304,9 @@ export function AdminDashboardPage() {
           setLoading(false)
         }
       )
-      .catch(() => {
+      .catch((err) => {
         if (!active) return
-        setError('Failed to load administrative mock data.')
+        setError(formatAppErrorMessage(err, 'administrative dashboard records'))
         setLoading(false)
       })
 
@@ -352,216 +346,16 @@ export function AdminDashboardPage() {
     refreshTick,
   ])
 
-  const handleReset = () => {
-    setPreviewBanner('Mock demonstration datasets restored to initial Phase 2 state.')
-    setRefreshTick((t) => t + 1)
-  }
-
-  const renderOverview = () => {
-    if (!overviewData && loading) {
-      return <DataTable loading rows={[]} />
-    }
-    if (error || !overviewData) {
-      return <DataTable error={error} onRetry={loadSectionData} rows={[]} />
-    }
-
-    const { metrics, violationTrends, challanStatusOverview, recentViolations, recentActivities } =
-      overviewData
-
-    return (
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#101B2D]">
-              Administrator Command Overview
-            </h1>
-            <p className="text-sm text-slate-600">
-              All metrics and status counts below derive from the local Phase 2 mock datasets.
-            </p>
-          </div>
-          <Badge variant="amber">Illustrative Sample Governance View</Badge>
-        </div>
-
-        {/* 6 Primary KPI Cards */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <StatCard
-            label="Total Registered Users"
-            value={metrics.totalUsers}
-            subtext="Citizens, Officers, and Admin fixtures"
-            icon={Users}
-            accent="navy"
-          />
-          <StatCard
-            label="Total Registered Vehicles"
-            value={metrics.totalVehicles}
-            subtext="Linked across registered citizen accounts"
-            icon={Car}
-            accent="slate"
-          />
-          <StatCard
-            label="Total Violations"
-            value={metrics.totalViolations}
-            subtext="Captured & mock-reviewed violation records"
-            icon={ShieldAlert}
-            accent="slate"
-          />
-          <StatCard
-            label="Pending Approvals"
-            value={metrics.pendingApprovals}
-            subtext="Awaiting Traffic Officer verification"
-            icon={Clock}
-            accent="amber"
-          />
-          <StatCard
-            label="Challans Issued"
-            value={metrics.challansIssued}
-            subtext="Active, paid, and disputed E-Challans"
-            icon={FileText}
-            accent="slate"
-          />
-          <StatCard
-            label="Total Fine Collection"
-            value={formatInr(metrics.totalFineCollection)}
-            subtext="Illustrative sum from mock payment records"
-            icon={CreditCard}
-            accent="emerald"
-          />
-        </div>
-
-        {/* Charts Row */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7">
-            <ViolationTrendChart data={violationTrends} />
-          </div>
-          <div className="lg:col-span-5">
-            <ChallanStatusOverview statusCounts={challanStatusOverview} />
-          </div>
-        </div>
-
-        {/* Quick Actions */}
-        <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600">
-            Quick Administrative Actions
-          </h2>
-          <div className="flex flex-wrap gap-2.5">
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => navigate('/dashboard/admin/users')}
-            >
-              <Users className="h-4 w-4" aria-hidden="true" />
-              Inspect User Registry
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => navigate('/dashboard/admin/officers')}
-            >
-              <UserCheck className="h-4 w-4" aria-hidden="true" />
-              Manage Officers (Preview)
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => navigate('/dashboard/admin/violations')}
-            >
-              <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-              Review Violation Feed
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => navigate('/dashboard/admin/challans')}
-            >
-              <FileText className="h-4 w-4" aria-hidden="true" />
-              Audit E-Challans
-            </Button>
-          </div>
-        </div>
-
-        {/* Recent Violations & Recent Activities */}
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          <div className="xl:col-span-7 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-[#101B2D]">
-                Recent Violations
-              </h2>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate('/dashboard/admin/violations')}
-              >
-                View All
-              </Button>
-            </div>
-            <DataTable
-              rows={recentViolations}
-              columns={[
-                {
-                  key: 'id',
-                  label: 'Violation ID',
-                  render: (row) => (
-                    <span className="font-mono text-xs font-semibold text-[#101B2D]">
-                      {row.id}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'registrationNumber',
-                  label: 'Vehicle',
-                  render: (row) => (
-                    <span className="font-mono text-xs">{row.registrationNumber}</span>
-                  ),
-                },
-                { key: 'violationType', label: 'Offense' },
-                {
-                  key: 'reviewStatus',
-                  label: 'Status',
-                  render: (row) => <StatusBadge status={row.reviewStatus} />,
-                },
-                {
-                  key: 'actions',
-                  label: 'Evidence',
-                  render: (row) => (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setSelectedViolationDetails(row)}
-                    >
-                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                      Inspect
-                    </Button>
-                  ),
-                },
-              ]}
-            />
-          </div>
-
-          <div className="xl:col-span-5 space-y-3">
-            <h2 className="text-base font-semibold text-[#101B2D]">
-              Recent Activities
-            </h2>
-            <div className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
-              {recentActivities.map((act) => (
-                <div key={act.id} className="p-4 flex items-start gap-3">
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded bg-[#F5F7FA] border border-slate-200 text-[#101B2D]">
-                    <Activity className="h-4 w-4" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-xs font-semibold text-[#101B2D]">{act.actor}</p>
-                    <p className="text-xs leading-relaxed text-slate-600">{act.action}</p>
-                    <p className="text-[11px] font-mono text-slate-400">
-                      {act.timestamp} • {act.category}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  const renderOverview = () => (
+    <AdminOverviewSection
+      overviewData={overviewData}
+      loading={loading}
+      error={error}
+      onRetry={loadSectionData}
+      onNavigate={navigate}
+      onInspectViolation={setSelectedViolationDetails}
+    />
+  )
 
   const renderUsersSection = () => (
     <div className="space-y-5">
@@ -645,7 +439,7 @@ export function AdminDashboardPage() {
           {
             key: 'registrationDate',
             label: 'Registration Date',
-            render: (u) => <span className="font-mono text-xs">{u.registrationDate || '2026-12-09'}</span>,
+            render: (u) => <span className="font-mono text-xs">{u.registrationDate || '—'}</span>,
           },
         ]}
       />
@@ -672,8 +466,8 @@ export function AdminDashboardPage() {
       </div>
 
       <Alert variant="info" title="Provisioning Governance Notice">
-        Officer account creation and zone reassignments are UI previews only in Phase 2.
-        Real authorized provisioning via Firebase Admin SDK is scheduled for Phase 3.
+        Officer roles are governed strictly through trusted administrative provisioning
+        (Firebase Console in cloud mode). Client-side browser sessions cannot elevate roles.
       </Alert>
 
       {previewBanner && (
@@ -966,34 +760,49 @@ export function AdminDashboardPage() {
           columns={[
             {
               key: 'vehicleId',
-              label: 'Vehicle ID',
+              label: 'ID',
               render: (v) => (
-                <span className="font-mono text-xs font-semibold">{v.vehicleId}</span>
+                <span className="font-mono text-xs font-semibold whitespace-nowrap">
+                  {v.vehicleId}
+                </span>
               ),
             },
             {
               key: 'registrationNumber',
-              label: 'Registration Number',
+              label: 'Plate Number',
               render: (v) => (
-                <span className="font-mono text-xs font-semibold text-[#101B2D]">
+                <span className="font-mono text-xs font-semibold text-[#101B2D] whitespace-nowrap">
                   {v.registrationNumber}
                 </span>
               ),
             },
-            { key: 'ownerName', label: 'Owner Name' },
-            { key: 'vehicleType', label: 'Vehicle Type' },
-            { key: 'manufacturer', label: 'Manufacturer' },
-            { key: 'model', label: 'Model' },
+            { key: 'ownerName', label: 'Owner' },
+            {
+              key: 'manufacturer',
+              label: 'Vehicle',
+              render: (v) => (
+                <div>
+                  <p className="text-xs font-semibold text-[#17243A]">
+                    {v.manufacturer} {v.model}
+                  </p>
+                  <p className="text-[11px] text-[#64748B]">
+                    {v.vehicleType} • {v.fuelType}
+                  </p>
+                </div>
+              ),
+            },
             {
               key: 'registrationDate',
-              label: 'Registration Date',
+              label: 'Registered',
               render: (v) => (
-                <span className="font-mono text-xs">{v.registrationDate}</span>
+                <span className="font-mono text-xs whitespace-nowrap">
+                  {v.registrationDate}
+                </span>
               ),
             },
             {
               key: 'status',
-              label: 'Verification Status',
+              label: 'Status',
               render: (v) => <StatusBadge status={v.status} />,
             },
             {
@@ -2024,8 +1833,8 @@ export function AdminDashboardPage() {
                 onChange={(e) => setPaymentMethodFilter(e.target.value)}
                 className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-[#101B2D] focus:outline-none"
               >
-                <option value="all">All Demo Methods</option>
-                {DEMO_PAYMENT_METHODS.map((m) => (
+                <option value="all">All Payment Methods</option>
+                {PAYMENT_METHODS.map((m) => (
                   <option key={m} value={m}>
                     {m}
                   </option>
@@ -2336,21 +2145,21 @@ export function AdminDashboardPage() {
             </h1>
             <p className="text-sm text-slate-600">
               All KPIs, trends, hotspots, repeat-offender profiles, and collection
-              summaries are computed dynamically from the local mock database.
+              summaries are computed dynamically from Cloud Firestore records.
             </p>
           </div>
           <div className="no-print flex flex-wrap items-center gap-2">
-            <Badge variant="amber">Illustrative Sample Analytics Only</Badge>
+            <Badge variant="navy">Firestore Analytics</Badge>
           </div>
         </div>
 
         <Alert
           variant="info"
-          title="Academic Demonstration Scope — No Real Traffic or Revenue Claims"
+          title="Academic Prototype Scope — No Official Municipal Authority Claims"
         >
-          Statistics below reflect mock records stored in your browser. They do not
-          represent real city-wide traffic volume, confirmed accident black spots, or
-          official government revenue.
+          Statistics below are derived from records stored in your Cloud Firestore
+          database. They do not represent city-wide traffic density, confirmed accident
+          black spots, or official municipal revenue.
         </Alert>
 
         {/* Global Filters */}
@@ -2726,163 +2535,71 @@ export function AdminDashboardPage() {
     )
   }
 
-  const handleDemoSeedImport = async () => {
-    setDemoImportStatus(null)
-    setIsImportingDemo(true)
-    const res = await dashboardDataService.importDemoSeedToFirestore(user, {
-      confirmed: demoImportConfirm,
-    })
-    setIsImportingDemo(false)
-    setDemoImportStatus({
-      type: res.success ? 'success' : 'error',
-      title: res.success ? 'Demo Seed Imported' : 'Demo Import Blocked',
-      message: res.message || res.error,
-    })
-    if (res.success) {
-      setDemoImportConfirm(false)
-      setRefreshTick((t) => t + 1)
-    }
-  }
-
-  const renderSettingsSection = () => {
-    const estimatedWrites = dashboardDataService.estimateDemoImportWriteCount()
-
-    return (
-      <div className="space-y-6 max-w-4xl">
-        <div>
-          <h1 className="text-xl font-bold text-[#101B2D]">Platform Settings</h1>
-          <p className="text-sm text-slate-600">
-            Active data provider configuration, Spark plan boundaries, and role
-            provisioning guidance.
-          </p>
-        </div>
-
-        <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div>
-              <h2 className="text-base font-semibold text-[#101B2D]">
-                Backend Provider Configuration
-              </h2>
-              <p className="text-xs text-slate-500">
-                Controlled via <span className="font-mono">VITE_DATA_PROVIDER</span>
-              </p>
-            </div>
-            <Badge variant={SERVICE_CONFIG.IS_FIREBASE_MODE ? 'navy' : 'amber'}>
-              {SERVICE_CONFIG.IS_FIREBASE_MODE
-                ? 'Firebase Spark Mode'
-                : 'Local Mock Mode'}
-            </Badge>
-          </div>
-
-          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
-            <div className="rounded border border-slate-200 bg-[#F5F7FA] p-3">
-              <dt className="text-slate-500">Authentication</dt>
-              <dd className="mt-1 font-semibold text-[#101B2D]">
-                {SERVICE_CONFIG.IS_FIREBASE_MODE
-                  ? 'Firebase Auth (Email/Password)'
-                  : 'Local Mock Session'}
-              </dd>
-            </div>
-            <div className="rounded border border-slate-200 bg-[#F5F7FA] p-3">
-              <dt className="text-slate-500">Database</dt>
-              <dd className="mt-1 font-semibold text-[#101B2D]">
-                {SERVICE_CONFIG.IS_FIREBASE_MODE
-                  ? 'Cloud Firestore (Spark Limits)'
-                  : 'localStorage Mock DB'}
-              </dd>
-            </div>
-            <div className="rounded border border-slate-200 bg-[#F5F7FA] p-3">
-              <dt className="text-slate-500">Cloud Storage</dt>
-              <dd className="mt-1 font-semibold text-[#101B2D]">
-                Disabled (Spark-Compatible)
-              </dd>
-            </div>
-          </dl>
-
-          <Alert variant="info" title="Trusted Admin &amp; Officer Provisioning">
-            Admin and Traffic Officer accounts cannot be self-registered or
-            promoted from the browser. Provision privileged accounts manually in
-            Firebase Authentication and create their{' '}
-            <span className="font-mono">users/&#123;uid&#125;</span> document in
-            Cloud Firestore with <span className="font-mono">accountStatus: &quot;active&quot;</span>.
-          </Alert>
-        </div>
-
-        {SERVICE_CONFIG.IS_FIREBASE_MODE && (
-          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-semibold text-[#101B2D]">
-                  Development-Only Demo Seed Importer
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Disabled by default. Requires{' '}
-                  <span className="font-mono">VITE_ENABLE_DEMO_IMPORT=true</span> and
-                  explicit confirmation. Never overwrites real{' '}
-                  <span className="font-mono">users/*</span> profiles.
-                </p>
-              </div>
-              <Badge
-                variant={SERVICE_CONFIG.ENABLE_DEV_DEMO_SEED ? 'amber' : 'neutral'}
-              >
-                {SERVICE_CONFIG.ENABLE_DEV_DEMO_SEED ? 'Enabled (Dev)' : 'Disabled'}
-              </Badge>
-            </div>
-
-            {demoImportStatus && (
-              <Alert variant={demoImportStatus.type} title={demoImportStatus.title}>
-                {demoImportStatus.message}
-              </Alert>
-            )}
-
-            {SERVICE_CONFIG.ENABLE_DEV_DEMO_SEED && (
-              <div className="space-y-3 rounded-md border border-amber-200 bg-[#FEF3D9]/50 p-4 text-xs">
-                <p className="text-[#8F5A00]">
-                  Estimated Spark Firestore writes: <strong>{estimatedWrites}</strong>{' '}
-                  documents (idempotent check aborts if{' '}
-                  <span className="font-mono">violationTypes</span> already exists; no
-                  evidence images uploaded).
-                </p>
-                <label className="flex items-center gap-2 text-slate-800 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={demoImportConfirm}
-                    onChange={(e) => setDemoImportConfirm(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300"
-                  />
-                  <span>
-                    I confirm these are demonstration sample records only, not real
-                    government traffic data.
-                  </span>
-                </label>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={!demoImportConfirm || isImportingDemo}
-                  onClick={handleDemoSeedImport}
-                >
-                  {isImportingDemo
-                    ? 'Importing Demo Records...'
-                    : 'Import Demonstration Seed to Firestore'}
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-
-        <UpcomingModulePlaceholder
-          title="Live Payment Webhook &amp; Cloud Storage Upgrade"
-          targetPhase="Phase 8 / Blaze Upgrade Scope"
-          description="Trusted server-side payment gateway webhooks, Cloud Functions, and Cloud Storage evidence uploads belong to a future production phase."
-          plannedItems={[
-            'Cloud Functions payment webhook verification',
-            'Firebase Storage signed evidence uploads (when upgraded beyond Spark)',
-            'Automated AI / ANPR corridor ingestion pipeline',
-          ]}
-        />
+  const renderSettingsSection = () => (
+    <div className="space-y-6 max-w-4xl">
+      <div>
+        <h1 className="text-xl font-bold text-[#101B2D]">Platform Settings</h1>
+        <p className="text-sm text-slate-600">
+          Active Firebase configuration, Spark plan boundaries, and privileged role
+          provisioning guidance.
+        </p>
       </div>
-    )
-  }
+
+      <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#101B2D]">
+              Backend Provider Configuration
+            </h2>
+            <p className="text-xs text-slate-500">
+              Firebase Authentication &amp; Cloud Firestore (Spark Tier)
+            </p>
+          </div>
+          <Badge variant="emerald">Firebase Spark Mode</Badge>
+        </div>
+
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
+          <div className="rounded border border-slate-200 bg-[#F5F7FA] p-3">
+            <dt className="text-slate-500">Authentication</dt>
+            <dd className="mt-1 font-semibold text-[#101B2D]">
+              Firebase Auth (Email/Password)
+            </dd>
+          </div>
+          <div className="rounded border border-slate-200 bg-[#F5F7FA] p-3">
+            <dt className="text-slate-500">Database</dt>
+            <dd className="mt-1 font-semibold text-[#101B2D]">
+              Cloud Firestore (Spark Limits)
+            </dd>
+          </div>
+          <div className="rounded border border-slate-200 bg-[#F5F7FA] p-3">
+            <dt className="text-slate-500">Cloud Storage</dt>
+            <dd className="mt-1 font-semibold text-[#101B2D]">
+              Disabled (Spark-Compatible)
+            </dd>
+          </div>
+        </dl>
+
+        <Alert variant="info" title="Trusted Admin &amp; Officer Provisioning">
+          Admin and Traffic Officer accounts cannot be self-registered or
+          promoted from the browser. Provision privileged accounts manually in
+          Firebase Authentication and create their{' '}
+          <span className="font-mono">users/&#123;uid&#125;</span> document in
+          Cloud Firestore with <span className="font-mono">accountStatus: &quot;active&quot;</span>.
+        </Alert>
+      </div>
+
+      <UpcomingModulePlaceholder
+        title="Live Payment Webhook &amp; Cloud Storage Upgrade"
+        targetPhase="Planned Integration"
+        description="Trusted server-side payment gateway webhooks, Cloud Functions, and Cloud Storage evidence uploads belong to a future production stage beyond Spark."
+        plannedItems={[
+          'Cloud Functions payment webhook verification',
+          'Firebase Storage signed evidence uploads (when upgraded beyond Spark)',
+          'Automated AI / ANPR corridor ingestion pipeline',
+        ]}
+      />
+    </div>
+  )
 
   return (
     <DashboardLayout
@@ -2891,7 +2608,6 @@ export function AdminDashboardPage() {
       navItems={ADMIN_NAV_ITEMS}
       profilePath="/dashboard/admin/settings"
       notificationRefreshToken={refreshTick}
-      onDataReset={handleReset}
     >
       {activeSection === 'overview' && renderOverview()}
       {activeSection === 'users' && renderUsersSection()}
@@ -2905,7 +2621,7 @@ export function AdminDashboardPage() {
       {activeSection === 'settings' && renderSettingsSection()}
 
       <ViolationDetailsModal
-        key={selectedViolationDetails?.violationId || 'none'}
+        key={`admin-vio-${selectedViolationDetails?.violationId || 'none'}`}
         violation={selectedViolationDetails}
         viewerRole="admin"
         onClose={() => setSelectedViolationDetails(null)}
@@ -2971,7 +2687,7 @@ export function AdminDashboardPage() {
       />
 
       <AssignOfficerModal
-        key={assignTargetViolation?.violationId || 'none'}
+        key={`admin-assign-${assignTargetViolation?.violationId || 'none'}`}
         violation={assignTargetViolation}
         officers={officersList}
         isSubmitting={isViolationMutating}
@@ -3001,7 +2717,7 @@ export function AdminDashboardPage() {
       />
 
       <VehicleFormModal
-        key={editingVehicle ? `admin-edit-${editingVehicle.vehicleId}` : 'closed'}
+        key={editingVehicle ? `admin-edit-${editingVehicle.vehicleId}` : 'admin-edit-closed'}
         isOpen={Boolean(editingVehicle)}
         mode="admin-edit"
         initialVehicle={editingVehicle}
@@ -3015,8 +2731,8 @@ export function AdminDashboardPage() {
       <ConfirmVehicleActionModal
         key={
           confirmVehicleAction
-            ? `${confirmVehicleAction.type}-${confirmVehicleAction.vehicle?.vehicleId}`
-            : 'closed'
+            ? `admin-confirm-${confirmVehicleAction.type}-${confirmVehicleAction.vehicle?.vehicleId}`
+            : 'admin-confirm-closed'
         }
         actionState={confirmVehicleAction}
         isSubmitting={isVehicleMutating}
@@ -3024,122 +2740,18 @@ export function AdminDashboardPage() {
         onConfirm={handleConfirmVehicleAction}
       />
 
-      {/* Add Officer UI Preview Modal */}
-      {showAddOfficerPreview && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
-        >
-          <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white shadow-lg">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-[#101B2D] px-5 py-4 text-white">
-              <div>
-                <p className="text-xs font-mono text-[#F5A623]">UI PREVIEW ONLY</p>
-                <h2 className="text-base font-semibold">
-                  Provision New Traffic Officer
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAddOfficerPreview(false)}
-                className="rounded p-1 text-slate-300 hover:bg-white/10 cursor-pointer"
-                aria-label="Close modal"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4">
-              <Alert variant="warning" title="Phase 3 Provisioning Boundary">
-                Real officer account creation is disabled in Phase 2. This form
-                previews the authorized onboarding workflow planned for Phase 3.
-              </Alert>
-              <InputField id="prev-off-name" label="Officer Full Name" placeholder="e.g., Inspector Kavita Deshpande" />
-              <InputField id="prev-off-badge" label="Department Badge Number" placeholder="e.g., TRF-MTR-209" />
-              <InputField id="prev-off-zone" label="Assigned Enforcement Zone" placeholder="e.g., Zone A — MG Road" />
-              <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setShowAddOfficerPreview(false)}
-                >
-                  Close Preview
-                </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => {
-                    setShowAddOfficerPreview(false)
-                    setPreviewBanner(
-                      'Officer provisioning preview acknowledged. No account was created in Phase 2.'
-                    )
-                  }}
-                >
-                  Acknowledge Preview
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Manage Officer UI Preview Modal */}
-      {managedOfficerPreview && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
-        >
-          <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-lg">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-[#101B2D] px-5 py-4 text-white">
-              <div>
-                <p className="text-xs font-mono text-[#F5A623]">
-                  {managedOfficerPreview.id} • PREVIEW
-                </p>
-                <h2 className="text-base font-semibold">
-                  {managedOfficerPreview.name}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setManagedOfficerPreview(null)}
-                className="rounded p-1 text-slate-300 hover:bg-white/10 cursor-pointer"
-                aria-label="Close modal"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4 text-sm">
-              <div className="space-y-2 rounded-md border border-slate-200 bg-[#F5F7FA] p-3.5 text-xs">
-                <p>
-                  <strong>Badge:</strong> {managedOfficerPreview.badgeNumber}
-                </p>
-                <p>
-                  <strong>Zone:</strong> {managedOfficerPreview.assignedZone}
-                </p>
-                <p>
-                  <strong>Shift:</strong> {managedOfficerPreview.shift}
-                </p>
-                <p>
-                  <strong>Assigned Cases:</strong> {managedOfficerPreview.assignedCases}
-                </p>
-              </div>
-              <p className="text-xs text-slate-600">
-                Zone transfer and account suspension controls will bind to Firestore
-                admin mutations in Phase 3.
-              </p>
-              <div className="flex justify-end">
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => setManagedOfficerPreview(null)}
-                >
-                  Done
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <AdminOfficerModals
+        showAddOfficerPreview={showAddOfficerPreview}
+        onCloseAddPreview={() => setShowAddOfficerPreview(false)}
+        onAcknowledgeAddPreview={() => {
+          setShowAddOfficerPreview(false)
+          setPreviewBanner(
+            'Provisioning policy acknowledged. Privileged roles are created via Firebase Console.'
+          )
+        }}
+        managedOfficerPreview={managedOfficerPreview}
+        onCloseManagedPreview={() => setManagedOfficerPreview(null)}
+      />
     </DashboardLayout>
   )
 }

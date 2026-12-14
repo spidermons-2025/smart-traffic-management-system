@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { AlertTriangle, X, XCircle } from 'lucide-react'
+import { AlertTriangle, XCircle } from 'lucide-react'
 import { validateChallanCancellationReason } from '../../utils/validation'
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
+import { Modal } from '../ui/Modal'
 
 /**
  * Admin-only modal to cancel an unpaid E-Challan with a mandatory audit reason.
@@ -31,33 +32,17 @@ export function CancelChallanModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="cancel-challan-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4"
+    <Modal
+      open={Boolean(challan)}
+      onClose={onClose}
+      icon={AlertTriangle}
+      maxWidthClass="max-w-lg"
+      titleId="cancel-challan-title"
+      subtitle="ADMIN CHALLAN CANCELLATION"
+      title={`Cancel ${challan.challanNumber}`}
+      bodyClassName="p-0"
     >
-      <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-[#101B2D] px-5 py-4 text-white">
-          <div>
-            <p className="font-mono text-xs text-[#F5A623]">
-              ADMIN CHALLAN CANCELLATION
-            </p>
-            <h2 id="cancel-challan-title" className="text-base font-semibold">
-              Cancel {challan.challanNumber}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close cancellation modal"
-            className="rounded p-1.5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+      <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <Alert variant="warning" title="Irreversible Administrative Action">
             Cancelling an unpaid E-Challan marks it <strong>Cancelled</strong>, prevents
             any future payment on this notice, and logs your reason in the activity audit
@@ -131,7 +116,6 @@ export function CancelChallanModal({
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   )
 }

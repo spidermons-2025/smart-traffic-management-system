@@ -1,6 +1,7 @@
 import { Filter, RotateCcw } from 'lucide-react'
-import { VIOLATION_WORKFLOW_STATUSES } from '../../mockData/mockViolations'
-import { CHALLAN_STATUSES } from '../../mockData/mockChallans'
+import { VIOLATION_WORKFLOW_STATUSES } from '../../constants/violationConstants'
+import { CHALLAN_STATUSES } from '../../constants/challanConstants'
+import { getCurrentYear } from '../../utils/dateUtils'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 
@@ -9,7 +10,7 @@ const TIME_RANGE_OPTIONS = [
   { value: '7d', label: 'Last 7 Days' },
   { value: '30d', label: 'Last 30 Days' },
   { value: '90d', label: 'Last 90 Days' },
-  { value: 'year', label: 'This Year (2026)' },
+  { value: 'year', label: `This Year (${getCurrentYear()})` },
   { value: 'custom', label: 'Custom Date Range' },
 ]
 

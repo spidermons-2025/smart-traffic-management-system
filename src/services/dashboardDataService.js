@@ -1,234 +1,226 @@
-import { firebaseDashboardProvider } from './providers/firebase/firebaseDashboardProvider'
-import {
-  getMockDbSnapshot,
-  mockDashboardProvider,
-} from './providers/mock/mockDashboardProvider'
-import { SERVICE_CONFIG } from './serviceConfig'
+import { firebaseDashboardProvider } from './providers/firebase/firebaseDashboardProvider.js'
 
 /**
- * Unified Dashboard Data Service facade.
- * Delegates cleanly to mockDashboardProvider (localStorage) or
- * firebaseDashboardProvider (Cloud Firestore) based on VITE_DATA_PROVIDER.
- * Firebase mode never silently falls back to mock data.
+ * Unified Dashboard Data Service backed strictly by Cloud Firestore.
  */
-
-const activeProvider = SERVICE_CONFIG.IS_FIREBASE_MODE
-  ? firebaseDashboardProvider
-  : mockDashboardProvider
-
-export { getMockDbSnapshot }
-
 export const dashboardDataService = {
-  isFirebaseMode: SERVICE_CONFIG.IS_FIREBASE_MODE,
-
-  resetDemoDatabase() {
-    return activeProvider.resetDemoDatabase()
-  },
-
   getAdminDashboardData() {
-    return activeProvider.getAdminDashboardData()
+    return firebaseDashboardProvider.getAdminDashboardData()
   },
 
   getUsers(filters) {
-    return activeProvider.getUsers(filters)
+    return firebaseDashboardProvider.getUsers(filters)
   },
 
   getOfficers(filters) {
-    return activeProvider.getOfficers(filters)
+    return firebaseDashboardProvider.getOfficers(filters)
   },
 
   updateOfficerMetadata(officerUid, updates, adminUser) {
-    if (typeof activeProvider.updateOfficerMetadata === 'function') {
-      return activeProvider.updateOfficerMetadata(officerUid, updates, adminUser)
-    }
-    return Promise.resolve({
-      success: false,
-      error: 'Officer metadata updates are available in Firebase mode.',
-    })
+    return firebaseDashboardProvider.updateOfficerMetadata(
+      officerUid,
+      updates,
+      adminUser
+    )
   },
 
   getVehicles(filters) {
-    return activeProvider.getVehicles(filters)
+    return firebaseDashboardProvider.getVehicles(filters)
   },
 
   getAllVehicles(filters) {
-    return activeProvider.getAllVehicles(filters)
+    return firebaseDashboardProvider.getAllVehicles(filters)
   },
 
   getVehicleById(vehicleId) {
-    return activeProvider.getVehicleById(vehicleId)
+    return firebaseDashboardProvider.getVehicleById(vehicleId)
   },
 
   getVehiclesByOwner(ownerId) {
-    return activeProvider.getVehiclesByOwner(ownerId)
+    return firebaseDashboardProvider.getVehiclesByOwner(ownerId)
   },
 
   searchVehicles(filters) {
-    return activeProvider.searchVehicles(filters)
+    return firebaseDashboardProvider.searchVehicles(filters)
   },
 
   registerVehicle(payload, currentUser) {
-    return activeProvider.registerVehicle(payload, currentUser)
+    return firebaseDashboardProvider.registerVehicle(payload, currentUser)
   },
 
   updateVehicle(vehicleId, updates, currentUser) {
-    return activeProvider.updateVehicle(vehicleId, updates, currentUser)
+    return firebaseDashboardProvider.updateVehicle(vehicleId, updates, currentUser)
   },
 
   withdrawVehicle(vehicleId, currentUser) {
-    return activeProvider.withdrawVehicle(vehicleId, currentUser)
+    return firebaseDashboardProvider.withdrawVehicle(vehicleId, currentUser)
   },
 
   approveVehicle(vehicleId, adminUser) {
-    return activeProvider.approveVehicle(vehicleId, adminUser)
+    return firebaseDashboardProvider.approveVehicle(vehicleId, adminUser)
   },
 
   rejectVehicle(vehicleId, reason, adminUser) {
-    return activeProvider.rejectVehicle(vehicleId, reason, adminUser)
+    return firebaseDashboardProvider.rejectVehicle(vehicleId, reason, adminUser)
   },
 
   suspendVehicle(vehicleId, options, adminUser) {
-    return activeProvider.suspendVehicle(vehicleId, options, adminUser)
+    return firebaseDashboardProvider.suspendVehicle(vehicleId, options, adminUser)
   },
 
   getViolationTypes(filters) {
-    return activeProvider.getViolationTypes(filters)
+    return firebaseDashboardProvider.getViolationTypes(filters)
   },
 
   createViolationType(payload, adminUser) {
-    return activeProvider.createViolationType(payload, adminUser)
+    return firebaseDashboardProvider.createViolationType(payload, adminUser)
   },
 
   updateViolationType(typeId, updates, adminUser) {
-    return activeProvider.updateViolationType(typeId, updates, adminUser)
+    return firebaseDashboardProvider.updateViolationType(typeId, updates, adminUser)
   },
 
   deactivateViolationType(typeId, activeBool, adminUser) {
-    return activeProvider.deactivateViolationType(typeId, activeBool, adminUser)
+    return firebaseDashboardProvider.deactivateViolationType(
+      typeId,
+      activeBool,
+      adminUser
+    )
   },
 
   deleteViolationType(typeId, adminUser) {
-    return activeProvider.deleteViolationType(typeId, adminUser)
+    return firebaseDashboardProvider.deleteViolationType(typeId, adminUser)
   },
 
   getAllViolations(filters) {
-    return activeProvider.getAllViolations(filters)
+    return firebaseDashboardProvider.getAllViolations(filters)
   },
 
   getViolations(filters) {
-    return activeProvider.getViolations(filters)
+    return firebaseDashboardProvider.getViolations(filters)
   },
 
   getViolationById(violationId, viewerUser) {
-    return activeProvider.getViolationById(violationId, viewerUser)
+    return firebaseDashboardProvider.getViolationById(violationId, viewerUser)
   },
 
   getViolationsByVehicle(vehicleId, viewerUser) {
-    return activeProvider.getViolationsByVehicle(vehicleId, viewerUser)
+    return firebaseDashboardProvider.getViolationsByVehicle(vehicleId, viewerUser)
   },
 
   getViolationsByOwner(ownerId) {
-    return activeProvider.getViolationsByOwner(ownerId)
+    return firebaseDashboardProvider.getViolationsByOwner(ownerId)
   },
 
   getViolationsByOfficer(officerId) {
-    return activeProvider.getViolationsByOfficer(officerId)
+    return firebaseDashboardProvider.getViolationsByOfficer(officerId)
   },
 
   createManualViolation(payload, officerUser) {
-    return activeProvider.createManualViolation(payload, officerUser)
+    return firebaseDashboardProvider.createManualViolation(payload, officerUser)
   },
 
   assignViolation(violationId, officerId, adminUser) {
-    return activeProvider.assignViolation(violationId, officerId, adminUser)
+    return firebaseDashboardProvider.assignViolation(violationId, officerId, adminUser)
   },
 
   reassignViolation(violationId, officerId, adminUser) {
-    return activeProvider.reassignViolation(violationId, officerId, adminUser)
+    return firebaseDashboardProvider.reassignViolation(violationId, officerId, adminUser)
   },
 
   getAllChallans(filters) {
-    return activeProvider.getAllChallans(filters)
+    return firebaseDashboardProvider.getAllChallans(filters)
   },
 
   getChallans(filters) {
-    return activeProvider.getChallans(filters)
+    return firebaseDashboardProvider.getChallans(filters)
   },
 
   searchChallans(filters) {
-    return activeProvider.searchChallans(filters)
+    return firebaseDashboardProvider.searchChallans(filters)
   },
 
   getChallanById(challanIdOrNumber, viewerUser) {
-    return activeProvider.getChallanById(challanIdOrNumber, viewerUser)
+    return firebaseDashboardProvider.getChallanById(challanIdOrNumber, viewerUser)
   },
 
   getChallansByOwner(ownerId, filters) {
-    return activeProvider.getChallansByOwner(ownerId, filters)
+    return firebaseDashboardProvider.getChallansByOwner(ownerId, filters)
   },
 
   getChallansByVehicle(vehicleId) {
-    return activeProvider.getChallansByVehicle(vehicleId)
+    return firebaseDashboardProvider.getChallansByVehicle(vehicleId)
   },
 
   getChallansByViolation(violationId) {
-    return activeProvider.getChallansByViolation(violationId)
+    return firebaseDashboardProvider.getChallansByViolation(violationId)
   },
 
   getChallanStatistics(options) {
-    return activeProvider.getChallanStatistics(options)
+    return firebaseDashboardProvider.getChallanStatistics(options)
   },
 
   cancelChallan(challanId, reason, actingAdminUser) {
-    return activeProvider.cancelChallan(challanId, reason, actingAdminUser)
+    return firebaseDashboardProvider.cancelChallan(
+      challanId,
+      reason,
+      actingAdminUser
+    )
   },
 
   getAllPayments(filters) {
-    return activeProvider.getAllPayments(filters)
+    return firebaseDashboardProvider.getAllPayments(filters)
   },
 
   getPayments(filters) {
-    return activeProvider.getPayments(filters)
+    return firebaseDashboardProvider.getPayments(filters)
   },
 
   getPaymentById(paymentIdOrTxn, viewerUser) {
-    return activeProvider.getPaymentById(paymentIdOrTxn, viewerUser)
+    return firebaseDashboardProvider.getPaymentById(paymentIdOrTxn, viewerUser)
   },
 
   getPaymentsByOwner(ownerId, filters) {
-    return activeProvider.getPaymentsByOwner(ownerId, filters)
+    return firebaseDashboardProvider.getPaymentsByOwner(ownerId, filters)
   },
 
   getPaymentsByChallan(challanId) {
-    return activeProvider.getPaymentsByChallan(challanId)
+    return firebaseDashboardProvider.getPaymentsByChallan(challanId)
   },
 
   getPaymentStatistics(options) {
-    return activeProvider.getPaymentStatistics(options)
+    return firebaseDashboardProvider.getPaymentStatistics(options)
   },
 
   initiateDemoPayment(payload, actingUser) {
-    return activeProvider.initiateDemoPayment(payload, actingUser)
+    return firebaseDashboardProvider.initiateDemoPayment(payload, actingUser)
   },
 
   completeDemoPayment(paymentId, actingUser) {
-    return activeProvider.completeDemoPayment(paymentId, actingUser)
+    return firebaseDashboardProvider.completeDemoPayment(paymentId, actingUser)
   },
 
   failDemoPayment(paymentId, failureReason, actingUser) {
-    return activeProvider.failDemoPayment(paymentId, failureReason, actingUser)
+    return firebaseDashboardProvider.failDemoPayment(
+      paymentId,
+      failureReason,
+      actingUser
+    )
   },
 
   generateDemoReceipt(paymentIdOrChallanId, viewerUser) {
-    return activeProvider.generateDemoReceipt(paymentIdOrChallanId, viewerUser)
+    return firebaseDashboardProvider.generateDemoReceipt(
+      paymentIdOrChallanId,
+      viewerUser
+    )
   },
 
   getOfficerDashboardData(userId) {
-    return activeProvider.getOfficerDashboardData(userId)
+    return firebaseDashboardProvider.getOfficerDashboardData(userId)
   },
 
   markViolationUnderReview(violationId, payload, actingUser) {
-    return activeProvider.markViolationUnderReview(
+    return firebaseDashboardProvider.markViolationUnderReview(
       violationId,
       payload,
       actingUser
@@ -236,43 +228,42 @@ export const dashboardDataService = {
   },
 
   approveViolation(violationId, payload, actingUser) {
-    return activeProvider.approveViolation(violationId, payload, actingUser)
+    return firebaseDashboardProvider.approveViolation(violationId, payload, actingUser)
   },
 
   rejectViolation(violationId, payload, actingUser) {
-    return activeProvider.rejectViolation(violationId, payload, actingUser)
+    return firebaseDashboardProvider.rejectViolation(violationId, payload, actingUser)
   },
 
   getCitizenDashboardData(userId) {
-    return activeProvider.getCitizenDashboardData(userId)
+    return firebaseDashboardProvider.getCitizenDashboardData(userId)
   },
 
   getNotifications(roleKey, userId) {
-    return activeProvider.getNotifications(roleKey, userId)
+    return firebaseDashboardProvider.getNotifications(roleKey, userId)
   },
 
   markNotificationRead(notificationId) {
-    return activeProvider.markNotificationRead(notificationId)
+    return firebaseDashboardProvider.markNotificationRead(notificationId)
   },
 
   markAllNotificationsRead(roleKey, userId) {
-    return activeProvider.markAllNotificationsRead(roleKey, userId)
+    return firebaseDashboardProvider.markAllNotificationsRead(roleKey, userId)
   },
 
-  estimateDemoImportWriteCount() {
-    if (typeof activeProvider.estimateDemoImportWriteCount === 'function') {
-      return activeProvider.estimateDemoImportWriteCount()
-    }
-    return 0
+  getVehiclesPage(options) {
+    return firebaseDashboardProvider.getVehiclesPage(options)
   },
 
-  importDemoSeedToFirestore(actingAdminUser, options) {
-    if (typeof activeProvider.importDemoSeedToFirestore === 'function') {
-      return activeProvider.importDemoSeedToFirestore(actingAdminUser, options)
-    }
-    return Promise.resolve({
-      success: false,
-      error: 'Firestore demo importer is only applicable in Firebase mode.',
-    })
+  getViolationsPage(options) {
+    return firebaseDashboardProvider.getViolationsPage(options)
+  },
+
+  getChallansPage(options) {
+    return firebaseDashboardProvider.getChallansPage(options)
+  },
+
+  getPaymentsPage(options) {
+    return firebaseDashboardProvider.getPaymentsPage(options)
   },
 }

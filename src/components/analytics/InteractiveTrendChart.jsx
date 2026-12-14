@@ -28,14 +28,14 @@ export function InteractiveTrendChart({
   )
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+    <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4 shadow-2xs">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <h3 className="text-base font-semibold text-[#101B2D]">
               Violation Trend Analytics
             </h3>
-            <Badge variant="neutral">Sample Dataset</Badge>
+            <Badge variant="neutral">Demonstration Data</Badge>
           </div>
           <p className="text-xs text-slate-500">
             Grouped from actual <span className="font-mono">violationDate</span>{' '}

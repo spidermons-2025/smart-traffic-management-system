@@ -3,8 +3,7 @@ import { Button } from '../ui/Button'
 import { SectionHeader } from '../ui/SectionHeader'
 
 /**
- * About the Project section detailing academic goals, multi-role structure,
- * and Phase 1 -> future Firebase architecture readiness.
+ * About & Project Scope section explaining prototype boundaries honestly.
  */
 export function AboutSection() {
   return (
@@ -13,75 +12,74 @@ export function AboutSection() {
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:items-start">
           <div className="space-y-6 lg:col-span-6">
             <SectionHeader
-              eyebrow="About the Project"
-              title="An Academic Civic-Tech Architecture Built in Structured Phases"
-              description="Developed as a Computer Science & Engineering project, this platform establishes a unified digital governance foundation for road safety—separating clean frontend workflows from future backend, database, and computer vision modules."
+              eyebrow="Project Scope & Limitations"
+              title="Academic Prototype — Built with Real Security & Clear Boundaries"
+              description="SmartTraffic is a Computer Science & Engineering project demonstrating modern urban traffic compliance workflows—designed so each component can evolve safely without misleading claims."
             />
 
-            <p className="text-sm leading-relaxed text-slate-600">
-              In Phase 1, the system focuses exclusively on responsive user experience,
-              accessible form validation, role-aware navigation boundaries, and a modular
-              service layer. Future phases will integrate Firebase Authentication,
-              Firestore data persistence, automated violation detection, and E-Challan
-              settlement workflows.
+            <p className="text-sm leading-relaxed text-[#64748B]">
+              The implemented platform supports dual-provider persistence (local Mock
+              Storage and Firebase Authentication + Cloud Firestore Spark), vehicle
+              verification, non-self-approving Officer reviews, automated 1:1 E-Challans,
+              simulated payment checkouts with printable receipts, and analytics.
+              Automated CCTV/YOLO detection, ANPR OCR, and payment gateways remain
+              deliberately outside current scope.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Button to="/platform" variant="primary" size="md">
-                Read Full Platform Overview
+                Explore Full Architecture
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
               <Button to="/login" variant="secondary" size="md">
-                Try Portal Login Demo
+                Try Portal Sign In
               </Button>
             </div>
           </div>
 
           <div className="space-y-4 lg:col-span-6">
-            <div className="rounded-lg border border-slate-200 bg-[#F5F7FA] p-5 flex items-start gap-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#101B2D] text-white">
-                <Users className="h-5 w-5" aria-hidden="true" />
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F5F7FA] p-5 flex items-start gap-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#101B2D] text-white">
+                <Users className="h-5 w-5 text-[#F5A623]" aria-hidden="true" />
               </div>
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold text-[#101B2D]">
-                  Three Distinct Role Workspaces
+                  No Public Admin or Officer Self-Registration
                 </h3>
-                <p className="text-sm leading-relaxed text-slate-600">
-                  Citizens can register publicly for notice inspection and settlement,
-                  while Traffic Officer and Administrator access remain restricted to
-                  authorized provisioning in upcoming phases.
+                <p className="text-sm leading-relaxed text-[#64748B]">
+                  Public sign-up strictly provisions Citizen accounts. Privileged
+                  Administrator and Traffic Officer profiles require trusted backend or
+                  Firebase Console provisioning.
                 </p>
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-200 bg-[#F5F7FA] p-5 flex items-start gap-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#101B2D] text-white">
-                <Layers className="h-5 w-5" aria-hidden="true" />
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F5F7FA] p-5 flex items-start gap-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#101B2D] text-white">
+                <Layers className="h-5 w-5 text-[#F5A623]" aria-hidden="true" />
               </div>
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold text-[#101B2D]">
-                  Six Planned Functional Modules
+                  Simulated Payments &amp; Prototype Labels
                 </h3>
-                <p className="text-sm leading-relaxed text-slate-600">
-                  Admin, Officer, Citizen, Traffic Violation Detection, E-Challan &amp;
-                  Payment, and Road Safety Analytics—each scoped cleanly for incremental
-                  delivery.
+                <p className="text-sm leading-relaxed text-[#64748B]">
+                  All UPI, card, and net-banking checkout screens are demonstration
+                  simulations only. No real funds are processed, stored, or settled.
                 </p>
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-200 bg-[#F5F7FA] p-5 flex items-start gap-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#101B2D] text-white">
-                <Shield className="h-5 w-5" aria-hidden="true" />
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F5F7FA] p-5 flex items-start gap-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#101B2D] text-white">
+                <Shield className="h-5 w-5 text-[#F5A623]" aria-hidden="true" />
               </div>
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold text-[#101B2D]">
-                  Firebase-Ready Service Abstraction
+                  Firebase Spark-Compatible Security Model
                 </h3>
-                <p className="text-sm leading-relaxed text-slate-600">
-                  UI components communicate strictly through clean service interfaces so
-                  mock providers can be swapped for Firebase Auth and Firestore without
-                  rewriting views.
+                <p className="text-sm leading-relaxed text-[#64748B]">
+                  Enforces private officer notes isolation, relationship-scoped reads,
+                  and bounded Firestore pagination without requiring Blaze Cloud Storage.
                 </p>
               </div>
             </div>

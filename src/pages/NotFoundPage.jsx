@@ -15,9 +15,9 @@ export function NotFoundPage() {
         <h1 className="mt-3 text-3xl font-bold tracking-tight text-[#101B2D]">
           The requested portal page could not be located
         </h1>
-        <p className="mt-3 text-sm leading-relaxed text-slate-600">
+        <p className="mt-3 text-sm leading-relaxed text-[#64748B]">
           Use the navigation links below to return to the homepage or inspect the
-          Phase 1 platform documentation.
+          SmartTraffic platform architecture overview.
         </p>
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           <Button to="/" variant="primary" size="md">

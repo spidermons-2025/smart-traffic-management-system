@@ -11,12 +11,12 @@ import {
   Receipt,
   ShieldCheck,
   User,
-  X,
   XCircle,
 } from 'lucide-react'
 import { StatusBadge } from '../dashboard/StatusBadge'
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
+import { Modal } from '../ui/Modal'
 
 function formatInr(amount) {
   return `₹${Number(amount || 0).toLocaleString('en-IN')}`
@@ -44,13 +44,18 @@ export function DigitalChallanModal({
     challan.status === 'Paid' && Boolean(challan.successfulPayment || challan.paymentId)
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="digital-challan-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4"
+    <Modal
+      open={Boolean(challan)}
+      onClose={onClose}
+      icon={ShieldCheck}
+      maxWidthClass="max-w-3xl"
+      cardClassName="printable-document relative"
+      titleId="digital-challan-title"
+      subtitle={`DIGITAL E-CHALLAN • DEMONSTRATION • ID: ${challan.challanId}`}
+      title={challan.challanNumber}
+      bodyClassName="relative"
     >
-      <div className="printable-document relative max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl">
+      <div className="relative">
         {/* Subtle Demonstration Watermark */}
         <div
           aria-hidden="true"
@@ -59,35 +64,6 @@ export function DigitalChallanModal({
           <p className="rotate-[-28deg] text-5xl sm:text-6xl font-black tracking-[0.22em] text-[#101B2D] whitespace-nowrap">
             DEMONSTRATION
           </p>
-        </div>
-
-        {/* Header */}
-        <div className="relative flex items-start justify-between gap-4 border-b border-slate-200 bg-[#101B2D] px-6 py-4 text-white">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded bg-[#F5A623]/20 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#F5A623]">
-                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                DIGITAL E-CHALLAN • DEMONSTRATION
-              </span>
-              <span className="font-mono text-xs text-slate-300">
-                ID: {challan.challanId}
-              </span>
-            </div>
-            <h2
-              id="digital-challan-title"
-              className="mt-1 font-mono text-lg font-bold tracking-tight text-white"
-            >
-              {challan.challanNumber}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close E-Challan modal"
-            className="no-print rounded p-1.5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
         </div>
 
         <div className="relative p-6 space-y-5">
@@ -222,7 +198,7 @@ export function DigitalChallanModal({
               <div className="flex items-center justify-between">
                 <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#101B2D]">
                   <Camera className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
-                  Linked Violation Evidence (Sample)
+                  Linked Violation Evidence
                 </h3>
                 {challan.violationCameraCode && (
                   <span className="font-mono text-[11px] text-slate-500">
@@ -361,6 +337,6 @@ export function DigitalChallanModal({
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   )
 }

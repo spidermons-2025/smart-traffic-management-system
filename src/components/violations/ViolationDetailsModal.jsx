@@ -7,7 +7,6 @@ import {
   FileText,
   ShieldAlert,
   User,
-  X,
   XCircle,
 } from 'lucide-react'
 import { evidenceStorageService } from '../../services/evidenceStorageService'
@@ -15,6 +14,7 @@ import { StatusBadge } from '../dashboard/StatusBadge'
 import { Alert } from '../ui/Alert'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { Drawer } from '../ui/Drawer'
 
 /**
  * Reusable Violation Details & Review Timeline Modal.
@@ -79,37 +79,22 @@ export function ViolationDetailsModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="violation-details-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+    <Drawer
+      open={Boolean(violation)}
+      onClose={onClose}
+      icon={ShieldAlert}
+      widthClass="max-w-3xl"
+      titleId="violation-details-modal-title"
+      subtitle={`${violation.violationId} • ${violation.detectionSource || 'Manual Report'}`}
+      title={`${violation.violationType} — ${violation.registrationNumber}`}
+      headerActions={<StatusBadge status={violation.reviewStatus} />}
+      footer={
+        <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+          Close Drawer
+        </Button>
+      }
     >
-      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 bg-[#101B2D] px-5 py-4 text-white">
-          <div className="flex items-center gap-3">
-            <ShieldAlert className="h-5 w-5 text-[#F5A623]" aria-hidden="true" />
-            <div>
-              <p className="font-mono text-xs text-[#F5A623]">
-                {violation.violationId} • {violation.detectionSource || 'Sample Seed'}
-              </p>
-              <h2 id="violation-details-modal-title" className="text-base font-semibold">
-                {violation.violationType} — {violation.registrationNumber}
-              </h2>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close violation details"
-            className="rounded p-1.5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="p-5 space-y-5">
+      <div className="space-y-5">
           {/* Status & Fine Snapshot */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-[#F5F7FA] px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -136,11 +121,11 @@ export function ViolationDetailsModal({
           )}
 
           {/* Evidence Preview */}
-          {evidenceUrl && (
+          {evidenceUrl ? (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs text-slate-500">
                 <span className="font-semibold uppercase tracking-wider text-slate-600">
-                  Evidence Preview ({violation.evidenceType || 'Camera Frame'})
+                  Evidence Preview ({violation.evidenceType || 'Report Reference'})
                 </span>
                 {violation.evidenceFileName && (
                   <span className="font-mono">{violation.evidenceFileName}</span>
@@ -153,6 +138,17 @@ export function ViolationDetailsModal({
                   className="w-full h-auto block max-h-72 object-contain mx-auto"
                 />
               </div>
+            </div>
+          ) : (
+            <div className="rounded-md border border-slate-200 bg-[#F5F7FA] px-4 py-3 text-xs text-[#64748B]">
+              <p className="font-semibold text-[#17243A]">
+                Evidence Metadata Only ({violation.evidenceType || 'Manual Report'})
+              </p>
+              <p className="mt-1">
+                No uploaded image preview is attached to this session. Permanent Cloud Storage
+                evidence uploads remain disabled on the Firebase Spark plan.
+                {violation.evidenceFileName ? ` Referenced file: ${violation.evidenceFileName}` : ''}
+              </p>
             </div>
           )}
 
@@ -451,13 +447,7 @@ export function ViolationDetailsModal({
             </div>
           )}
 
-          <div className="flex justify-end border-t border-slate-200 pt-3">
-            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-              Close
-            </Button>
-          </div>
         </div>
-      </div>
-    </div>
+    </Drawer>
   )
 }

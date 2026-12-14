@@ -15,8 +15,8 @@ const VARIANT_CLASSES = {
 }
 
 const SIZE_CLASSES = {
-  sm: 'h-9 px-3.5 text-sm',
-  md: 'h-10 px-4.5 text-sm',
+  sm: 'h-9 px-3.5 text-xs',
+  md: 'h-10 px-4 text-sm',
   lg: 'h-11 px-6 text-sm',
 }
 
@@ -35,7 +35,7 @@ export function Button({
   ...props
 }) {
   const baseClasses = cn(
-    'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-55 disabled:pointer-events-none cursor-pointer',
+    'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-all duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-55 disabled:pointer-events-none cursor-pointer',
     VARIANT_CLASSES[variant],
     SIZE_CLASSES[size],
     className

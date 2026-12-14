@@ -1,0 +1,333 @@
+import {
+  Activity,
+  ArrowRight,
+  Car,
+  Clock,
+  CreditCard,
+  Eye,
+  FileText,
+  ShieldAlert,
+  ShieldCheck,
+  Users,
+} from 'lucide-react'
+import { formatInr } from '../../utils/formatters'
+import { ChallanStatusOverview } from '../dashboard/ChallanStatusOverview'
+import { DataTable } from '../dashboard/DataTable'
+import { StatusBadge } from '../dashboard/StatusBadge'
+import { ViolationTrendChart } from '../dashboard/ViolationTrendChart'
+import { Alert } from '../ui/Alert'
+import { Badge } from '../ui/Badge'
+import { Button } from '../ui/Button'
+import { ErrorState } from '../ui/ErrorState'
+import { PageHeader } from '../ui/PageHeader'
+
+/**
+ * Admin Command Center Overview (Section 4):
+ * Features a unified high-density KPI command strip, pending-review priority lane,
+ * violation & challan visual analytics, recent violation table, and system activity log.
+ */
+export function AdminOverviewSection({
+  overviewData,
+  loading,
+  error,
+  onRetry,
+  onNavigate,
+  onInspectViolation,
+}) {
+  if (!overviewData && loading) {
+    return <DataTable loading rows={[]} />
+  }
+  if (error || !overviewData) {
+    return (
+      <ErrorState
+        title="Unable to Load Admin Command Center"
+        message={error || 'Administrative overview records are unavailable.'}
+        onRetry={onRetry}
+      />
+    )
+  }
+
+  const {
+    metrics,
+    violationTrends,
+    challanStatusOverview,
+    recentViolations,
+    recentActivities,
+    dataCoverage,
+  } = overviewData
+
+  const commandMetrics = [
+    {
+      label: 'Citizens & Officers',
+      value: `${metrics.totalCitizens ?? metrics.totalUsers} / ${metrics.totalOfficers ?? 0}`,
+      detail: `${metrics.totalUsers} active directory accounts`,
+      icon: Users,
+      accentClass: 'bg-[#101B2D] text-white',
+      onClick: () => onNavigate('/dashboard/admin/users'),
+    },
+    {
+      label: 'Vehicle Registry',
+      value: metrics.totalVehicles,
+      detail: 'Registered & verified fleet records',
+      icon: Car,
+      accentClass: 'bg-[#F5F7FA] text-[#101B2D] border border-[#E2E8F0]',
+      onClick: () => onNavigate('/dashboard/admin/vehicles'),
+    },
+    {
+      label: 'Pending Reviews',
+      value: metrics.pendingApprovals,
+      detail: `${metrics.totalViolations} total violation events logged`,
+      icon: Clock,
+      accentClass: 'bg-[#FEF3D9] text-[#8F5A00] border border-[#F5A623]/40',
+      onClick: () => onNavigate('/dashboard/admin/violations'),
+    },
+    {
+      label: 'Challans & Collection',
+      value: formatInr(metrics.totalFineCollection),
+      detail: `${metrics.challansIssued} valid E-Challans issued (Demo)`,
+      icon: CreditCard,
+      accentClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+      onClick: () => onNavigate('/dashboard/admin/payments'),
+    },
+  ]
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Operations Command"
+        title="Admin Command Center"
+        description="Unified oversight across user roles, vehicle onboarding, violation queues, E-Challans, and Firestore analytics."
+        badges={<Badge variant="emerald">Connected: Firebase Spark</Badge>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onNavigate('/dashboard/admin/violations')}
+            >
+              <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+              Manage Violations
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => onNavigate('/dashboard/admin/analytics')}
+            >
+              Analytics &amp; Reports
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+        }
+      />
+
+      {dataCoverage?.isPartialSample && (
+        <Alert variant="warning" title="Bounded Spark Dataset Notice">
+          {dataCoverage.notice}
+        </Alert>
+      )}
+
+      {/* High-density segmented Executive Command Strip (avoids oversized repetitive boxes) */}
+      <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-2xs">
+        <div className="grid grid-cols-1 divide-y divide-[#E2E8F0] sm:grid-cols-2 sm:divide-y-0 sm:divide-x xl:grid-cols-4">
+          {commandMetrics.map((item) => {
+            const Icon = item.icon
+            return (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.onClick}
+                className="flex items-center justify-between gap-4 p-5 text-left transition-colors hover:bg-[#F5F7FA]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#101B2D] cursor-pointer"
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] truncate">
+                    {item.label}
+                  </p>
+                  <p className="text-2xl font-bold tracking-tight text-[#101B2D]">
+                    {item.value}
+                  </p>
+                  <p className="text-xs text-[#64748B] truncate">{item.detail}</p>
+                </div>
+                <div
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${item.accentClass}`}
+                >
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Visualizations & Queue Priority Spotlight */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <ViolationTrendChart data={violationTrends} />
+        </div>
+        <div className="lg:col-span-5 flex flex-col gap-5">
+          <ChallanStatusOverview statusCounts={challanStatusOverview} />
+
+          {/* Pending Review Queue Spotlight */}
+          <div className="flex-1 rounded-xl border border-[#E2E8F0] bg-white p-5 flex flex-col justify-between gap-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                  Queue Attention
+                </p>
+                <h3 className="text-base font-semibold text-[#101B2D]">
+                  {metrics.pendingApprovals} Violations Awaiting Action
+                </h3>
+                <p className="text-xs leading-relaxed text-[#64748B]">
+                  Assign unassigned captures to independent Traffic Officers to keep
+                  review turnarounds predictable.
+                </p>
+              </div>
+              <Badge variant={metrics.pendingApprovals > 0 ? 'amber' : 'emerald'}>
+                {metrics.pendingApprovals > 0 ? 'Action Needed' : 'Cleared'}
+              </Badge>
+            </div>
+
+            <div className="flex flex-wrap gap-2 border-t border-[#E2E8F0] pt-3.5">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => onNavigate('/dashboard/admin/violations')}
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
+                Open Violation Queue
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onNavigate('/dashboard/admin/officers')}
+              >
+                Officer Roster
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onNavigate('/dashboard/admin/challans')}
+              >
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                Audit Challans
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Operational Records & System Activity */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <div className="xl:col-span-7 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-[#101B2D]">
+                Recent Violations
+              </h2>
+              <p className="text-xs text-[#64748B]">
+                Latest flagged captures routed across enforcement zones
+              </p>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onNavigate('/dashboard/admin/violations')}
+            >
+              View All
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+          <DataTable
+            rows={recentViolations}
+            paginate={false}
+            onRowClick={(row) => onInspectViolation?.(row)}
+            columns={[
+              {
+                key: 'id',
+                label: 'Violation ID',
+                render: (row) => (
+                  <span className="font-mono text-xs font-semibold text-[#101B2D]">
+                    {row.id || row.violationId}
+                  </span>
+                ),
+              },
+              {
+                key: 'registrationNumber',
+                label: 'Vehicle',
+                render: (row) => (
+                  <span className="font-mono text-xs">{row.registrationNumber}</span>
+                ),
+              },
+              { key: 'violationType', label: 'Offense' },
+              {
+                key: 'reviewStatus',
+                label: 'Status',
+                render: (row) => <StatusBadge status={row.reviewStatus} />,
+              },
+              {
+                key: 'actions',
+                label: 'Evidence',
+                render: (row) => (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onInspectViolation?.(row)
+                    }}
+                  >
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    Inspect
+                  </Button>
+                ),
+              },
+            ]}
+          />
+        </div>
+
+        <div className="xl:col-span-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-[#101B2D]">
+                Recent System Activity
+              </h2>
+              <p className="text-xs text-[#64748B]">
+                Latest recorded administrative &amp; enforcement transitions
+              </p>
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#E2E8F0] bg-white divide-y divide-[#E2E8F0] shadow-2xs">
+            {recentActivities.length === 0 ? (
+              <p className="p-8 text-center text-xs text-[#64748B]">
+                No recent system activities logged.
+              </p>
+            ) : (
+              recentActivities.map((act) => (
+                <div key={act.id} className="p-4 flex items-start gap-3">
+                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F7FA] border border-[#E2E8F0] text-[#101B2D]">
+                    <Activity className="h-4 w-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-[#101B2D] truncate">
+                        {act.actor}
+                      </p>
+                      <span className="font-mono text-[10px] text-[#64748B] shrink-0">
+                        {act.category}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-[#64748B]">
+                      {act.action}
+                    </p>
+                    <p className="text-[11px] font-mono text-slate-400">
+                      {act.timestamp}
+                    </p>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

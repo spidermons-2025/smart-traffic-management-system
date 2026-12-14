@@ -1,7 +1,8 @@
-import { Car, ShieldCheck, User, X } from 'lucide-react'
+import { Car, ShieldCheck, User } from 'lucide-react'
 import { StatusBadge } from '../dashboard/StatusBadge'
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
+import { Drawer } from '../ui/Drawer'
 
 /**
  * Displays complete vehicle metadata, verification timestamps, rejection rationale,
@@ -15,36 +16,21 @@ export function VehicleDetailsModal({
   if (!vehicle) return null
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="vehicle-details-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+    <Drawer
+      open={Boolean(vehicle)}
+      onClose={onClose}
+      icon={Car}
+      titleId="vehicle-details-title"
+      widthClass="max-w-2xl"
+      subtitle={`${vehicle.vehicleId} • ${vehicle.normalizedRegistrationNumber}`}
+      title={`${vehicle.registrationNumber} — ${vehicle.manufacturer} ${vehicle.model}`}
+      footer={
+        <Button type="button" variant="primary" size="sm" onClick={onClose}>
+          Close Drawer
+        </Button>
+      }
     >
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-[#101B2D] px-5 py-4 text-white">
-          <div className="flex items-center gap-3">
-            <Car className="h-5 w-5 text-[#F5A623]" aria-hidden="true" />
-            <div>
-              <p className="font-mono text-xs text-[#F5A623]">
-                {vehicle.vehicleId} • {vehicle.normalizedRegistrationNumber}
-              </p>
-              <h2 id="vehicle-details-title" className="text-base font-semibold">
-                {vehicle.registrationNumber} — {vehicle.manufacturer} {vehicle.model}
-              </h2>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close vehicle details"
-            className="rounded p-1.5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="p-5 space-y-5">
+      <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-[#F5F7FA] px-4 py-3">
             <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
               <ShieldCheck className="h-4 w-4 text-[#101B2D]" aria-hidden="true" />
@@ -161,13 +147,7 @@ export function VehicleDetailsModal({
             </div>
           </div>
 
-          <div className="flex justify-end border-t border-slate-200 pt-4">
-            <Button type="button" variant="primary" size="sm" onClick={onClose}>
-              Close Details
-            </Button>
-          </div>
         </div>
-      </div>
-    </div>
+    </Drawer>
   )
 }

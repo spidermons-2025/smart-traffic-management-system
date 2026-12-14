@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { ShieldAlert, X } from 'lucide-react'
+import { ShieldAlert } from 'lucide-react'
 import {
   VIOLATION_SEVERITIES,
   VIOLATION_VEHICLE_CATEGORIES,
-} from '../../mockData/mockViolationTypes'
+} from '../../constants/violationConstants'
 import { validateViolationTypeForm } from '../../utils/validation'
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
 import { InputField } from '../ui/InputField'
+import { Modal } from '../ui/Modal'
 
 /**
  * Reusable Admin modal for creating or editing Violation Type categories.
@@ -57,36 +58,17 @@ export function ViolationTypeFormModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="violation-type-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+    <Modal
+      open={Boolean(isOpen)}
+      onClose={onClose}
+      icon={ShieldAlert}
+      maxWidthClass="max-w-xl"
+      titleId="violation-type-modal-title"
+      subtitle={isEdit ? initialType.typeId : 'NEW CATEGORY'}
+      title={isEdit ? 'Edit Violation Type' : 'Add Violation Type'}
+      bodyClassName="p-0"
     >
-      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-[#101B2D] px-5 py-4 text-white">
-          <div className="flex items-center gap-2.5">
-            <ShieldAlert className="h-5 w-5 text-[#F5A623]" aria-hidden="true" />
-            <div>
-              <p className="font-mono text-[11px] text-[#F5A623]">
-                {isEdit ? initialType.typeId : 'NEW CATEGORY'}
-              </p>
-              <h2 id="violation-type-modal-title" className="text-base font-semibold">
-                {isEdit ? 'Edit Violation Type' : 'Add Violation Type'}
-              </h2>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close violation type form"
-            className="rounded p-1.5 text-slate-300 hover:bg-white/10 cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="p-6 space-y-4">
           <Alert variant="info" title="Demonstration Fine Policy">
             Configured fine amounts are demonstration fixtures only. Editing a
             category fine amount will never retroactively alter fine snapshots on
@@ -206,7 +188,6 @@ export function ViolationTypeFormModal({
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   )
 }

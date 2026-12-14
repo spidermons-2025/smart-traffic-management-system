@@ -1,53 +1,43 @@
-import { firebaseAuthProvider } from './providers/firebase/firebaseAuthProvider'
 import {
   formatRoleLabel,
-  getAllDemoUsers,
   getDashboardPathForRole,
-  mockAuthProvider,
   normalizeRoleKey,
-} from './providers/mock/mockAuthProvider'
-import { SERVICE_CONFIG } from './serviceConfig'
+} from '../utils/roleUtils.js'
+import { firebaseAuthProvider } from './providers/firebase/firebaseAuthProvider.js'
+
+export { formatRoleLabel, getDashboardPathForRole, normalizeRoleKey }
 
 /**
- * Unified Authentication Service facade.
- * Switches between 'mock' and 'firebase' providers via VITE_DATA_PROVIDER.
- * Firebase mode never silently falls back to mock authentication.
+ * Unified Firebase Authentication Service facade.
  */
-
-const activeProvider = SERVICE_CONFIG.IS_FIREBASE_MODE
-  ? firebaseAuthProvider
-  : mockAuthProvider
-
-export { formatRoleLabel, getAllDemoUsers, getDashboardPathForRole, normalizeRoleKey }
-
 export const authService = {
-  isFirebaseMode: SERVICE_CONFIG.IS_FIREBASE_MODE,
+  isFirebaseMode: true,
 
   login(credentials) {
-    return activeProvider.login(credentials)
+    return firebaseAuthProvider.login(credentials)
   },
 
-  loginAsDemoRole(roleKey) {
-    return activeProvider.loginAsDemoRole(roleKey)
+  loginWithGoogle(options) {
+    return firebaseAuthProvider.loginWithGoogle(options)
   },
 
   registerCitizen(payload) {
-    return activeProvider.registerCitizen(payload)
+    return firebaseAuthProvider.registerCitizen(payload)
   },
 
   requestPasswordReset(email) {
-    return activeProvider.requestPasswordReset(email)
+    return firebaseAuthProvider.requestPasswordReset(email)
   },
 
   getCurrentSession() {
-    return activeProvider.getCurrentSession()
+    return firebaseAuthProvider.getCurrentSession()
   },
 
   subscribeToAuthState(callback) {
-    return activeProvider.subscribeToAuthState(callback)
+    return firebaseAuthProvider.subscribeToAuthState(callback)
   },
 
   logout() {
-    return activeProvider.logout()
+    return firebaseAuthProvider.logout()
   },
 }

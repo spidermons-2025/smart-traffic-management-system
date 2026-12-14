@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { CheckCircle2, FileText, X, XCircle } from 'lucide-react'
+import { CheckCircle2, FileText, XCircle } from 'lucide-react'
 import { Button } from '../ui/Button'
+import { Modal } from '../ui/Modal'
 import { StatusBadge } from './StatusBadge'
 
 /**
@@ -19,33 +20,16 @@ export function EvidenceModal({
   if (!record) return null
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="evidence-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+    <Modal
+      open={Boolean(record)}
+      onClose={onClose}
+      icon={FileText}
+      maxWidthClass="max-w-2xl"
+      titleId="evidence-modal-title"
+      subtitle={record.id || record.violationId}
+      title="Violation Evidence Inspection"
+      bodyClassName="p-6 space-y-5"
     >
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-[#101B2D] px-5 py-4 text-white">
-          <div>
-            <p className="font-mono text-xs text-[#F5A623]">
-              {record.id || record.violationId}
-            </p>
-            <h2 id="evidence-modal-title" className="text-base font-semibold">
-              Violation Evidence Inspection
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close evidence modal"
-            className="rounded p-1.5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="p-5 space-y-5">
           {record.evidenceImage && (
             <div className="overflow-hidden rounded-md border border-slate-200 bg-slate-900">
               <img
@@ -138,14 +122,12 @@ export function EvidenceModal({
             </div>
           ) : (
             record.reviewNotes && (
-              <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3">
-                <p className="text-xs font-semibold text-slate-700">Officer Notes</p>
-                <p className="mt-1 text-sm text-slate-600">{record.reviewNotes}</p>
+              <div className="rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] px-4 py-3">
+                <p className="text-xs font-semibold text-[#17243A]">Officer Notes</p>
+                <p className="mt-1 text-sm text-[#64748B]">{record.reviewNotes}</p>
               </div>
             )
           )}
-        </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

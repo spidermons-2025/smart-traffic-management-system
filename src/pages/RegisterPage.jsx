@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
   Eye,
@@ -10,11 +10,13 @@ import {
   ShieldAlert,
   User,
 } from 'lucide-react'
+import { GoogleIcon } from '../components/auth/GoogleIcon'
 import { Alert } from '../components/ui/Alert'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { InputField } from '../components/ui/InputField'
 import { useAuth } from '../context/useAuth'
+import { getMissingFirebaseConfigKeys, hasValidFirebaseConfig } from '../firebase/firebaseConfig'
 import { AuthLayout } from '../layouts/AuthLayout'
 import { authService } from '../services/authService'
 import { validateRegistrationForm } from '../utils/validation'
@@ -23,21 +25,24 @@ const REGISTER_SIDEBAR_HIGHLIGHTS = [
   {
     title: 'Citizen Accounts Only',
     detail:
-      'Public registration is strictly scoped to Citizen accounts for viewing notices and future fine settlement.',
+      'Public sign-up provisions Citizen accounts in Firebase Authentication and Cloud Firestore users/{uid}.',
   },
   {
     title: 'Restricted Admin & Officer Provisioning',
     detail:
-      'Traffic Officer and Administrator credentials are never self-registered publicly; they will be issued through an authorized administrative workflow in a future phase.',
+      'Traffic Officer and Administrator accounts cannot be self-registered publicly; they must be provisioned through Firebase Console.',
   },
 ]
 
 /**
- * Citizen Registration Page with client-side validation, clear field feedback,
- * password visibility toggles, and simulated account persistence.
+ * Citizen Registration Page backed strictly by Firebase Authentication & Cloud Firestore.
  */
 export function RegisterPage() {
-  const { isAuthenticated, isFirebaseMode, dashboardPath } = useAuth()
+  const navigate = useNavigate()
+  const { isAuthenticated, dashboardPath, loginWithGoogle } = useAuth()
+  const firebaseReady = hasValidFirebaseConfig()
+  const missingConfigKeys = getMissingFirebaseConfigKeys()
+
   const [formValues, setFormValues] = useState({
     fullName: '',
     email: '',
@@ -49,6 +54,7 @@ export function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false)
   const [submitFeedback, setSubmitFeedback] = useState(null)
 
   if (isAuthenticated) {
@@ -96,9 +102,7 @@ export function RegisterPage() {
 
     setSubmitFeedback({
       type: 'success',
-      title: isFirebaseMode
-        ? 'Citizen Account Created'
-        : 'Simulated Citizen Registration Complete',
+      title: 'Citizen Account Created',
       message: response.message,
       registeredUser: response.data,
     })
@@ -112,61 +116,83 @@ export function RegisterPage() {
     setFieldErrors({})
   }
 
+  const handleGoogleSignIn = async () => {
+    if (isSubmitting || isGoogleSubmitting) return
+    setSubmitFeedback(null)
+    setIsGoogleSubmitting(true)
+    const response = await loginWithGoogle({ rememberMe: true })
+    setIsGoogleSubmitting(false)
+
+    if (!response.success) {
+      setSubmitFeedback({
+        type: 'error',
+        title: 'Google Sign-In Failed',
+        message: response.error || 'Could not complete Google Sign-In.',
+      })
+      return
+    }
+
+    navigate(response.redirectTo, { replace: true })
+  }
+
   return (
     <AuthLayout
       sidebarTitle="Citizen Account Registration"
-      sidebarDescription="Create a demonstration Citizen profile to test validation and onboarding workflows."
+      sidebarDescription="Create a verified Citizen profile in Firebase Authentication and Cloud Firestore to register vehicles and view notices."
       highlights={REGISTER_SIDEBAR_HIGHLIGHTS}
     >
       <div className="space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E8F0] pb-5">
           <div>
             <h2 className="text-xl font-semibold text-[#101B2D]">
               Create Citizen Account
             </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              {isFirebaseMode
-                ? 'Register a real Citizen account via Firebase Authentication and Cloud Firestore.'
-                : 'Complete the details below to register as a Citizen in the demo environment.'}
+            <p className="mt-1 text-sm text-[#64748B]">
+              Register a Citizen account via Firebase Authentication and Cloud Firestore.
             </p>
           </div>
-          <Badge variant="navy">
-            {isFirebaseMode ? 'Firebase Auth • Citizen Only' : 'Citizen Role Only'}
-          </Badge>
+          <Badge variant="navy">Firebase Auth • Citizen Only</Badge>
         </div>
 
-        {/* Explicit role restriction notice */}
-        <div className="flex items-start gap-3 rounded-md border border-slate-200 bg-[#F5F7FA] px-4 py-3 text-xs leading-relaxed text-slate-700">
+        {!firebaseReady && (
+          <Alert variant="warning" title="Firebase Configuration Required">
+            Missing environment keys ({missingConfigKeys.join(', ')}). Populate{' '}
+            <code className="font-mono">.env.local</code> before creating accounts.
+          </Alert>
+        )}
+
+        <div className="flex items-start gap-3 rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] px-4 py-3 text-xs leading-relaxed text-[#17243A]">
           <ShieldAlert className="h-4 w-4 shrink-0 text-[#101B2D] mt-0.5" aria-hidden="true" />
           <p>
             <span className="font-semibold text-[#101B2D]">Role Governance Policy:</span>{' '}
             Public self-registration is permitted for <strong>Citizen</strong> accounts only.
-            Administrator and Traffic Officer roles are provisioned exclusively through an
-            authorized institutional process in a future phase.
+            Administrator and Traffic Officer roles are provisioned exclusively through
+            authorized setup in Firebase Console.
           </p>
         </div>
 
         {submitFeedback && (
           <Alert variant={submitFeedback.type} title={submitFeedback.title}>
-            <p>{submitFeedback.message}</p>
-            {submitFeedback.registeredUser && (
-              <div className="mt-3">
-                <Button to="/login" variant="primary" size="sm">
-                  Proceed to Login
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Button>
-              </div>
-            )}
+            <div className="space-y-2">
+              <p>{submitFeedback.message}</p>
+              {submitFeedback.registeredUser && (
+                <div className="pt-1">
+                  <Button to="/login" variant="primary" size="sm">
+                    Proceed to Sign In
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
+              )}
+            </div>
           </Alert>
         )}
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
           <InputField
             id="register-full-name"
             name="fullName"
-            type="text"
             label="Full Name"
-            placeholder="e.g., Ananya Sharma"
+            placeholder="e.g., Rohan Kulkarni"
             autoComplete="name"
             required
             leftIcon={User}
@@ -266,23 +292,43 @@ export function RegisterPage() {
             />
           </div>
 
-          <div className="pt-2">
+          <div className="space-y-3 pt-2">
             <Button
               type="submit"
               variant="primary"
               size="lg"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isGoogleSubmitting || !firebaseReady}
               className="w-full"
             >
-              {isSubmitting
-                ? 'Creating Simulated Account...'
-                : 'Register Citizen Account (Simulation)'}
+              {isSubmitting ? 'Creating Account…' : 'Create Citizen Account'}
+            </Button>
+
+            <div className="relative flex items-center py-1">
+              <div className="flex-grow border-t border-[#E2E8F0]" />
+              <span className="mx-3 shrink-0 text-xs font-medium uppercase tracking-wider text-[#64748B]">
+                or
+              </span>
+              <div className="flex-grow border-t border-[#E2E8F0]" />
+            </div>
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              disabled={isSubmitting || isGoogleSubmitting || !firebaseReady}
+              onClick={handleGoogleSignIn}
+              className="w-full"
+            >
+              <GoogleIcon className="h-4 w-4" />
+              <span>
+                {isGoogleSubmitting ? 'Connecting with Google…' : 'Continue with Google'}
+              </span>
             </Button>
           </div>
         </form>
 
-        <div className="border-t border-slate-200 pt-5 text-sm text-slate-600 flex flex-wrap items-center justify-between gap-2">
-          <span>Already registered in this demo?</span>
+        <div className="border-t border-[#E2E8F0] pt-5 text-sm text-[#64748B] flex flex-wrap items-center justify-between gap-2">
+          <span>Already have an account?</span>
           <Link
             to="/login"
             className="font-semibold text-[#101B2D] hover:text-[#17263D] underline underline-offset-4"

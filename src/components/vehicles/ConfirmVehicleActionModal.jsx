@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { AlertTriangle, CheckCircle2, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { Button } from '../ui/Button'
+import { Modal } from '../ui/Modal'
 
 /**
  * Confirmation dialog for sensitive vehicle actions:
@@ -83,38 +84,16 @@ export function ConfirmVehicleActionModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirm-vehicle-action-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+    <Modal
+      open={Boolean(actionState)}
+      onClose={onClose}
+      icon={Icon}
+      maxWidthClass="max-w-md"
+      titleId="confirm-vehicle-action-title"
+      subtitle={`VEHICLE ${vehicle.registrationNumber}`}
+      title={cfg.title}
+      bodyClassName="p-6 space-y-4"
     >
-      <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-lg">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <div className="flex items-center gap-3">
-            <div
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md border ${cfg.iconClass}`}
-            >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <h2
-              id="confirm-vehicle-action-title"
-              className="text-base font-semibold text-[#101B2D]"
-            >
-              {cfg.title}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close confirmation dialog"
-            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="p-5 space-y-4">
           <p className="text-sm leading-relaxed text-slate-600">
             {cfg.description}
           </p>
@@ -163,8 +142,6 @@ export function ConfirmVehicleActionModal({
               {isSubmitting ? 'Processing...' : cfg.confirmLabel}
             </Button>
           </div>
-        </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

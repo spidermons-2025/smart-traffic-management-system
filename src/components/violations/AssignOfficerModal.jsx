@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { UserCheck, X } from 'lucide-react'
+import { UserCheck } from 'lucide-react'
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
+import { Modal } from '../ui/Modal'
 
 /**
  * Confirmation modal for Admin assigning or reassigning a violation to an Active Officer.
@@ -32,37 +33,17 @@ export function AssignOfficerModal({
   const isReassign = Boolean(violation.assignedOfficerId)
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="assign-officer-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+    <Modal
+      open={Boolean(violation)}
+      onClose={onClose}
+      icon={UserCheck}
+      maxWidthClass="max-w-md"
+      titleId="assign-officer-title"
+      subtitle={violation.violationId}
+      title={isReassign ? 'Reassign Violation Case' : 'Assign Violation to Officer'}
+      bodyClassName="p-5 space-y-4"
     >
-      <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-lg">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-[#101B2D] px-5 py-4 text-white">
-          <div className="flex items-center gap-2.5">
-            <UserCheck className="h-5 w-5 text-[#F5A623]" aria-hidden="true" />
-            <div>
-              <p className="font-mono text-[11px] text-[#F5A623]">
-                {violation.violationId}
-              </p>
-              <h2 id="assign-officer-title" className="text-base font-semibold">
-                {isReassign ? 'Reassign Violation Case' : 'Assign Violation to Officer'}
-              </h2>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close assignment modal"
-            className="rounded p-1 text-slate-300 hover:bg-white/10 cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="p-5 space-y-4">
-          <div className="rounded-md border border-slate-200 bg-[#F5F7FA] p-3.5 text-xs space-y-1">
+      <div className="rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] p-3.5 text-xs space-y-1">
             <p>
               <strong>Vehicle:</strong> {violation.registrationNumber}
             </p>
@@ -122,8 +103,6 @@ export function AssignOfficerModal({
                   : 'Confirm Assignment'}
             </Button>
           </div>
-        </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

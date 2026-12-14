@@ -22,6 +22,7 @@ import {
   UserCircle,
   XCircle,
 } from 'lucide-react'
+import { CitizenOverviewSection } from '../../components/citizen/CitizenOverviewSection'
 import { DemoPaymentCheckout } from '../../components/challans/DemoPaymentCheckout'
 import { DemoReceiptModal } from '../../components/challans/DemoReceiptModal'
 import { DigitalChallanModal } from '../../components/challans/DigitalChallanModal'
@@ -29,6 +30,7 @@ import { DataTable } from '../../components/dashboard/DataTable'
 import { EvidenceModal } from '../../components/dashboard/EvidenceModal'
 import { StatCard } from '../../components/dashboard/StatCard'
 import { StatusBadge } from '../../components/dashboard/StatusBadge'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -39,25 +41,22 @@ import { VehicleFormModal } from '../../components/vehicles/VehicleFormModal'
 import { ViolationDetailsModal } from '../../components/violations/ViolationDetailsModal'
 import { useAuth } from '../../context/useAuth'
 import { DashboardLayout } from '../../layouts/DashboardLayout'
-import { CHALLAN_STATUSES } from '../../mockData/mockChallans'
-import { PAYMENT_STATUSES } from '../../mockData/mockPayments'
-import { VIOLATION_WORKFLOW_STATUSES } from '../../mockData/mockViolations'
+import { CHALLAN_STATUSES, PAYMENT_STATUSES } from '../../constants/challanConstants'
+import { VIOLATION_WORKFLOW_STATUSES } from '../../constants/violationConstants'
 import { analyticsService } from '../../services/analyticsService'
 import { dashboardDataService } from '../../services/dashboardDataService'
+import { formatAppErrorMessage } from '../../utils/errorMessages'
+import { formatInr } from '../../utils/formatters'
 
 const SECTION_TITLES = {
   overview: 'Overview',
   vehicles: 'My Vehicles',
   violations: 'Violation History',
   challans: 'My Challans',
-  payments: 'Demo Payments & History',
+  payments: 'Payments & Receipts',
   insights: 'Personal Insights',
   notifications: 'Notifications',
   profile: 'Profile & Settings',
-}
-
-function formatInr(amount) {
-  return `₹${Number(amount || 0).toLocaleString('en-IN')}`
 }
 
 /**
@@ -68,7 +67,7 @@ export function CitizenDashboardPage() {
   const { section = 'overview' } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const { user, loginAsDemoRole } = useAuth()
+  const { user } = useAuth()
   const activeSection = SECTION_TITLES[section] ? section : 'overview'
   const preselectedChallanId = searchParams.get('challanId') || ''
 
@@ -126,9 +125,9 @@ export function CitizenDashboardPage() {
         setError('')
         setLoading(false)
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return
-        setError('Unable to load Citizen portal mock records.')
+        setError(formatAppErrorMessage(err, 'Citizen portal records'))
         setLoading(false)
       })
     return () => {
@@ -226,295 +225,19 @@ export function CitizenDashboardPage() {
     return result
   }
 
-  const renderOverview = () => {
-    if (!citizenData && loading) return <DataTable loading rows={[]} />
-    if (error || !citizenData) {
-      return <DataTable error={error} onRetry={loadCitizenData} rows={[]} />
-    }
-
-    const { metrics, vehicles, challans, paymentHistory, notifications } = citizenData
-
-    return (
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#101B2D]">
-              Welcome, {user?.fullName}
-            </h1>
-            <p className="text-sm text-slate-600">
-              Review your registered vehicles, E-Challan statuses, and sample payment records.
-            </p>
-          </div>
-          <Badge variant="amber">Phase 5 Citizen Demo</Badge>
-        </div>
-
-        {/* Newly registered custom citizen account notice */}
-        {vehicles.length === 0 && (
-          <Alert variant="info" title="New Simulated Citizen Profile">
-            Your custom registered account currently has 0 sample vehicles or challans
-            assigned. To inspect populated citizen records, switch to{' '}
-            <button
-              type="button"
-              onClick={() => loginAsDemoRole('citizen')}
-              className="font-semibold underline cursor-pointer"
-            >
-              Citizen Demo (Aarav Mehta)
-            </button>
-            .
-          </Alert>
-        )}
-
-        {/* 4 KPI Cards */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            label="Registered Vehicles"
-            value={metrics.registeredVehicles}
-            subtext="Linked to your citizen profile"
-            icon={Car}
-            accent="navy"
-          />
-          <StatCard
-            label="Pending Payment"
-            value={metrics.pendingChallans}
-            subtext={`${metrics.cancelledChallans || 0} cancelled`}
-            icon={Clock}
-            accent="amber"
-          />
-          <StatCard
-            label="Paid Challans"
-            value={metrics.paidChallans}
-            subtext="Settled via demo payments"
-            icon={CheckCircle2}
-            accent="emerald"
-          />
-          <StatCard
-            label="Outstanding Fine (Demo)"
-            value={formatInr(metrics.outstandingFineAmount)}
-            subtext="Sum of Pending Payment challans"
-            icon={IndianRupee}
-            accent="slate"
-          />
-        </div>
-
-        {/* Recent Challans & Vehicle Summary */}
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          <div className="xl:col-span-8 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-[#101B2D]">Recent Challans</h2>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate('/dashboard/citizen/challans')}
-              >
-                View All Challans
-              </Button>
-            </div>
-            <DataTable
-              rows={challans.slice(0, 5)}
-              rowKey="challanId"
-              emptyTitle="No challans on record"
-              emptyDescription="You have no sample E-Challans linked to this citizen profile."
-              columns={[
-                {
-                  key: 'challanNumber',
-                  label: 'Challan Number',
-                  render: (c) => (
-                    <span className="font-mono text-xs font-semibold">
-                      {c.challanNumber}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'registrationNumber',
-                  label: 'Vehicle',
-                  render: (c) => (
-                    <span className="font-mono text-xs">{c.registrationNumber}</span>
-                  ),
-                },
-                { key: 'violationType', label: 'Offense' },
-                {
-                  key: 'fineAmount',
-                  label: 'Amount',
-                  render: (c) => (
-                    <span className="font-semibold">{formatInr(c.fineAmount)}</span>
-                  ),
-                },
-                {
-                  key: 'status',
-                  label: 'Status',
-                  render: (c) => <StatusBadge status={c.status} />,
-                },
-                {
-                  key: 'actions',
-                  label: 'Action',
-                  render: (c) =>
-                    c.status === 'Pending Payment' ? (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => handleGoToPayChallan(c)}
-                      >
-                        Pay Now
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setSelectedChallanDetails(c)}
-                      >
-                        View
-                      </Button>
-                    ),
-                },
-              ]}
-            />
-          </div>
-
-          <div className="xl:col-span-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-[#101B2D]">
-                Registered Vehicle Summary
-              </h2>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate('/dashboard/citizen/vehicles')}
-              >
-                Manage
-              </Button>
-            </div>
-
-            {vehicles.length === 0 ? (
-              <DataTable
-                rows={[]}
-                emptyTitle="No vehicles linked"
-                emptyDescription="Vehicle registration linkage will be supported in Phase 3."
-              />
-            ) : (
-              <div className="space-y-3">
-                {vehicles.map((vehicle) => (
-                  <div
-                    key={vehicle.id}
-                    className="rounded-lg border border-slate-200 bg-white p-4 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-sm font-bold text-[#101B2D]">
-                        {vehicle.registrationNumber}
-                      </span>
-                      <StatusBadge status={vehicle.status} />
-                    </div>
-                    <p className="text-xs font-medium text-slate-700">
-                      {vehicle.manufacturer} {vehicle.model}
-                    </p>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                      <span>
-                        {vehicle.vehicleType} • {vehicle.fuelType}
-                      </span>
-                      <Badge
-                        variant={vehicle.pendingChallans > 0 ? 'amber' : 'emerald'}
-                      >
-                        {vehicle.pendingChallans} Pending Challans
-                      </Badge>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Payment History Preview & Important Notifications */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-6 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-[#101B2D]">
-                Payment History Preview
-              </h2>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate('/dashboard/citizen/payments')}
-              >
-                Full History
-              </Button>
-            </div>
-            <DataTable
-              rows={paymentHistory}
-              emptyTitle="No payment history yet"
-              emptyDescription="Sample payment records appear here once an E-Challan is settled."
-              columns={[
-                {
-                  key: 'id',
-                  label: 'Payment ID',
-                  render: (p) => <span className="font-mono text-xs font-semibold">{p.id}</span>,
-                },
-                {
-                  key: 'challanId',
-                  label: 'Challan',
-                  render: (p) => <span className="font-mono text-xs">{p.challanId}</span>,
-                },
-                {
-                  key: 'amount',
-                  label: 'Amount',
-                  render: (p) => <span className="font-semibold">{formatInr(p.amount)}</span>,
-                },
-                {
-                  key: 'status',
-                  label: 'Status',
-                  render: (p) => <StatusBadge status={p.status} />,
-                },
-              ]}
-            />
-          </div>
-
-          <div className="lg:col-span-6 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-[#101B2D]">
-                Important Notifications
-              </h2>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate('/dashboard/citizen/notifications')}
-              >
-                All Alerts
-              </Button>
-            </div>
-            <div className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
-              {notifications.length === 0 ? (
-                <p className="p-6 text-center text-xs text-slate-500">
-                  No active notifications.
-                </p>
-              ) : (
-                notifications.slice(0, 3).map((notif) => (
-                  <div key={notif.id} className="p-4 flex items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <p className="text-xs font-semibold text-[#101B2D]">
-                        {notif.title}
-                      </p>
-                      <p className="text-xs leading-relaxed text-slate-600">
-                        {notif.message}
-                      </p>
-                      <p className="text-[11px] text-slate-400">{notif.timestamp}</p>
-                    </div>
-                    {!notif.read && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => handleMarkRead(notif.id)}
-                      >
-                        Mark Read
-                      </Button>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  const renderOverview = () => (
+    <CitizenOverviewSection
+      user={user}
+      citizenData={citizenData}
+      loading={loading}
+      error={error}
+      onRetry={loadCitizenData}
+      onNavigate={navigate}
+      onSelectChallan={setSelectedChallanDetails}
+      onPayChallan={handleGoToPayChallan}
+      onMarkRead={handleMarkRead}
+    />
+  )
 
   const openRegisterModal = () => {
     setVehicleFormError('')
@@ -798,21 +521,15 @@ export function CitizenDashboardPage() {
 
     return (
       <div className="space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#101B2D]">
-              My E-Challans
-            </h1>
-            <p className="text-sm text-slate-600">
-              Review digital E-Challans issued exclusively to your registered vehicles,
-              inspect violation evidence, or launch a simulated payment.
-            </p>
-          </div>
-          <Badge variant="amber">Demonstration Notices Only</Badge>
-        </div>
+        <PageHeader
+          eyebrow="Citizen Notices"
+          title="My Digital E-Challans"
+          description="Inspect digital notices issued to your registered vehicles, view violation evidence, and launch simulated fine settlement."
+          badges={<Badge variant="amber">Demonstration Notices Only</Badge>}
+        />
 
-        {/* 5 Required Citizen Challan Statistics */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {/* Compact 5 Citizen Challan Statistics */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           <StatCard
             label="Total Challans"
             value={metrics.totalChallans}
@@ -832,13 +549,13 @@ export function CitizenDashboardPage() {
             accent="emerald"
           />
           <StatCard
-            label="Cancelled Challans"
+            label="Cancelled"
             value={metrics.cancelledChallans}
             icon={XCircle}
             accent="slate"
           />
           <StatCard
-            label="Outstanding Fine (Demo)"
+            label="Outstanding (Demo)"
             value={formatInr(metrics.outstandingFineAmount)}
             icon={IndianRupee}
             accent="amber"
@@ -850,7 +567,7 @@ export function CitizenDashboardPage() {
           real money or external payment gateway is connected.
         </Alert>
 
-        <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-12">
+        <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:grid-cols-12">
           <div className="sm:col-span-8">
             <InputField
               id="citizen-challan-search"
@@ -890,7 +607,7 @@ export function CitizenDashboardPage() {
               key: 'challanNumber',
               label: 'Challan Number',
               render: (c) => (
-                <span className="font-mono text-xs font-semibold text-[#101B2D]">
+                <span className="font-mono text-xs font-semibold text-[#101B2D] whitespace-nowrap">
                   {c.challanNumber}
                 </span>
               ),
@@ -899,7 +616,7 @@ export function CitizenDashboardPage() {
               key: 'registrationNumber',
               label: 'Vehicle Reg. No.',
               render: (c) => (
-                <span className="font-mono text-xs font-semibold">
+                <span className="font-mono text-xs font-semibold whitespace-nowrap">
                   {c.registrationNumber}
                 </span>
               ),
@@ -909,7 +626,7 @@ export function CitizenDashboardPage() {
               key: 'issuedAt',
               label: 'Date',
               render: (c) => (
-                <span className="font-mono text-xs">{c.issuedAt}</span>
+                <span className="font-mono text-xs whitespace-nowrap">{c.issuedAt}</span>
               ),
             },
             {
@@ -1663,8 +1380,8 @@ export function CitizenDashboardPage() {
       </div>
 
       {preferenceSavedBanner && (
-        <Alert variant="success" title="Preferences Updated (Local Preview)">
-          Notification preferences updated for this Phase 2 browser session.
+        <Alert variant="success" title="Preferences Updated (Local Session)">
+          Notification preferences updated for this active browser session.
         </Alert>
       )}
 
@@ -1734,7 +1451,6 @@ export function CitizenDashboardPage() {
       navItems={navItems}
       profilePath="/dashboard/citizen/profile"
       notificationRefreshToken={refreshTick}
-      onDataReset={() => setRefreshTick((t) => t + 1)}
     >
       {activeSection === 'overview' && renderOverview()}
       {activeSection === 'vehicles' && renderVehiclesSection()}
@@ -1752,7 +1468,7 @@ export function CitizenDashboardPage() {
       />
 
       <ViolationDetailsModal
-        key={selectedViolationDetails?.violationId || 'none'}
+        key={`citizen-vio-${selectedViolationDetails?.violationId || 'none'}`}
         violation={selectedViolationDetails}
         viewerRole="citizen"
         onClose={() => setSelectedViolationDetails(null)}
@@ -1761,8 +1477,8 @@ export function CitizenDashboardPage() {
       <VehicleFormModal
         key={
           vehicleFormState
-            ? `${vehicleFormState.mode}-${vehicleFormState.vehicle?.vehicleId || 'new'}`
-            : 'vehicle-form-closed'
+            ? `citizen-vform-${vehicleFormState.mode}-${vehicleFormState.vehicle?.vehicleId || 'new'}`
+            : 'citizen-vform-closed'
         }
         isOpen={Boolean(vehicleFormState)}
         mode={vehicleFormState?.mode || 'register'}
@@ -1784,8 +1500,8 @@ export function CitizenDashboardPage() {
       <ConfirmVehicleActionModal
         key={
           confirmVehicleAction
-            ? `${confirmVehicleAction.type}-${confirmVehicleAction.vehicle?.vehicleId}`
-            : 'confirm-vehicle-closed'
+            ? `citizen-vconfirm-${confirmVehicleAction.type}-${confirmVehicleAction.vehicle?.vehicleId}`
+            : 'citizen-vconfirm-closed'
         }
         actionState={confirmVehicleAction}
         isSubmitting={isVehicleSaving}

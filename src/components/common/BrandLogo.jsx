@@ -3,7 +3,7 @@ import civicEmblem from '../../assets/civic-emblem.svg'
 import { cn } from '../../utils/cn'
 
 /**
- * Official brand mark and project title for the Smart Traffic & Road Safety portal.
+ * SmartTraffic brand identity emblem and typography lockup.
  */
 export function BrandLogo({ variant = 'dark', showSubtitle = true, className }) {
   const isLightText = variant === 'light'
@@ -12,14 +12,14 @@ export function BrandLogo({ variant = 'dark', showSubtitle = true, className }) 
     <Link
       to="/"
       className={cn(
-        'inline-flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5A623] rounded-md',
+        'inline-flex items-center gap-3 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5A623]',
         className
       )}
     >
       <img
         src={civicEmblem}
-        alt="Smart Traffic & Road Safety emblem"
-        className="h-9 w-9 shrink-0 rounded-md border border-slate-200/20"
+        alt="SmartTraffic emblem"
+        className="h-9 w-9 shrink-0 rounded-lg border border-slate-200/20"
       />
       <div className="leading-tight">
         <span
@@ -34,10 +34,10 @@ export function BrandLogo({ variant = 'dark', showSubtitle = true, className }) 
           <span
             className={cn(
               'block text-[11px] font-medium tracking-wide',
-              isLightText ? 'text-slate-300' : 'text-slate-500'
+              isLightText ? 'text-slate-300' : 'text-[#64748B]'
             )}
           >
-            Road Safety Portal
+            Violation &amp; Road Safety
           </span>
         )}
       </div>
