@@ -58,9 +58,9 @@ export function ForgotPassword3DModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1728]/75 p-4 backdrop-blur-sm st-animate-modal"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#061A3A]/75 p-4 backdrop-blur-sm st-animate-modal"
     >
-      <div className="flex w-full max-w-md flex-col gap-4 rounded-xl border border-[#3C475A]/70 bg-[#142D40] p-6 sm:p-8 shadow-[0_24px_56px_-12px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.12)]">
+      <div className="clay-dark-card flex w-full max-w-md flex-col gap-4 !rounded-[24px] p-6 sm:p-8">
         <header className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <h3 id="forgot-modal-title" className="text-[22px] font-semibold text-white">
@@ -135,14 +135,14 @@ export function ForgotPassword3DModal({
             <button
               type="submit"
               disabled={isResetting || !firebaseReady}
-              className="inline-flex w-full sm:flex-1 items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#0F9F91] to-[#38BDF8] px-6 py-2.5 text-sm font-semibold text-[#0B1728] shadow-sm transition-transform duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] cursor-pointer"
+              className="clay-btn-electric inline-flex w-full sm:flex-1 items-center justify-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold transition-transform duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] cursor-pointer"
             >
               {isResetting ? 'Sending...' : 'Send Reset Instructions'}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex w-full sm:w-auto items-center justify-center rounded-md border border-[#3C475A] bg-[#0B1728]/60 px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#1D3145] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] cursor-pointer"
+              className="clay-dark-inset inline-flex w-full sm:w-auto items-center justify-center rounded-xl border border-[#087BFF]/35 px-4 py-2.5 text-sm font-semibold text-[#F4F8FF] transition-colors duration-150 hover:border-[#00E5FF]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] cursor-pointer"
             >
               Cancel
             </button>
@@ -237,9 +237,9 @@ export function CitizenRegister3DModal({ firebaseReady, onClose, onRegistered })
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#0B1728]/75 p-4 backdrop-blur-sm st-animate-modal"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#061A3A]/75 p-4 backdrop-blur-sm st-animate-modal"
     >
-      <div className="my-auto flex w-full max-w-md flex-col gap-4 rounded-xl border border-[#3C475A]/70 bg-[#142D40] p-6 sm:p-8 shadow-[0_24px_56px_-12px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.12)]">
+      <div className="clay-dark-card my-auto flex w-full max-w-md flex-col gap-4 !rounded-[24px] p-6 sm:p-8">
         <header className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <h3 id="register-modal-title" className="text-[22px] font-semibold text-white">
@@ -295,8 +295,8 @@ export function CitizenRegister3DModal({ firebaseReady, onClose, onRegistered })
                 value={formValues.fullName}
                 onChange={updateField('fullName')}
                 aria-invalid={fieldErrors.fullName ? 'true' : undefined}
-                className={`w-full rounded-md border bg-[#0B1728]/70 py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-[#BBC7DE]/65 focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 transition-colors duration-150 ${
-                  fieldErrors.fullName ? 'border-[#FF8985]' : 'border-[#3C475A]/60'
+                className={`clay-dark-inset w-full border py-2.5 pl-10 pr-4 text-sm text-[#F4F8FF] placeholder:text-[#9BB5E0]/65 focus:border-[#00E5FF] focus:outline-none focus:ring-2 focus:ring-[#00E5FF]/25 transition-colors duration-150 ${
+                  fieldErrors.fullName ? 'border-[#FF8985]' : 'border-[#087BFF]/30'
                 }`}
               />
             </div>
@@ -325,8 +325,8 @@ export function CitizenRegister3DModal({ firebaseReady, onClose, onRegistered })
                 value={formValues.email}
                 onChange={updateField('email')}
                 aria-invalid={fieldErrors.email ? 'true' : undefined}
-                className={`w-full rounded-md border bg-[#0B1728]/70 py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-[#BBC7DE]/65 focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 transition-colors duration-150 ${
-                  fieldErrors.email ? 'border-[#FF8985]' : 'border-[#3C475A]/60'
+                className={`clay-dark-inset w-full border py-2.5 pl-10 pr-4 text-sm text-[#F4F8FF] placeholder:text-[#9BB5E0]/65 focus:border-[#00E5FF] focus:outline-none focus:ring-2 focus:ring-[#00E5FF]/25 transition-colors duration-150 ${
+                  fieldErrors.email ? 'border-[#FF8985]' : 'border-[#087BFF]/30'
                 }`}
               />
             </div>
@@ -355,8 +355,8 @@ export function CitizenRegister3DModal({ firebaseReady, onClose, onRegistered })
                 value={formValues.phone}
                 onChange={updateField('phone')}
                 aria-invalid={fieldErrors.phone ? 'true' : undefined}
-                className={`w-full rounded-md border bg-[#0B1728]/70 py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-[#BBC7DE]/65 focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 transition-colors duration-150 ${
-                  fieldErrors.phone ? 'border-[#FF8985]' : 'border-[#3C475A]/60'
+                className={`clay-dark-inset w-full border py-2.5 pl-10 pr-4 text-sm text-[#F4F8FF] placeholder:text-[#9BB5E0]/65 focus:border-[#00E5FF] focus:outline-none focus:ring-2 focus:ring-[#00E5FF]/25 transition-colors duration-150 ${
+                  fieldErrors.phone ? 'border-[#FF8985]' : 'border-[#087BFF]/30'
                 }`}
               />
             </div>
@@ -386,8 +386,8 @@ export function CitizenRegister3DModal({ firebaseReady, onClose, onRegistered })
                   value={formValues.password}
                   onChange={updateField('password')}
                   aria-invalid={fieldErrors.password ? 'true' : undefined}
-                  className={`w-full rounded-md border bg-[#0B1728]/70 py-2.5 pl-9 pr-3 text-sm text-white placeholder:text-[#BBC7DE]/65 focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 transition-colors duration-150 ${
-                    fieldErrors.password ? 'border-[#FF8985]' : 'border-[#3C475A]/60'
+                  className={`clay-dark-inset w-full border py-2.5 pl-9 pr-3 text-sm text-[#F4F8FF] placeholder:text-[#9BB5E0]/65 focus:border-[#00E5FF] focus:outline-none focus:ring-2 focus:ring-[#00E5FF]/25 transition-colors duration-150 ${
+                    fieldErrors.password ? 'border-[#FF8985]' : 'border-[#087BFF]/30'
                   }`}
                 />
               </div>
@@ -416,8 +416,8 @@ export function CitizenRegister3DModal({ firebaseReady, onClose, onRegistered })
                   value={formValues.confirmPassword}
                   onChange={updateField('confirmPassword')}
                   aria-invalid={fieldErrors.confirmPassword ? 'true' : undefined}
-                  className={`w-full rounded-md border bg-[#0B1728]/70 py-2.5 pl-9 pr-3 text-sm text-white placeholder:text-[#BBC7DE]/65 focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 transition-colors duration-150 ${
-                    fieldErrors.confirmPassword ? 'border-[#FF8985]' : 'border-[#3C475A]/60'
+                  className={`clay-dark-inset w-full border py-2.5 pl-9 pr-3 text-sm text-[#F4F8FF] placeholder:text-[#9BB5E0]/65 focus:border-[#00E5FF] focus:outline-none focus:ring-2 focus:ring-[#00E5FF]/25 transition-colors duration-150 ${
+                    fieldErrors.confirmPassword ? 'border-[#FF8985]' : 'border-[#087BFF]/30'
                   }`}
                 />
               </div>
@@ -433,14 +433,14 @@ export function CitizenRegister3DModal({ firebaseReady, onClose, onRegistered })
             <button
               type="submit"
               disabled={isSubmitting || !firebaseReady}
-              className="inline-flex w-full sm:flex-1 items-center justify-center gap-2 rounded-md bg-gradient-to-r from-[#0F9F91] to-[#38BDF8] px-6 py-2.5 text-sm font-semibold text-[#0B1728] shadow-sm transition-transform duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] cursor-pointer"
+              className="clay-btn-electric inline-flex w-full sm:flex-1 items-center justify-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold transition-transform duration-150 hover:-translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] cursor-pointer"
             >
               {isSubmitting ? 'Creating Account...' : 'Create Account'}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex w-full sm:w-auto items-center justify-center rounded-md border border-[#3C475A] bg-[#0B1728]/60 px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#1D3145] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] cursor-pointer"
+              className="clay-dark-inset inline-flex w-full sm:w-auto items-center justify-center rounded-xl border border-[#087BFF]/35 px-4 py-2.5 text-sm font-semibold text-[#F4F8FF] transition-colors duration-150 hover:border-[#00E5FF]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] cursor-pointer"
             >
               Cancel
             </button>

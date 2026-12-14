@@ -1784,7 +1784,7 @@ export function OfficerDashboardPage() {
             title="Pending Violation Reviews"
             description="Inspect captured evidence, verify vehicle metadata, record internal vs citizen-visible notes, and finalize approvals or rejections."
           />
-          <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+          <div className="clay-card p-4">
             <InputField
               id="officer-pending-search"
               placeholder="Filter pending review queue by Violation ID, Plate, Offense, or Location..."

@@ -28,10 +28,10 @@ export function StatCard({
       type={interactive ? 'button' : undefined}
       onClick={onClick}
       className={cn(
-        'rounded-xl border border-[#E2E8F0] bg-white p-5 text-left transition-colors',
+        'clay-card p-5 text-left',
         interactive
-          ? 'cursor-pointer hover:border-[#101B2D]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#101B2D]'
-          : 'hover:border-slate-300',
+          ? 'clay-card-interactive cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#101B2D]'
+          : '',
         className
       )}
     >
@@ -47,7 +47,7 @@ export function StatCard({
         {Icon && (
           <div
             className={cn(
-              'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg',
+              'clay-tile flex h-11 w-11 shrink-0 items-center justify-center',
               ACCENT_MAP[accent] || ACCENT_MAP.slate
             )}
           >

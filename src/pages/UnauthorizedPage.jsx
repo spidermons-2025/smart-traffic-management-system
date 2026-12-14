@@ -30,7 +30,7 @@ export function UnauthorizedPage({ requiredRoles = [] }) {
   return (
     <MainLayout>
       <section className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-8 shadow-xs space-y-6">
+        <div className="clay-card p-8 space-y-6">
           <div className="flex items-start gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-red-50 border border-red-200 text-red-700">
               <ShieldAlert className="h-6 w-6" aria-hidden="true" />

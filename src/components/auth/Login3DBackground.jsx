@@ -28,23 +28,50 @@ export function Login3DBackground() {
 
   return (
     <>
-      {/* Ambient Atmospheric Lighting Orbs */}
+      {/* Ambient Atmospheric Lighting Orbs (Electric Blue, Neon Cyan & Violet) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-28 -left-24 h-96 w-96 rounded-full bg-[#0F9F91]/15 blur-3xl"
+        className="pointer-events-none absolute -top-28 -left-24 h-[420px] w-[420px] rounded-full bg-[#087BFF]/25 blur-3xl"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-32 -right-24 h-96 w-96 rounded-full bg-[#38BDF8]/15 blur-3xl"
+        className="pointer-events-none absolute top-1/4 left-1/3 h-72 w-72 rounded-full bg-[#00E5FF]/12 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-32 -right-24 h-[440px] w-[440px] rounded-full bg-[#7047FF]/28 blur-3xl"
       />
 
-      {/* Subtle Isometric Smart-City Road Intersection & Connected Nodes */}
+      {/* Subtle Distant Smart City Skyline Silhouette (Top Right) */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 360 120"
+        className="pointer-events-none fixed top-6 right-4 hidden h-28 w-72 opacity-30 lg:block"
+        fill="none"
+      >
+        <defs>
+          <linearGradient id="skyline-glow" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#087BFF" stopOpacity="0.65" />
+            <stop offset="100%" stopColor="#061A3A" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <rect x="20" y="55" width="26" height="65" rx="2" fill="url(#skyline-glow)" />
+        <rect x="54" y="34" width="32" height="86" rx="2" fill="url(#skyline-glow)" />
+        <rect x="94" y="48" width="22" height="72" rx="2" fill="url(#skyline-glow)" />
+        <rect x="124" y="22" width="34" height="98" rx="2" fill="url(#skyline-glow)" />
+        <rect x="166" y="42" width="28" height="78" rx="2" fill="url(#skyline-glow)" />
+        <rect x="202" y="14" width="36" height="106" rx="2" fill="url(#skyline-glow)" />
+        <rect x="246" y="38" width="26" height="82" rx="2" fill="url(#skyline-glow)" />
+        <rect x="280" y="52" width="30" height="68" rx="2" fill="url(#skyline-glow)" />
+      </svg>
+
+      {/* Isometric Smart-City Road Grid, Glowing Intersections & Mini Vehicles */}
       <div
         ref={parallaxRef}
         aria-hidden="true"
-        className="iso-scene pointer-events-none fixed inset-0 flex items-center justify-center opacity-25 transition-transform duration-150 ease-out"
+        className="iso-scene pointer-events-none fixed inset-0 flex items-center justify-center opacity-40 transition-transform duration-150 ease-out"
       >
-        <div className="iso-plane flex h-[900px] w-[900px] items-center justify-center">
+        <div className="iso-plane flex h-[960px] w-[960px] items-center justify-center">
           <svg
             viewBox="0 0 600 600"
             className="h-full w-full"
@@ -61,53 +88,59 @@ export function Login3DBackground() {
                 <path
                   d="M 48 0 L 0 0 0 48"
                   fill="none"
-                  stroke="#38BDF8"
-                  strokeWidth="0.6"
-                  strokeOpacity="0.35"
+                  stroke="#087BFF"
+                  strokeWidth="0.7"
+                  strokeOpacity="0.4"
                 />
               </pattern>
             </defs>
             <rect width="600" height="600" fill="url(#stms-iso-grid)" />
 
             {/* Isometric Road Corridors */}
-            <path d="M0 300 H600" stroke="#1D3145" strokeWidth="38" />
-            <path d="M300 0 V600" stroke="#1D3145" strokeWidth="38" />
+            <path d="M0 300 H600" stroke="#0B2758" strokeWidth="38" />
+            <path d="M300 0 V600" stroke="#0B2758" strokeWidth="38" />
             <path
               d="M0 300 H600"
-              stroke="#0F9F91"
-              strokeWidth="2"
+              stroke="#00E5FF"
+              strokeWidth="2.2"
               strokeDasharray="10 10"
-              strokeOpacity="0.8"
+              strokeOpacity="0.85"
             />
             <path
               d="M300 0 V600"
-              stroke="#38BDF8"
-              strokeWidth="2"
+              stroke="#7047FF"
+              strokeWidth="2.2"
               strokeDasharray="10 10"
-              strokeOpacity="0.8"
+              strokeOpacity="0.85"
             />
 
             {/* Secondary Connected Arterial Lines */}
-            <path d="M120 0 V600" stroke="#263143" strokeWidth="14" />
-            <path d="M480 0 V600" stroke="#263143" strokeWidth="14" />
-            <path d="M0 140 H600" stroke="#263143" strokeWidth="14" />
-            <path d="M0 460 H600" stroke="#263143" strokeWidth="14" />
+            <path d="M120 0 V600" stroke="#11326B" strokeWidth="14" />
+            <path d="M480 0 V600" stroke="#11326B" strokeWidth="14" />
+            <path d="M0 140 H600" stroke="#11326B" strokeWidth="14" />
+            <path d="M0 460 H600" stroke="#11326B" strokeWidth="14" />
 
-            {/* Central Intersection Ring & Miniature Signal Nodes */}
+            {/* Central Intersection Ring & Sensor Nodes */}
             <circle
               cx="300"
               cy="300"
               r="46"
-              fill="#0B1728"
-              fillOpacity="0.85"
-              stroke="#0F9F91"
-              strokeWidth="2"
+              fill="#061A3A"
+              fillOpacity="0.88"
+              stroke="#00E5FF"
+              strokeWidth="2.2"
             />
-            <circle cx="300" cy="300" r="10" fill="#38BDF8" className="animate-node-pulse" />
-            <circle cx="120" cy="300" r="7" fill="#16A875" className="animate-node-pulse" />
-            <circle cx="480" cy="300" r="7" fill="#16A875" className="animate-node-pulse" />
-            <circle cx="300" cy="140" r="7" fill="#38BDF8" className="animate-node-pulse" />
-            <circle cx="300" cy="460" r="7" fill="#38BDF8" className="animate-node-pulse" />
+            <circle cx="300" cy="300" r="10" fill="#00E5FF" className="animate-node-pulse" />
+            <circle cx="120" cy="300" r="8" fill="#00E5FF" className="animate-node-pulse" />
+            <circle cx="480" cy="300" r="8" fill="#7047FF" className="animate-node-pulse" />
+            <circle cx="300" cy="140" r="8" fill="#087BFF" className="animate-node-pulse" />
+            <circle cx="300" cy="460" r="8" fill="#7047FF" className="animate-node-pulse" />
+
+            {/* Stylized Electric Blue & Violet Vehicles */}
+            <rect x="78" y="293" width="22" height="14" rx="5" fill="#00E5FF" fillOpacity="0.9" />
+            <rect x="492" y="293" width="22" height="14" rx="5" fill="#7047FF" fillOpacity="0.95" />
+            <rect x="293" y="88" width="14" height="22" rx="5" fill="#087BFF" fillOpacity="0.9" />
+            <rect x="293" y="495" width="14" height="22" rx="5" fill="#7047FF" fillOpacity="0.95" />
           </svg>
         </div>
       </div>

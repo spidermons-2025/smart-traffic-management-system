@@ -38,18 +38,18 @@ export function Modal({
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
     >
       <div
-        className="fixed inset-0 bg-[#0B1423]/60 backdrop-blur-[1px] transition-opacity"
+        className="fixed inset-0 bg-[#0B1423]/55 backdrop-blur-[2px] transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
       <div
         className={cn(
-          'relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-2xl st-animate-modal',
+          'clay-card relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden !rounded-[24px] shadow-2xl st-animate-modal',
           maxWidthClass,
           cardClassName
         )}
       >
-        <div className="no-print flex items-center justify-between gap-4 border-b border-white/10 bg-[#101B2D] px-6 py-4 text-white">
+        <div className="no-print flex items-center justify-between gap-4 border-b border-[#087BFF]/25 bg-gradient-to-r from-[#061A3A] to-[#0A193C] px-6 py-4 text-[#F4F8FF] shadow-[inset_0_-3px_6px_rgba(2,8,24,0.45)]">
           <div className="flex items-center gap-3 min-w-0">
             {Icon && (
               <Icon className="h-5 w-5 shrink-0 text-[#F5A623]" aria-hidden="true" />
@@ -78,7 +78,7 @@ export function Modal({
         </div>
         <div className={cn('flex-1 overflow-y-auto', bodyClassName)}>{children}</div>
         {footer && (
-          <div className="no-print flex flex-wrap items-center justify-end gap-3 border-t border-[#E2E8F0] bg-[#F5F7FA] px-6 py-4">
+          <div className="no-print flex flex-wrap items-center justify-end gap-3 border-t border-slate-200/70 bg-[#EEF2F7]/85 px-6 py-4">
             {footer}
           </div>
         )}

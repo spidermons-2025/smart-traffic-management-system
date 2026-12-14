@@ -235,28 +235,29 @@ export function LoginPage() {
 
   return (
     <div
-      className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-hidden bg-gradient-to-br from-[#0B1728] via-[#142D40] to-[#1D3145] px-4 py-6 text-white selection:bg-[#0F9F91]/30 selection:text-white"
+      className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-hidden bg-gradient-to-br from-[#061A3A] via-[#09214A] to-[#061A3A] px-4 py-6 text-[#F4F8FF] selection:bg-[#00E5FF]/30 selection:text-[#F4F8FF]"
       style={{ fontFamily: "'Instrument Sans', 'Inter', sans-serif" }}
     >
       <Login3DBackground />
 
-      {/* CENTERED COMPACT 3D GLASSMORPHIC LOGIN CONTAINER */}
+      {/* CENTERED COMPACT 3D CLAY & GLASS LOGIN CONTAINER */}
       <main className="relative z-10 flex w-full max-w-[440px] flex-col gap-3">
         <div className="flex items-center justify-between">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#3C475A]/60 bg-[#0B1728]/70 px-3.5 py-1.5 text-xs font-medium text-[#BBC7DE] backdrop-blur-md transition-colors duration-150 hover:border-[#38BDF8]/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#087BFF]/40 bg-[rgba(10,25,60,0.88)] px-3.5 py-1.5 text-xs font-medium text-[#F4F8FF]/90 shadow-[0_8px_20px_-6px_rgba(2,8,24,0.7),inset_0_1px_2px_rgba(244,248,255,0.14)] backdrop-blur-md transition-all duration-150 hover:border-[#00E5FF]/70 hover:text-[#00E5FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Back to Home</span>
           </Link>
         </div>
 
-        <article className="relative flex flex-col gap-3.5 rounded-2xl border border-[#3C475A]/60 bg-[#142D40]/80 p-6 shadow-[0_28px_64px_-16px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl sm:p-7">
-          {/* Compact 3D Branding Header */}
-          <header className="flex flex-col items-center gap-2 text-center">
-            {/* Floating Miniature 3D Traffic Signal + Connected Road Emblem */}
-            <div className="animate-float-signal flex h-12 w-12 items-center justify-center rounded-xl border border-[#3C475A]/70 bg-gradient-to-b from-[#1D3145] to-[#0B1728] shadow-[0_10px_20px_-6px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.18)]">
+        <div className="rounded-[28px] bg-gradient-to-br from-[#00E5FF]/55 via-[#087BFF]/40 to-[#7047FF]/60 p-[1.5px] shadow-[0_28px_70px_-14px_rgba(2,8,24,0.85),0_0_40px_-12px_rgba(8,123,255,0.38)]">
+          <article className="relative flex flex-col gap-3.5 rounded-[26.5px] bg-[rgba(10,25,60,0.88)] p-6 shadow-[inset_0_2px_4px_rgba(244,248,255,0.14),inset_0_-8px_18px_rgba(4,10,28,0.62)] backdrop-blur-xl sm:p-7">
+            {/* Compact 3D Branding Header */}
+            <header className="flex flex-col items-center gap-2 text-center">
+              {/* Floating Miniature 3D Traffic Signal + Connected Road Emblem */}
+              <div className="animate-float-signal clay-dark-tile flex h-12 w-12 items-center justify-center border border-[#00E5FF]/40 bg-gradient-to-b from-[#0E285E] to-[#061A3A]">
               <svg
                 width="28"
                 height="28"
@@ -292,13 +293,13 @@ export function LoginPage() {
 
             <div className="flex flex-col gap-1">
               <span
-                className="text-lg font-semibold uppercase tracking-wider text-white"
+                className="text-lg font-bold uppercase tracking-wider text-[#F4F8FF]"
                 style={{ fontFamily: "'Red Hat Text', 'Inter', sans-serif" }}
               >
-                SMART TRAFFIC
+                SMART <span className="text-[#00E5FF]">TRAFFIC</span>
               </span>
               <span
-                className="text-xs font-medium uppercase tracking-widest text-[#38BDF8]"
+                className="text-xs font-medium uppercase tracking-widest text-[#94B6EB]"
                 style={{ fontFamily: "'Red Hat Mono', 'JetBrains Mono', monospace" }}
               >
                 Traffic Management System
@@ -307,12 +308,12 @@ export function LoginPage() {
 
             <div className="flex flex-col gap-1 pt-1">
               <h1
-                className="text-[22px] leading-[28px] font-semibold tracking-tight text-white"
+                className="text-[22px] leading-[28px] font-semibold tracking-tight text-[#F4F8FF]"
                 style={{ fontFamily: "'Red Hat Text', 'Inter', sans-serif" }}
               >
                 Welcome Back
               </h1>
-              <p className="text-[13px] leading-[18px] text-[#BBC7DE]">
+              <p className="text-[13px] leading-[18px] text-[#B8CCF0]">
                 Access your intelligent traffic management portal.
               </p>
             </div>
@@ -342,27 +343,27 @@ export function LoginPage() {
                     aria-checked={isSelected}
                     onClick={() => handleSelectRole(role.key)}
                     onKeyDown={handleRoleKeyDown(index)}
-                    className={`relative flex h-full flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 cursor-pointer transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] ${
+                    className={`relative flex h-full flex-col items-center justify-center gap-1 rounded-2xl border px-2 py-2.5 cursor-pointer transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] ${
                       isSelected
-                        ? 'border-[#0F9F91] bg-[#0F9F91]/20 -translate-y-0.5 shadow-[0_6px_18px_rgba(15,159,145,0.35),inset_0_1px_0_rgba(255,255,255,0.2)]'
-                        : 'border-[#3C475A]/50 bg-[#101C2D]/80 hover:border-[#0F9F91]/70 hover:-translate-y-0.5 shadow-[0_4px_10px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.06)]'
+                        ? 'border-[#00E5FF] bg-gradient-to-b from-[#087BFF]/35 to-[#00E5FF]/15 -translate-y-0.5 shadow-[0_6px_20px_rgba(0,229,255,0.28),inset_0_2px_3px_rgba(244,248,255,0.28),inset_0_-3px_6px_rgba(6,26,58,0.45)]'
+                        : 'border-[#087BFF]/25 bg-[#061A3A]/75 hover:border-[#00E5FF]/60 hover:-translate-y-0.5 shadow-[4px_6px_14px_rgba(2,8,24,0.5),inset_0_1.5px_2px_rgba(244,248,255,0.08),inset_0_-3px_5px_rgba(2,8,24,0.45)]'
                     }`}
                   >
                     {isSelected && (
                       <CheckCircle2
-                        className="absolute top-1.5 right-1.5 h-3.5 w-3.5 text-[#38BDF8]"
+                        className="absolute top-1.5 right-1.5 h-3.5 w-3.5 text-[#00E5FF]"
                         aria-hidden="true"
                       />
                     )}
                     <Icon
                       className={`h-[18px] w-[18px] ${
-                        isSelected ? 'text-[#38BDF8]' : 'text-[#BBC7DE]'
+                        isSelected ? 'text-[#00E5FF]' : 'text-[#9BB5E0]'
                       }`}
                       aria-hidden="true"
                     />
                     <span
                       className={`text-xs font-semibold tracking-wide ${
-                        isSelected ? 'text-white' : 'text-[#BBC7DE]'
+                        isSelected ? 'text-[#F4F8FF]' : 'text-[#B8CCF0]'
                       }`}
                     >
                       {role.label}
@@ -376,12 +377,12 @@ export function LoginPage() {
           {/* Dynamic Role-Specific Heading & Description */}
           <div
             aria-live="polite"
-            className="flex flex-col gap-1 rounded-xl border border-[#3C475A]/40 bg-[#0B1728]/60 px-4 py-2.5 text-center"
+            className="clay-dark-inset flex flex-col gap-1 border border-[#087BFF]/25 px-4 py-2.5 text-center"
           >
-            <h2 className="text-[15px] leading-[20px] font-semibold text-white">
+            <h2 className="text-[15px] leading-[20px] font-semibold text-[#F4F8FF]">
               {activeRoleConfig.heading}
             </h2>
-            <p className="text-[13px] leading-[18px] text-[#BBC7DE]">
+            <p className="text-[13px] leading-[18px] text-[#B8CCF0]">
               {activeRoleConfig.description}
             </p>
           </div>
@@ -445,10 +446,10 @@ export function LoginPage() {
               </span>
               <div className="relative flex items-center">
                 <span
-                  className="pointer-events-none absolute left-2.5 flex h-7 w-7 items-center justify-center rounded border border-[#3C475A]/50 bg-[#1D3145] shadow-sm"
+                  className="pointer-events-none absolute left-2.5 flex h-7 w-7 items-center justify-center rounded-lg border border-[#087BFF]/35 bg-[#0A193C] shadow-sm"
                   aria-hidden="true"
                 >
-                  <Mail className="h-4 w-4 text-[#38BDF8]" />
+                  <Mail className="h-4 w-4 text-[#00E5FF]" />
                 </span>
                 <input
                   id="login-email"
@@ -461,8 +462,8 @@ export function LoginPage() {
                   onChange={handleFieldChange('email')}
                   aria-invalid={fieldErrors.email ? 'true' : undefined}
                   aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
-                  className={`w-full rounded-xl border bg-[#0B1728]/70 py-2.5 pl-12 pr-4 text-sm text-white placeholder:text-[#BBC7DE]/65 shadow-[inset_0_2px_4px_rgba(0,0,0,0.35)] focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 transition-colors duration-150 ${
-                    fieldErrors.email ? 'border-[#FF8985]' : 'border-[#3C475A]/60'
+                  className={`clay-dark-inset w-full border py-2.5 pl-12 pr-4 text-sm text-[#F4F8FF] placeholder:text-[#9BB5E0]/70 focus:border-[#00E5FF] focus:outline-none focus:ring-2 focus:ring-[#00E5FF]/25 transition-colors duration-150 ${
+                    fieldErrors.email ? 'border-[#FF8985]' : 'border-[#087BFF]/30'
                   }`}
                 />
               </div>
@@ -487,10 +488,10 @@ export function LoginPage() {
               </label>
               <div className="relative flex items-center">
                 <span
-                  className="pointer-events-none absolute left-2.5 flex h-7 w-7 items-center justify-center rounded border border-[#3C475A]/50 bg-[#1D3145] shadow-sm"
+                  className="pointer-events-none absolute left-2.5 flex h-7 w-7 items-center justify-center rounded-lg border border-[#087BFF]/35 bg-[#0A193C] shadow-sm"
                   aria-hidden="true"
                 >
-                  <Lock className="h-4 w-4 text-[#38BDF8]" />
+                  <Lock className="h-4 w-4 text-[#00E5FF]" />
                 </span>
                 <input
                   id="login-password"
@@ -505,8 +506,8 @@ export function LoginPage() {
                   aria-describedby={
                     fieldErrors.password ? 'login-password-error' : undefined
                   }
-                  className={`w-full rounded-xl border bg-[#0B1728]/70 py-2.5 pl-12 pr-11 text-sm text-white placeholder:text-[#BBC7DE]/65 shadow-[inset_0_2px_4px_rgba(0,0,0,0.35)] focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 transition-colors duration-150 ${
-                    fieldErrors.password ? 'border-[#FF8985]' : 'border-[#3C475A]/60'
+                  className={`clay-dark-inset w-full border py-2.5 pl-12 pr-11 text-sm text-[#F4F8FF] placeholder:text-[#9BB5E0]/70 focus:border-[#00E5FF] focus:outline-none focus:ring-2 focus:ring-[#00E5FF]/25 transition-colors duration-150 ${
+                    fieldErrors.password ? 'border-[#FF8985]' : 'border-[#087BFF]/30'
                   }`}
                 />
                 <button
@@ -551,17 +552,17 @@ export function LoginPage() {
               <button
                 type="button"
                 onClick={() => setForgotModalOpen(true)}
-                className="rounded text-xs font-semibold tracking-wide text-[#38BDF8] underline-offset-4 transition-colors duration-150 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] cursor-pointer"
+                className="rounded text-xs font-semibold tracking-wide text-[#00E5FF] underline-offset-4 transition-colors duration-150 hover:text-[#F4F8FF] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] cursor-pointer"
               >
                 Forgot Password?
               </button>
             </div>
 
-            {/* 3D Elevated Primary Sign In Button */}
+            {/* 3D Elevated Neon Cyan -> Electric Blue -> Violet CTA Button */}
             <button
               type="submit"
               disabled={isSubmitting || isGoogleSubmitting || !firebaseReady}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0F9F91] to-[#38BDF8] px-6 py-3 text-sm font-semibold tracking-wide text-[#0B1728] shadow-[0_10px_24px_-6px_rgba(56,189,248,0.45),inset_0_1px_0_rgba(255,255,255,0.4)] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B1728] cursor-pointer"
+              className="clay-btn-electric inline-flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-bold tracking-wide transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#061A3A] cursor-pointer"
             >
               {isSubmitting && (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -570,21 +571,21 @@ export function LoginPage() {
             </button>
 
             <div className="relative flex items-center py-0.5">
-              <div className="flex-grow border-t border-[#3C475A]/50" />
-              <span className="mx-3 shrink-0 text-[11px] font-medium uppercase tracking-widest text-[#BBC7DE]/80">
+              <div className="flex-grow border-t border-[#087BFF]/25" />
+              <span className="mx-3 shrink-0 text-[11px] font-medium uppercase tracking-widest text-[#9BB5E0]/85">
                 or
               </span>
-              <div className="flex-grow border-t border-[#3C475A]/50" />
+              <div className="flex-grow border-t border-[#087BFF]/25" />
             </div>
 
             <button
               type="button"
               disabled={isSubmitting || isGoogleSubmitting || !firebaseReady}
               onClick={handleGoogleSignIn}
-              className="inline-flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#3C475A]/70 bg-[#0B1728]/75 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:border-[#38BDF8]/60 hover:bg-[#101C2D] disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] cursor-pointer"
+              className="clay-dark-inset inline-flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#087BFF]/35 px-5 py-2.5 text-sm font-semibold text-[#F4F8FF] transition-all duration-150 hover:border-[#00E5FF]/70 hover:bg-[#0A193C] disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] cursor-pointer"
             >
               {isGoogleSubmitting ? (
-                <Loader2 className="h-4 w-4 animate-spin text-[#38BDF8]" aria-hidden="true" />
+                <Loader2 className="h-4 w-4 animate-spin text-[#00E5FF]" aria-hidden="true" />
               ) : (
                 <GoogleIcon className="h-4 w-4 shrink-0" />
               )}
@@ -596,13 +597,13 @@ export function LoginPage() {
 
           {/* Citizen-Only Registration Link (Hidden for Admin & Official) */}
           {activeRoleConfig.allowPublicRegistration && (
-            <footer className="border-t border-[#3C475A]/40 pt-3 text-center">
-              <p className="text-[13px] text-[#BBC7DE]">
+            <footer className="border-t border-[#087BFF]/25 pt-3 text-center">
+              <p className="text-[13px] text-[#B8CCF0]">
                 New Citizen?{' '}
                 <button
                   type="button"
                   onClick={() => setRegisterModalOpen(true)}
-                  className="ml-1 rounded text-xs font-semibold tracking-wide text-[#38BDF8] underline-offset-4 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] cursor-pointer"
+                  className="ml-1 rounded text-xs font-semibold tracking-wide text-[#00E5FF] underline-offset-4 hover:text-[#F4F8FF] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] cursor-pointer"
                 >
                   Create an Account
                 </button>
@@ -610,6 +611,7 @@ export function LoginPage() {
             </footer>
           )}
         </article>
+        </div>
       </main>
 
       {forgotModalOpen && (

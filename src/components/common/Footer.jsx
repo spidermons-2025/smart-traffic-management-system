@@ -12,7 +12,7 @@ export function Footer() {
   const configured = hasValidFirebaseConfig()
 
   return (
-    <footer className="border-t border-[#E2E8F0] bg-[#0B1423] text-slate-300">
+    <footer className="border-t border-[#087BFF]/25 bg-[#061A3A] text-[#B8CCF0]">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
           <div className="md:col-span-5 space-y-4">

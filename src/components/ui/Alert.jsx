@@ -35,7 +35,7 @@ export function Alert({ variant = 'info', title, children, className }) {
     <div
       role={variant === 'error' ? 'alert' : 'status'}
       className={cn(
-        'flex items-start gap-3 rounded-md border px-4 py-3 text-sm',
+        'clay-tile flex items-start gap-3 border px-4 py-3 text-sm',
         config.container,
         className
       )}

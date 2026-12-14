@@ -14,9 +14,9 @@ export function SectionHeader({
 }) {
   const eyebrowClass = dark
     ? accent === 'cyan'
-      ? 'text-[#22D3EE]'
+      ? 'text-[#00E5FF]'
       : 'text-[#F5A623]'
-    : 'text-[#101B2D]/70'
+    : 'text-[#061A3A]/70'
 
   return (
     <div
@@ -34,7 +34,7 @@ export function SectionHeader({
       <h2
         className={cn(
           'text-2xl sm:text-3xl font-semibold tracking-tight',
-          dark ? 'text-[#F8FAFC]' : 'text-[#101B2D]'
+          dark ? 'text-[#F4F8FF]' : 'text-[#101B2D]'
         )}
       >
         {title}
@@ -43,7 +43,7 @@ export function SectionHeader({
         <p
           className={cn(
             'text-sm sm:text-base leading-relaxed',
-            dark ? 'text-[#94A3B8]' : 'text-slate-600'
+            dark ? 'text-[#B8C7E6]' : 'text-slate-600'
           )}
         >
           {description}

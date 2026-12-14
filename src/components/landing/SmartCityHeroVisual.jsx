@@ -108,18 +108,18 @@ export function SmartCityHeroVisual({ hotspots = [] }) {
   }
 
   return (
-    <div className="rounded-2xl border border-[#22D3EE]/25 bg-[#111C2E]/95 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] overflow-hidden">
+    <div className="clay-dark-card overflow-hidden !rounded-[24px] border border-[#087BFF]/35">
       {/* Top Smart City Command Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#0B1220] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#087BFF]/25 bg-[#061A3A]/90 px-4 py-3">
         <div className="flex items-center gap-2">
           <span
             className={cn(
               'h-2 w-2 rounded-full',
-              motionPaused ? 'bg-[#94A3B8]' : 'bg-[#22D3EE] animate-pulse'
+              motionPaused ? 'bg-[#9BB5E0]' : 'bg-[#00E5FF] animate-pulse'
             )}
             aria-hidden="true"
           />
-          <span className="font-mono text-[11px] font-medium tracking-wider text-[#F8FAFC]">
+          <span className="font-mono text-[11px] font-medium tracking-wider text-[#F4F8FF]">
             COMMAND GRID • SAMPLE 3D VIEW
           </span>
         </div>
@@ -133,9 +133,9 @@ export function SmartCityHeroVisual({ hotspots = [] }) {
             type="button"
             onClick={() => setViewMode((v) => (v === 'iso' ? 'top' : 'iso'))}
             aria-label="Toggle 3D isometric or top-down view"
-            className="hidden md:inline-flex items-center gap-1 rounded border border-slate-700 bg-[#111C2E] px-2 py-1 text-[11px] font-medium text-[#94A3B8] hover:border-[#22D3EE]/50 hover:text-[#F8FAFC] transition-colors cursor-pointer"
+            className="hidden md:inline-flex items-center gap-1 rounded-lg border border-[#087BFF]/35 bg-[#0A193C] px-2.5 py-1 text-[11px] font-medium text-[#B8CCF0] hover:border-[#00E5FF]/60 hover:text-[#F4F8FF] transition-colors cursor-pointer"
           >
-            <Box className="h-3 w-3 text-[#22D3EE]" aria-hidden="true" />
+            <Box className="h-3 w-3 text-[#00E5FF]" aria-hidden="true" />
             <span>{viewMode === 'iso' ? 'Isometric' : 'Top-Down'}</span>
           </button>
 
@@ -144,12 +144,12 @@ export function SmartCityHeroVisual({ hotspots = [] }) {
             onClick={() => setIsPaused((p) => !p)}
             aria-label={isPaused ? 'Resume simulation motion' : 'Pause simulation motion'}
             disabled={prefersReducedMotion}
-            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#111C2E] px-2 py-1 text-[11px] font-medium text-[#94A3B8] hover:border-[#22D3EE]/50 hover:text-[#F8FAFC] disabled:opacity-50 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#087BFF]/35 bg-[#0A193C] px-2.5 py-1 text-[11px] font-medium text-[#B8CCF0] hover:border-[#00E5FF]/60 hover:text-[#F4F8FF] disabled:opacity-50 transition-colors cursor-pointer"
           >
             {motionPaused ? (
-              <Play className="h-3 w-3 text-[#14B8A6]" aria-hidden="true" />
+              <Play className="h-3 w-3 text-[#00E5FF]" aria-hidden="true" />
             ) : (
-              <Pause className="h-3 w-3 text-[#22D3EE]" aria-hidden="true" />
+              <Pause className="h-3 w-3 text-[#00E5FF]" aria-hidden="true" />
             )}
             <span className="hidden sm:inline">{motionPaused ? 'Play' : 'Pause'}</span>
           </button>
@@ -158,7 +158,7 @@ export function SmartCityHeroVisual({ hotspots = [] }) {
             type="button"
             onClick={handleResetView}
             aria-label="Reset camera angle and selection"
-            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#111C2E] px-2 py-1 text-[11px] font-medium text-[#94A3B8] hover:border-[#22D3EE]/50 hover:text-[#F8FAFC] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#087BFF]/35 bg-[#0A193C] px-2.5 py-1 text-[11px] font-medium text-[#B8CCF0] hover:border-[#00E5FF]/60 hover:text-[#F4F8FF] transition-colors cursor-pointer"
           >
             <RotateCcw className="h-3 w-3" aria-hidden="true" />
             <span className="hidden sm:inline">Reset</span>
@@ -171,20 +171,20 @@ export function SmartCityHeroVisual({ hotspots = [] }) {
         onMouseMove={handlePointerMove}
         onMouseLeave={() => setTilt({ x: 0, y: 0 })}
         className={cn(
-          'relative overflow-hidden bg-gradient-to-b from-[#0B1220] via-[#0F1B30] to-[#0B1220] px-3 pt-4 pb-3 sm:px-5',
+          'relative overflow-hidden bg-gradient-to-b from-[#061A3A] via-[#092452] to-[#061A3A] px-3 pt-4 pb-3 sm:px-5',
           motionPaused && 'st-city-paused'
         )}
       >
         {/* Subtle Ambient Glow */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-16 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#22D3EE]/10 blur-3xl"
+          className="pointer-events-none absolute -top-16 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#00E5FF]/15 blur-3xl"
         />
 
         <div className="st-city-scene relative mx-auto max-w-[540px] pb-3 md:pb-6">
           <div
             className={cn(
-              'st-city-stage relative rounded-xl border border-[#22D3EE]/20 bg-[#0B1220]/90 shadow-[0_20px_50px_rgba(0,0,0,0.65)]',
+              'st-city-stage relative rounded-xl border border-[#00E5FF]/25 bg-[#061A3A]/95 shadow-[0_20px_50px_rgba(2,8,24,0.75)]',
               viewMode === 'iso' && 'st-city-iso'
             )}
             style={
@@ -224,37 +224,37 @@ export function SmartCityHeroVisual({ hotspots = [] }) {
               </defs>
 
               {/* Base Urban Grid */}
-              <rect width="500" height="380" fill="#0B1220" />
+              <rect width="500" height="380" fill="#061A3A" />
               <rect width="500" height="380" fill="url(#smart-city-grid)" />
 
               {/* Four Isometric City Quadrant Blocks with 3D Rooftop Layers */}
               <g>
                 {/* Top-Left Block */}
-                <rect x="20" y="18" width="166" height="110" rx="8" fill="#0E182B" stroke="#1E293B" />
-                <rect x="34" y="32" width="64" height="44" rx="4" fill="#14233C" stroke="#22D3EE" strokeOpacity="0.25" />
-                <rect x="40" y="26" width="64" height="44" rx="4" fill="#182A46" stroke="#22D3EE" strokeOpacity="0.4" />
-                <rect x="114" y="42" width="54" height="62" rx="4" fill="#14233C" stroke="#1E293B" />
+                <rect x="20" y="18" width="166" height="110" rx="8" fill="#092149" stroke="#143A78" />
+                <rect x="34" y="32" width="64" height="44" rx="4" fill="#0E2E63" stroke="#00E5FF" strokeOpacity="0.3" />
+                <rect x="40" y="26" width="64" height="44" rx="4" fill="#133A7A" stroke="#00E5FF" strokeOpacity="0.55" />
+                <rect x="114" y="42" width="54" height="62" rx="4" fill="#0E2E63" stroke="#143A78" />
 
                 {/* Top-Right Block */}
-                <rect x="314" y="18" width="166" height="110" rx="8" fill="#0E182B" stroke="#1E293B" />
-                <rect x="334" y="34" width="70" height="50" rx="4" fill="#14233C" stroke="#14B8A6" strokeOpacity="0.3" />
-                <rect x="340" y="28" width="70" height="50" rx="4" fill="#182A46" stroke="#14B8A6" strokeOpacity="0.45" />
-                <rect x="420" y="44" width="44" height="62" rx="4" fill="#14233C" stroke="#1E293B" />
+                <rect x="314" y="18" width="166" height="110" rx="8" fill="#092149" stroke="#143A78" />
+                <rect x="334" y="34" width="70" height="50" rx="4" fill="#0E2E63" stroke="#7047FF" strokeOpacity="0.35" />
+                <rect x="340" y="28" width="70" height="50" rx="4" fill="#133A7A" stroke="#7047FF" strokeOpacity="0.55" />
+                <rect x="420" y="44" width="44" height="62" rx="4" fill="#0E2E63" stroke="#143A78" />
 
                 {/* Bottom-Left Block */}
-                <rect x="20" y="252" width="166" height="110" rx="8" fill="#0E182B" stroke="#1E293B" />
-                <rect x="38" y="270" width="84" height="54" rx="4" fill="#14233C" stroke="#1E293B" />
-                <rect x="134" y="268" width="38" height="72" rx="4" fill="#182A46" stroke="#22D3EE" strokeOpacity="0.3" />
+                <rect x="20" y="252" width="166" height="110" rx="8" fill="#092149" stroke="#143A78" />
+                <rect x="38" y="270" width="84" height="54" rx="4" fill="#0E2E63" stroke="#143A78" />
+                <rect x="134" y="268" width="38" height="72" rx="4" fill="#133A7A" stroke="#00E5FF" strokeOpacity="0.35" />
 
                 {/* Bottom-Right Block */}
-                <rect x="314" y="252" width="166" height="110" rx="8" fill="#0E182B" stroke="#1E293B" />
-                <rect x="332" y="272" width="60" height="58" rx="4" fill="#182A46" stroke="#14B8A6" strokeOpacity="0.35" />
-                <rect x="408" y="266" width="54" height="68" rx="4" fill="#14233C" stroke="#1E293B" />
+                <rect x="314" y="252" width="166" height="110" rx="8" fill="#092149" stroke="#143A78" />
+                <rect x="332" y="272" width="60" height="58" rx="4" fill="#133A7A" stroke="#7047FF" strokeOpacity="0.4" />
+                <rect x="408" y="266" width="54" height="68" rx="4" fill="#0E2E63" stroke="#143A78" />
               </g>
 
               {/* Asphalt Roads */}
-              <rect x="206" y="0" width="88" height="380" fill="#162338" />
-              <rect x="0" y="146" width="500" height="88" fill="#162338" />
+              <rect x="206" y="0" width="88" height="380" fill="#0A2756" />
+              <rect x="0" y="146" width="500" height="88" fill="#0A2756" />
 
               {/* Curbs */}
               <line x1="206" y1="0" x2="206" y2="146" stroke="#334155" strokeWidth="2" />
@@ -329,22 +329,22 @@ export function SmartCityHeroVisual({ hotspots = [] }) {
               {/* Moving Miniature Vehicles (Centered around 0,0 for lane transforms) */}
               {/* Southbound Sedan */}
               <g className="st-veh-south">
-                <rect x="-8" y="-13" width="16" height="26" rx="4" fill="#0F172A" stroke="#22D3EE" strokeWidth="1.2" />
-                <rect x="-5.5" y="-5" width="11" height="11" rx="2" fill="#22D3EE" fillOpacity="0.8" />
+                <rect x="-8" y="-13" width="16" height="26" rx="4" fill="#061A3A" stroke="#00E5FF" strokeWidth="1.2" />
+                <rect x="-5.5" y="-5" width="11" height="11" rx="2" fill="#00E5FF" fillOpacity="0.85" />
               </g>
 
               {/* Northbound Sedan */}
               <g className="st-veh-north">
-                <rect x="-8" y="-13" width="16" height="26" rx="4" fill="#0F172A" stroke="#14B8A6" strokeWidth="1.2" />
-                <rect x="-5.5" y="-6" width="11" height="11" rx="2" fill="#14B8A6" fillOpacity="0.85" />
+                <rect x="-8" y="-13" width="16" height="26" rx="4" fill="#061A3A" stroke="#7047FF" strokeWidth="1.2" />
+                <rect x="-5.5" y="-6" width="11" height="11" rx="2" fill="#7047FF" fillOpacity="0.9" />
               </g>
 
               {/* Eastbound Transit Bus */}
               <g className="st-veh-east">
-                <rect x="-20" y="-9" width="40" height="18" rx="4" fill="#1E293B" stroke="#38BDF8" strokeWidth="1.3" />
-                <rect x="-14" y="-6" width="28" height="12" rx="2" fill="#38BDF8" fillOpacity="0.7" />
-                <line x1="-2" y1="-5" x2="-2" y2="5" stroke="#0B1220" strokeWidth="1.5" />
-                <line x1="8" y1="-5" x2="8" y2="5" stroke="#0B1220" strokeWidth="1.5" />
+                <rect x="-20" y="-9" width="40" height="18" rx="4" fill="#0A193C" stroke="#087BFF" strokeWidth="1.3" />
+                <rect x="-14" y="-6" width="28" height="12" rx="2" fill="#087BFF" fillOpacity="0.85" />
+                <line x1="-2" y1="-5" x2="-2" y2="5" stroke="#061A3A" strokeWidth="1.5" />
+                <line x1="8" y1="-5" x2="8" y2="5" stroke="#061A3A" strokeWidth="1.5" />
               </g>
 
               {/* Westbound Compact Car */}
@@ -449,19 +449,19 @@ export function SmartCityHeroVisual({ hotspots = [] }) {
           </div>
 
           {activeHotspot && (
-            <div className="rounded-xl border border-[#22D3EE]/25 bg-[#0B1220]/90 p-3.5 backdrop-blur-md">
+            <div className="clay-dark-inset border border-[#00E5FF]/25 p-3.5 backdrop-blur-md">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-[#22D3EE]">
+                    <span className="font-mono text-xs font-semibold text-[#00E5FF]">
                       {activeHotspot.id}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#F8FAFC]">
-                      <MapPin className="h-3.5 w-3.5 text-[#14B8A6]" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#F4F8FF]">
+                      <MapPin className="h-3.5 w-3.5 text-[#087BFF]" aria-hidden="true" />
                       {activeHotspot.location}
                     </span>
                   </div>
-                  <p className="text-xs text-[#94A3B8]">{activeHotspot.note}</p>
+                  <p className="text-xs text-[#B8CCF0]">{activeHotspot.note}</p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -479,12 +479,12 @@ export function SmartCityHeroVisual({ hotspots = [] }) {
         </div>
 
         {/* Honest Academic Disclaimer Footer */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5 text-[11px] text-[#94A3B8]">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#087BFF]/20 pt-2.5 text-[11px] text-[#9BB5E0]">
           <span className="inline-flex items-center gap-1.5">
-            <Video className="h-3.5 w-3.5 text-[#22D3EE]" aria-hidden="true" />
+            <Video className="h-3.5 w-3.5 text-[#00E5FF]" aria-hidden="true" />
             Illustrative 3D sample simulation — no live CCTV or real-time city sensors connected
           </span>
-          <span className="font-mono text-[#22D3EE]">Academic Prototype</span>
+          <span className="font-mono text-[#00E5FF]">Academic Prototype</span>
         </div>
       </div>
     </div>

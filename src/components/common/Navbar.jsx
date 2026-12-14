@@ -45,7 +45,7 @@ export function Navbar() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#E2E8F0] bg-white">
+    <header className="sticky top-0 z-40 border-b border-white/80 bg-white/90 backdrop-blur-md shadow-[0_6px_22px_-8px_rgba(16,27,45,0.12)]">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 lg:gap-4 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
           <BrandLogo variant="dark" />
@@ -64,7 +64,7 @@ export function Navbar() {
           </Badge>
         </div>
 
-        <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-0.5 lg:gap-1">
+        <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-0 lg:gap-1">
           {navItems.map((item) => {
             const active = isNavItemActive(item.to)
             return (
@@ -72,10 +72,10 @@ export function Navbar() {
                 key={item.label}
                 to={item.to}
                 className={cn(
-                  'whitespace-nowrap rounded-lg px-2 lg:px-3 py-2 text-sm font-medium transition-colors duration-150',
+                  'whitespace-nowrap rounded-xl px-1.5 lg:px-3 py-2 text-xs lg:text-sm font-medium transition-all duration-150',
                   active
-                    ? 'bg-[#F5F7FA] text-[#101B2D] font-semibold'
-                    : 'text-[#64748B] hover:bg-[#F5F7FA] hover:text-[#101B2D]'
+                    ? 'clay-btn-secondary text-[#101B2D] font-semibold'
+                    : 'text-[#64748B] hover:bg-white/75 hover:text-[#101B2D]'
                 )}
               >
                 {item.label}

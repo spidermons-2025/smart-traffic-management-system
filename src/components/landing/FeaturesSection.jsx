@@ -20,7 +20,7 @@ export function FeaturesSection({ features = [] }) {
   return (
     <section
       id="features"
-      className="border-b border-slate-800/80 bg-[#0B1220] py-16 text-[#F8FAFC] sm:py-20"
+      className="border-b border-[#087BFF]/20 bg-[#061A3A] py-16 text-[#F4F8FF] sm:py-20"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <RevealSection>
@@ -54,7 +54,7 @@ export function FeaturesSection({ features = [] }) {
                 <article
                   key={feature.id}
                   className={cn(
-                    'flex h-full flex-col justify-between rounded-xl border border-slate-800 bg-[#111C2E] p-6 transition-all duration-200 hover:-translate-y-1 hover:border-[#22D3EE]/45 hover:shadow-[0_14px_32px_-12px_rgba(0,0,0,0.55)]',
+                    'clay-dark-card clay-card-interactive flex h-full flex-col justify-between p-6 hover:border-[#00E5FF]/55',
                     spanClass
                   )}
                 >
@@ -62,12 +62,12 @@ export function FeaturesSection({ features = [] }) {
                     <div className="flex items-center justify-between gap-2">
                       <div
                         className={cn(
-                          'flex h-10 w-10 items-center justify-center rounded-lg border',
+                          'clay-dark-tile flex h-11 w-11 items-center justify-center border',
                           mode === 'planned'
-                            ? 'border-[#F5A623]/30 bg-[#F5A623]/10 text-[#F5A623]'
+                            ? 'border-[#7047FF]/45 bg-[#7047FF]/18 text-[#C4B5FD]'
                             : mode === 'test'
-                              ? 'border-[#22D3EE]/30 bg-[#22D3EE]/10 text-[#22D3EE]'
-                              : 'border-[#14B8A6]/35 bg-[#14B8A6]/12 text-[#2DD4BF]'
+                              ? 'border-[#087BFF]/45 bg-[#087BFF]/18 text-[#00E5FF]'
+                              : 'border-[#00E5FF]/40 bg-[#00E5FF]/12 text-[#00E5FF]'
                         )}
                       >
                         <Icon className="h-5 w-5" aria-hidden="true" />
@@ -76,16 +76,16 @@ export function FeaturesSection({ features = [] }) {
                     </div>
 
                     <div className="space-y-2">
-                      <h3 className="text-base font-semibold text-[#F8FAFC]">
+                      <h3 className="text-base font-semibold text-[#F4F8FF]">
                         {feature.title}
                       </h3>
-                      <p className="text-sm leading-relaxed text-[#94A3B8]">
+                      <p className="text-sm leading-relaxed text-[#B8CCF0]">
                         {feature.description}
                       </p>
                     </div>
                   </div>
 
-                  <p className="mt-5 border-t border-slate-800 pt-3 text-xs font-medium text-[#94A3B8]">
+                  <p className="mt-5 border-t border-[#087BFF]/20 pt-3 text-xs font-medium text-[#9BB5E0]">
                     {feature.highlight}
                   </p>
                 </article>

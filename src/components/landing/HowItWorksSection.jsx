@@ -9,7 +9,7 @@ export function HowItWorksSection({ steps = [] }) {
   return (
     <section
       id="how-it-works"
-      className="border-b border-slate-800/80 bg-[#0B1220] py-16 text-[#F8FAFC] sm:py-20"
+      className="border-b border-[#087BFF]/20 bg-[#061A3A] py-16 text-[#F4F8FF] sm:py-20"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <RevealSection>
@@ -25,29 +25,29 @@ export function HowItWorksSection({ steps = [] }) {
             {steps.map((item) => (
               <div
                 key={item.step}
-                className="flex h-full flex-col justify-between rounded-xl border border-slate-800 bg-[#111C2E] p-6 transition-all duration-200 hover:-translate-y-1 hover:border-[#22D3EE]/40"
+                className="clay-dark-card clay-card-interactive flex h-full flex-col justify-between p-6 hover:border-[#00E5FF]/50"
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="rounded-md border border-[#22D3EE]/30 bg-[#0B1220] px-2.5 py-1 font-mono text-xs font-semibold tracking-wider text-[#22D3EE]">
+                    <span className="clay-dark-tile border border-[#00E5FF]/35 bg-[#061A3A] px-2.5 py-1 font-mono text-xs font-semibold tracking-wider text-[#00E5FF]">
                       STEP {item.step}
                     </span>
                     <span
-                      className="h-2 w-2 rounded-full bg-[#14B8A6]"
+                      className="h-2 w-2 rounded-full bg-[#7047FF] shadow-[0_0_8px_#7047FF]"
                       aria-hidden="true"
                     />
                   </div>
-                  <h3 className="text-base font-semibold text-[#F8FAFC]">
+                  <h3 className="text-base font-semibold text-[#F4F8FF]">
                     {item.title}
                   </h3>
-                  <p className="text-sm leading-relaxed text-[#94A3B8]">
+                  <p className="text-sm leading-relaxed text-[#B8CCF0]">
                     {item.description}
                   </p>
                 </div>
 
-                <p className="mt-5 border-t border-slate-800 pt-3 text-xs font-medium text-[#94A3B8]">
+                <p className="mt-5 border-t border-[#087BFF]/20 pt-3 text-xs font-medium text-[#9BB5E0]">
                   Scope:{' '}
-                  <span className="font-semibold text-[#F8FAFC]">{item.actor}</span>
+                  <span className="font-semibold text-[#F4F8FF]">{item.actor}</span>
                 </p>
               </div>
             ))}

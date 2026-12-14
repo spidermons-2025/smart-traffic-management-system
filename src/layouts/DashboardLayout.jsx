@@ -136,10 +136,10 @@ export function DashboardLayout({
             }}
             className={({ isActive }) =>
               cn(
-                'flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors',
+                'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
                 isActive
-                  ? 'bg-white/12 text-white border-l-2 border-[#F5A623]'
-                  : 'text-slate-300 hover:bg-white/6 hover:text-white',
+                  ? 'bg-gradient-to-r from-[#087BFF]/35 to-[#7047FF]/25 text-[#F4F8FF] border border-[#00E5FF]/40 shadow-[4px_6px_14px_rgba(2,8,24,0.5),inset_0_1.5px_2px_rgba(244,248,255,0.2),inset_0_-3px_6px_rgba(3,10,28,0.45)]'
+                  : 'text-[#B8CCF0] hover:bg-white/8 hover:text-[#F4F8FF]',
                 sidebarCollapsed && !isMobile ? 'justify-center px-2' : ''
               )
             }
@@ -161,11 +161,11 @@ export function DashboardLayout({
   )
 
   return (
-    <div className="flex min-h-screen bg-[#F5F7FA] text-[#17243A]">
+    <div className="flex min-h-screen bg-[#EEF2F7] text-[#17243A]">
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          'hidden lg:flex flex-col bg-[#101B2D] text-white border-r border-[#0B1423] transition-all duration-200 shrink-0',
+          'hidden lg:flex flex-col bg-gradient-to-b from-[#0A193C] to-[#061A3A] text-[#F4F8FF] border-r border-[#087BFF]/25 shadow-[8px_0_26px_-8px_rgba(2,8,24,0.42)] transition-all duration-200 shrink-0',
           sidebarCollapsed ? 'w-[76px]' : 'w-[248px]'
         )}
       >
@@ -187,10 +187,10 @@ export function DashboardLayout({
 
         {renderNavLinks(false)}
 
-        <div className="border-t border-white/10 bg-[#0B1423]/30 p-3">
+        <div className="border-t border-[#087BFF]/20 bg-[#061A3A]/55 p-3">
           {!sidebarCollapsed ? (
-            <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-[11px] text-slate-300 space-y-1">
-              <p className="font-semibold text-[#F5A623]">Firebase Spark Connected</p>
+            <div className="clay-dark-tile border border-[#087BFF]/30 bg-[rgba(10,25,60,0.88)] px-3.5 py-2.5 text-[11px] text-[#B8CCF0] space-y-1">
+              <p className="font-semibold text-[#00E5FF]">Firebase Spark Connected</p>
               <p className="leading-relaxed text-slate-400">
                 Firebase Auth &amp; Cloud Firestore active (Storage disabled for Spark).
               </p>
@@ -237,13 +237,13 @@ export function DashboardLayout({
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#E2E8F0] bg-white px-4 sm:px-6">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-white/80 bg-white/90 backdrop-blur-md px-4 sm:px-6 shadow-[0_6px_20px_-8px_rgba(16,27,45,0.1)]">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Open sidebar navigation"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#E2E8F0] text-[#17243A] hover:bg-[#F5F7FA] lg:hidden cursor-pointer"
+              className="clay-btn-secondary inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/90 text-[#17243A] lg:hidden cursor-pointer"
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -252,7 +252,7 @@ export function DashboardLayout({
               type="button"
               onClick={() => setSidebarCollapsed((prev) => !prev)}
               aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#E2E8F0] text-[#64748B] hover:bg-[#F5F7FA] hover:text-[#101B2D] cursor-pointer"
+              className="clay-btn-secondary hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/90 text-[#64748B] hover:text-[#101B2D] cursor-pointer"
             >
               {sidebarCollapsed ? (
                 <PanelLeftOpen className="h-4 w-4" />
@@ -311,12 +311,12 @@ export function DashboardLayout({
                       searchInputRef.current?.blur()
                     }
                   }}
-                  className="h-9 w-48 xl:w-64 rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] pl-8 pr-3 text-xs text-[#17243A] placeholder:text-[#64748B] transition-all focus:bg-white focus:border-[#101B2D] focus:outline-none focus:ring-2 focus:ring-[#101B2D]/15"
+                  className="clay-inset h-9 w-48 xl:w-64 pl-8 pr-3 text-xs text-[#17243A] placeholder:text-[#64748B] transition-all focus:outline-none"
                 />
               </div>
 
               {searchFocused && (
-                <div className="absolute right-0 mt-2 w-64 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-xl z-40 st-animate-modal">
+                <div className="clay-card absolute right-0 mt-2 w-64 p-1.5 z-40 st-animate-modal">
                   <div className="px-2.5 py-1.5 border-b border-[#E2E8F0] flex items-center justify-between">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
                       Quick Navigation
@@ -372,7 +372,7 @@ export function DashboardLayout({
                 }}
                 aria-label="Open notifications"
                 aria-expanded={notificationsOpen}
-                className="relative inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#E2E8F0] text-[#64748B] hover:bg-[#F5F7FA] hover:text-[#101B2D] cursor-pointer"
+                className="clay-btn-secondary relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/90 text-[#64748B] hover:text-[#101B2D] cursor-pointer"
               >
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
@@ -383,7 +383,7 @@ export function DashboardLayout({
               </button>
 
               {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-xl border border-[#E2E8F0] bg-white shadow-xl z-40 st-animate-modal">
+                <div className="clay-card absolute right-0 mt-2 w-80 max-w-[90vw] z-40 overflow-hidden st-animate-modal">
                   <div className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-3">
                     <p className="text-xs font-semibold text-[#101B2D]">
                       Notifications ({unreadCount} unread)
@@ -445,9 +445,9 @@ export function DashboardLayout({
                   setNotificationsOpen(false)
                 }}
                 aria-expanded={profileMenuOpen}
-                className="flex items-center gap-2 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 hover:bg-[#F5F7FA] cursor-pointer"
+                className="clay-btn-secondary flex items-center gap-2 rounded-xl border border-white/90 px-2.5 py-1.5 cursor-pointer"
               >
-                <span className="flex h-6 w-6 items-center justify-center rounded bg-[#101B2D] text-[11px] font-semibold text-white">
+                <span className="clay-btn-primary flex h-6 w-6 items-center justify-center rounded-lg text-[11px] font-semibold text-white">
                   {getInitials(user?.fullName)}
                 </span>
                 <span className="hidden md:block text-left leading-tight">
@@ -459,7 +459,7 @@ export function DashboardLayout({
               </button>
 
               {profileMenuOpen && (
-                <div className="absolute right-0 mt-2 w-64 rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-xl z-40 st-animate-modal">
+                <div className="clay-card absolute right-0 mt-2 w-64 p-2 z-40 st-animate-modal">
                   <div className="border-b border-[#E2E8F0] px-3 py-2.5 space-y-1">
                     <p className="text-sm font-semibold text-[#101B2D] truncate">
                       {user?.fullName}

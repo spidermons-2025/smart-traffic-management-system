@@ -53,7 +53,7 @@ export function FinancialAnalyticsPanel({
   return (
     <div className="space-y-6">
       {/* Financial Summary Strip */}
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4 shadow-2xs">
+      <div className="clay-card p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-[#101B2D]">
@@ -141,7 +141,7 @@ export function FinancialAnalyticsPanel({
       {/* Charts A & B */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* A. Challans Issued vs Paid */}
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4 shadow-2xs">
+        <div className="clay-card p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h4 className="text-sm font-semibold text-[#101B2D]">
@@ -209,7 +209,7 @@ export function FinancialAnalyticsPanel({
         </div>
 
         {/* B. Monthly Fine Collection */}
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4 shadow-2xs">
+        <div className="clay-card p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h4 className="text-sm font-semibold text-[#101B2D]">
@@ -273,7 +273,7 @@ export function FinancialAnalyticsPanel({
       {/* Charts C, D, and E */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* C. Payment Success vs Failure Distribution */}
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4 shadow-2xs">
+        <div className="clay-card p-5 space-y-4">
           <div>
             <h4 className="text-sm font-semibold text-[#101B2D]">
               C. Payment Success vs. Failure
@@ -315,7 +315,7 @@ export function FinancialAnalyticsPanel({
         </div>
 
         {/* D. Pending vs Paid Amount */}
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4 shadow-2xs">
+        <div className="clay-card p-5 space-y-4">
           <div>
             <h4 className="text-sm font-semibold text-[#101B2D]">
               D. Pending vs. Paid Amount (Demo)
@@ -355,7 +355,7 @@ export function FinancialAnalyticsPanel({
         </div>
 
         {/* E. Violation Category-wise Fine Collection */}
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4 shadow-2xs">
+        <div className="clay-card p-5 space-y-4">
           <div>
             <h4 className="text-sm font-semibold text-[#101B2D]">
               E. Category-wise Collection (Demo)

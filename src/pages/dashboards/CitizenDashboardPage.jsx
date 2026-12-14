@@ -567,7 +567,7 @@ export function CitizenDashboardPage() {
           real money or external payment gateway is connected.
         </Alert>
 
-        <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:grid-cols-12">
+        <div className="clay-card grid grid-cols-1 gap-3 p-4 sm:grid-cols-12">
           <div className="sm:col-span-8">
             <InputField
               id="citizen-challan-search"

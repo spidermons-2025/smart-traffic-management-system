@@ -59,14 +59,14 @@ export function DataTable({
     return (
       <div
         className={cn(
-          'rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3',
+          'clay-card p-5 space-y-3',
           className
         )}
       >
         {[1, 2, 3, 4, 5].map((skeleton) => (
           <div
             key={skeleton}
-            className="h-11 w-full animate-pulse rounded-lg bg-slate-100"
+            className="clay-inset h-11 w-full animate-pulse"
           />
         ))}
       </div>
@@ -112,13 +112,13 @@ export function DataTable({
   return (
     <div
       className={cn(
-        'overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-2xs',
+        'clay-card overflow-hidden',
         className
       )}
     >
       <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-sm">
-          <thead className="bg-[#F5F7FA]">
+        <table className="min-w-full divide-y divide-slate-200/80 text-left text-sm">
+          <thead className="bg-[#EEF2F7]/75">
             <tr>
               {columns.map((col) => {
                 const canSort =

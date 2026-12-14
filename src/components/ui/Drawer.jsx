@@ -44,11 +44,11 @@ export function Drawer({
       />
       <aside
         className={cn(
-          'relative z-10 flex h-full w-full flex-col bg-white shadow-2xl border-l border-[#E2E8F0] st-animate-drawer',
+          'relative z-10 flex h-full w-full flex-col bg-gradient-to-b from-[#FFFFFF] to-[#F5F8FC] shadow-2xl border-l border-white/90 st-animate-drawer',
           widthClass
         )}
       >
-        <div className="no-print flex items-center justify-between gap-4 border-b border-white/10 bg-[#101B2D] px-6 py-4 text-white">
+        <div className="no-print flex items-center justify-between gap-4 border-b border-[#087BFF]/25 bg-gradient-to-r from-[#061A3A] to-[#0A193C] px-6 py-4 text-[#F4F8FF] shadow-[inset_0_-3px_6px_rgba(2,8,24,0.45)]">
           <div className="flex items-center gap-3 min-w-0">
             {Icon && (
               <Icon className="h-5 w-5 shrink-0 text-[#F5A623]" aria-hidden="true" />
@@ -80,7 +80,7 @@ export function Drawer({
         </div>
         <div className={cn('flex-1 overflow-y-auto', bodyClassName)}>{children}</div>
         {footer && (
-          <div className="no-print flex flex-wrap items-center justify-end gap-3 border-t border-[#E2E8F0] bg-[#F5F7FA] px-6 py-4">
+          <div className="no-print flex flex-wrap items-center justify-end gap-3 border-t border-slate-200/70 bg-[#EEF2F7]/85 px-6 py-4">
             {footer}
           </div>
         )}

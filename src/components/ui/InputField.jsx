@@ -47,12 +47,12 @@ export const InputField = forwardRef(function InputField(
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
           className={cn(
-            'block h-10 w-full rounded-lg border bg-white text-sm text-[#17243A] placeholder:text-slate-400 transition-colors duration-150 focus:outline-none focus:ring-2',
+            'clay-inset block h-10 w-full text-sm text-[#17243A] placeholder:text-slate-400 transition-all duration-150 focus:outline-none',
             LeftIcon ? 'pl-9' : 'pl-3.5',
             rightElement ? 'pr-10' : 'pr-3.5',
             error
-              ? 'border-red-400 focus:border-red-500 focus:ring-red-200'
-              : 'border-[#E2E8F0] focus:border-[#101B2D] focus:ring-[#101B2D]/15',
+              ? 'border-red-400 focus:border-red-500'
+              : 'border-slate-200/80 focus:border-[#101B2D]',
             inputClassName
           )}
           {...props}

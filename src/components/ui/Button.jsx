@@ -3,15 +3,15 @@ import { cn } from '../../utils/cn'
 
 const VARIANT_CLASSES = {
   primary:
-    'bg-[#101B2D] text-white hover:bg-[#17263D] border border-[#101B2D] shadow-xs focus-visible:ring-[#101B2D]',
+    'clay-btn-primary text-white border border-[#1E314F] focus-visible:ring-[#101B2D]',
   accent:
-    'bg-[#F5A623] text-[#101B2D] hover:bg-[#e09416] border border-[#F5A623] font-semibold shadow-xs focus-visible:ring-[#F5A623]',
+    'clay-btn-accent text-[#101B2D] border border-[#F5A623] font-semibold focus-visible:ring-[#F5A623]',
   secondary:
-    'bg-white text-[#101B2D] hover:bg-slate-50 border border-slate-300 shadow-xs focus-visible:ring-slate-400',
+    'clay-btn-secondary text-[#101B2D] border border-white/90 hover:border-slate-200 focus-visible:ring-slate-400',
   ghost:
-    'bg-transparent text-slate-700 hover:bg-slate-100 hover:text-[#101B2D] border border-transparent focus-visible:ring-slate-400',
+    'bg-transparent text-slate-700 hover:bg-white/80 hover:text-[#101B2D] hover:shadow-xs border border-transparent focus-visible:ring-slate-400',
   outlineLight:
-    'bg-transparent text-white hover:bg-white/10 border border-white/25 focus-visible:ring-white',
+    'bg-white/5 text-white hover:bg-white/12 border border-white/25 shadow-[inset_0_1px_2px_rgba(255,255,255,0.16)] focus-visible:ring-white',
 }
 
 const SIZE_CLASSES = {
@@ -35,7 +35,7 @@ export function Button({
   ...props
 }) {
   const baseClasses = cn(
-    'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-all duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-55 disabled:pointer-events-none cursor-pointer',
+    'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-medium transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-55 disabled:pointer-events-none cursor-pointer',
     VARIANT_CLASSES[variant],
     SIZE_CLASSES[size],
     className

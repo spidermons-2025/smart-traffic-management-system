@@ -28,7 +28,7 @@ export function InteractiveTrendChart({
   )
 
   return (
-    <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4 shadow-2xs">
+    <div className="clay-card p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">

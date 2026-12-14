@@ -110,7 +110,7 @@ export function PlatformInfoPage() {
               return (
                 <article
                   key={mod.number}
-                  className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-white p-6"
+                  className="clay-card clay-card-interactive flex flex-col justify-between p-6"
                 >
                   <div className="space-y-4">
                     <div className="flex items-center justify-between gap-2">
@@ -195,7 +195,7 @@ export function PlatformInfoPage() {
       {/* Technical Architecture & Provider Switching */}
       <section className="bg-[#F5F7FA] py-14 sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="rounded-xl border border-[#E2E8F0] bg-white p-6 sm:p-8 space-y-6">
+          <div className="clay-card p-6 sm:p-8 space-y-6">
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
               <div className="space-y-3 lg:col-span-8">
                 <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#101B2D]">
