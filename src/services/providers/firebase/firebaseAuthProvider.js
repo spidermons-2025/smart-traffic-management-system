@@ -7,7 +7,15 @@ import {
   signInWithPopup,
   signOut,
 } from 'firebase/auth'
-import { getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
+import {
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  where,
+  writeBatch,
+} from 'firebase/firestore'
 import { assertFirebaseConfigured } from '../../../firebase/firebaseApp.js'
 import {
   applyAuthPersistence,
@@ -21,7 +29,10 @@ import {
   timestampToIsoDate,
 } from '../../../firebase/firebaseFirestore.js'
 import {
+  buildReadableUserDocId,
+  getRoleIndexDocRef,
   getUserDocRef,
+  getUsersCollection,
   ROLE_DIRECTORIES,
 } from '../../../firebase/firebasePaths.js'
 import {
@@ -30,16 +41,17 @@ import {
   normalizeRoleKey,
 } from '../../../utils/roleUtils.js'
 
-const VALID_ROLES = new Set(['admin', 'official', 'citizen'])
+const VALID_ROLES = new Set(['admin', 'office', 'citizen'])
 
 let currentFirebaseSession = null
 let isProvisioningAuthFlow = false
 
-function buildSessionUser(fbUser, profileDoc) {
+function buildSessionUser(fbUser, profileDoc, profileDocId = '') {
   const roleKey = normalizeRoleKey(profileDoc.role)
   return {
     id: fbUser.uid,
     uid: fbUser.uid,
+    profileDocId: profileDocId || profileDoc.docId || fbUser.uid,
     fullName: profileDoc.name || fbUser.displayName || fbUser.email,
     email: profileDoc.email || fbUser.email,
     phone: profileDoc.phone || '',
@@ -48,7 +60,7 @@ function buildSessionUser(fbUser, profileDoc) {
     department:
       roleKey === 'admin'
         ? 'Central Command Authority'
-        : roleKey === 'official'
+        : roleKey === 'office'
           ? profileDoc.assignedZone || 'Traffic Enforcement Unit'
           : 'Public Portal User',
     assignedZone: profileDoc.assignedZone || null,
@@ -65,14 +77,94 @@ function buildSessionUser(fbUser, profileDoc) {
   }
 }
 
-async function findExistingProfileSnap(db, uid) {
-  const snaps = await Promise.all(
-    ROLE_DIRECTORIES.map(async (dir) => {
-      const snap = await getDoc(getUserDocRef(db, dir, uid))
-      return { dir, snap }
-    })
+async function resolveAvailableCitizenDocId(db, name, email, uid) {
+  const baseSlug = buildReadableUserDocId(name, email, uid)
+  try {
+    const existing = await getDoc(getUserDocRef(db, 'citizen', baseSlug))
+    if (!existing.exists() || existing.data()?.uid === uid) {
+      return baseSlug
+    }
+  } catch {
+    // Document exists for another citizen (blocked by security rules), fall back to suffixed slug.
+  }
+  const suffix = String(uid || '').slice(0, 4).toLowerCase() || 'user'
+  return `${baseSlug.slice(0, 27)}-${suffix}`
+}
+
+async function provisionCitizenProfileDocs(db, fbUser, { fullName, email, phone }) {
+  const profileDocId = await resolveAvailableCitizenDocId(
+    db,
+    fullName,
+    email,
+    fbUser.uid
   )
-  return snaps.find((item) => item.snap.exists()) || null
+  const batch = writeBatch(db)
+  batch.set(getUserDocRef(db, 'citizen', profileDocId), {
+    docId: profileDocId,
+    uid: fbUser.uid,
+    name: fullName,
+    email,
+    phone,
+    role: 'citizen',
+    accountStatus: 'active',
+    assignedZone: null,
+    address: '',
+    emailVerified: Boolean(fbUser.emailVerified),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  })
+  batch.set(getRoleIndexDocRef(db, fbUser.uid), {
+    uid: fbUser.uid,
+    role: 'citizen',
+    profileDocId,
+    createdAt: serverTimestamp(),
+  })
+  await batch.commit()
+  return profileDocId
+}
+
+async function findExistingProfileSnap(db, uid) {
+  try {
+    const indexSnap = await getDoc(getRoleIndexDocRef(db, uid))
+    if (indexSnap.exists()) {
+      const idx = indexSnap.data() || {}
+      const roleDir = normalizeRoleKey(idx.role)
+      const profileDocId = String(idx.profileDocId || '').trim()
+      if (VALID_ROLES.has(roleDir) && profileDocId) {
+        const profileSnap = await getDoc(getUserDocRef(db, roleDir, profileDocId))
+        if (profileSnap.exists()) {
+          return { dir: roleDir, snap: profileSnap }
+        }
+      }
+    }
+  } catch {
+    // Fall back to direct/query lookup if roleIndex read fails
+  }
+
+  for (const dir of ROLE_DIRECTORIES) {
+    try {
+      const byUidQuery = query(
+        getUsersCollection(db, dir),
+        where('uid', '==', uid),
+        limit(1)
+      )
+      const querySnap = await getDocs(byUidQuery)
+      if (!querySnap.empty) {
+        return { dir, snap: querySnap.docs[0] }
+      }
+    } catch {
+      // Ignore permission errors on directories not belonging to this user
+    }
+    try {
+      const legacySnap = await getDoc(getUserDocRef(db, dir, uid))
+      if (legacySnap.exists()) {
+        return { dir, snap: legacySnap }
+      }
+    } catch {
+      // Ignore permission errors on directories not belonging to this user
+    }
+  }
+  return null
 }
 
 async function fetchAndValidateFirestoreProfile(fbUser) {
@@ -87,17 +179,17 @@ async function fetchAndValidateFirestoreProfile(fbUser) {
     return {
       ok: false,
       error:
-        'Account provisioning incomplete: no Firestore profile exists for this Firebase UID under users/admin, users/official, or users/citizen.',
+        'Account provisioning incomplete: no Firestore profile exists for this Firebase UID under users/admin, users/office, or users/citizen.',
     }
   }
 
   const data = found.snap.data()
   const roleKey = normalizeRoleKey(data.role)
-  if (!VALID_ROLES.has(roleKey) || roleKey !== found.dir) {
+  if (!VALID_ROLES.has(roleKey) || roleKey !== found.dir || data.uid !== fbUser.uid) {
     return {
       ok: false,
       error:
-        'Access denied: account role is unprovisioned or mismatched with its Firestore directory.',
+        'Access denied: account role or UID is unprovisioned or mismatched with its Firestore directory.',
     }
   }
 
@@ -112,7 +204,7 @@ async function fetchAndValidateFirestoreProfile(fbUser) {
   return {
     ok: true,
     session: {
-      user: buildSessionUser(fbUser, data),
+      user: buildSessionUser(fbUser, data, found.snap.id),
       issuedAt: new Date().toISOString(),
       mode: 'Firebase Auth + Firestore (Spark)',
     },
@@ -145,19 +237,11 @@ export const firebaseAuthProvider = {
       )
       const fbUser = credential.user
 
-      // Always create users/citizen/users/{uid} with strict role: 'citizen'
-      await setDoc(getUserDocRef(db, 'citizen', fbUser.uid), {
-        uid: fbUser.uid,
-        name: fullName.trim(),
+      // Always create users/citizen/users/{readableDocId} + roleIndex/{uid} with strict role: 'citizen'
+      const profileDocId = await provisionCitizenProfileDocs(db, fbUser, {
+        fullName: fullName.trim(),
         email: normalizedEmail,
         phone: phone.trim(),
-        role: 'citizen',
-        accountStatus: 'active',
-        assignedZone: null,
-        address: '',
-        emailVerified: Boolean(fbUser.emailVerified),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       })
 
       let verificationSent = false
@@ -177,6 +261,7 @@ export const firebaseAuthProvider = {
         data: {
           id: fbUser.uid,
           uid: fbUser.uid,
+          profileDocId,
           fullName: fullName.trim(),
           email: normalizedEmail,
           phone: phone.trim(),
@@ -292,18 +377,10 @@ export const firebaseAuthProvider = {
           normalizedEmail.split('@')[0].slice(0, 80) ||
           'Citizen User'
 
-        await setDoc(getUserDocRef(db, 'citizen', fbUser.uid), {
-          uid: fbUser.uid,
-          name: fallbackName.slice(0, 100),
+        await provisionCitizenProfileDocs(db, fbUser, {
+          fullName: fallbackName.slice(0, 100),
           email: normalizedEmail,
           phone: (fbUser.phoneNumber || '').trim().slice(0, 30),
-          role: 'citizen',
-          accountStatus: 'active',
-          assignedZone: null,
-          address: '',
-          emailVerified: Boolean(fbUser.emailVerified),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
         })
       }
 

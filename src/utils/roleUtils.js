@@ -1,6 +1,6 @@
 const ROLE_TO_DASHBOARD = {
   admin: '/dashboard/admin',
-  official: '/dashboard/official',
+  office: '/dashboard/office',
   citizen: '/dashboard/citizen',
 }
 
@@ -8,12 +8,13 @@ export function normalizeRoleKey(roleOrKey) {
   const value = String(roleOrKey || '').trim().toLowerCase()
   if (value === 'admin' || value === 'administrator') return 'admin'
   if (
+    value === 'office' ||
     value === 'official' ||
     value === 'traffic official' ||
     value === 'officer' ||
     value === 'traffic officer'
   ) {
-    return 'official'
+    return 'office'
   }
   if (value === 'citizen') return 'citizen'
   return ''
@@ -21,7 +22,7 @@ export function normalizeRoleKey(roleOrKey) {
 
 export function formatRoleLabel(roleKey) {
   if (roleKey === 'admin') return 'Administrator'
-  if (roleKey === 'official') return 'Official'
+  if (roleKey === 'office') return 'Official'
   if (roleKey === 'citizen') return 'Citizen'
   return 'Unprovisioned'
 }

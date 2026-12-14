@@ -188,25 +188,25 @@ export function OfficerDashboardPage() {
   }, [reportVehicleSearch, refreshTick])
 
   const navItems = [
-    { label: 'Overview', to: '/dashboard/official', end: true, icon: LayoutDashboard },
-    { label: 'Assigned Cases', to: '/dashboard/official/assigned', icon: ShieldAlert },
+    { label: 'Overview', to: '/dashboard/office', end: true, icon: LayoutDashboard },
+    { label: 'Assigned Cases', to: '/dashboard/office/assigned', icon: ShieldAlert },
     {
       label: 'Pending Reviews',
-      to: '/dashboard/official/pending',
+      to: '/dashboard/office/pending',
       icon: Clock,
       badge: officerData?.metrics?.pendingReviews || 0,
     },
     {
       label: 'Report Violation',
-      to: '/dashboard/official/report-violation',
+      to: '/dashboard/office/report-violation',
       icon: FilePlus2,
     },
-    { label: 'Approved Cases', to: '/dashboard/official/approved', icon: CheckCircle2 },
-    { label: 'Rejected Cases', to: '/dashboard/official/rejected', icon: XCircle },
-    { label: 'Vehicle Lookup', to: '/dashboard/official/vehicles', icon: Car },
-    { label: 'Issued Challans', to: '/dashboard/official/challans', icon: FileText },
-    { label: 'Performance Analytics', to: '/dashboard/official/analytics', icon: BarChart3 },
-    { label: 'Profile', to: '/dashboard/official/profile', icon: UserCircle },
+    { label: 'Approved Cases', to: '/dashboard/office/approved', icon: CheckCircle2 },
+    { label: 'Rejected Cases', to: '/dashboard/office/rejected', icon: XCircle },
+    { label: 'Vehicle Lookup', to: '/dashboard/office/vehicles', icon: Car },
+    { label: 'Issued Challans', to: '/dashboard/office/challans', icon: FileText },
+    { label: 'Performance Analytics', to: '/dashboard/office/analytics', icon: BarChart3 },
+    { label: 'Profile', to: '/dashboard/office/profile', icon: UserCircle },
   ]
 
   const handleApproveViolation = async (violationId, notesPayload = {}) => {
@@ -621,7 +621,7 @@ export function OfficerDashboardPage() {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => navigate('/dashboard/official/report-violation')}
+                onClick={() => navigate('/dashboard/office/report-violation')}
               >
                 <FilePlus2 className="h-4 w-4" aria-hidden="true" />
                 Report Violation
@@ -629,7 +629,7 @@ export function OfficerDashboardPage() {
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() => navigate('/dashboard/official/pending')}
+                onClick={() => navigate('/dashboard/office/pending')}
               >
                 <ClipboardCheck className="h-4 w-4 text-[#F5A623]" aria-hidden="true" />
                 Evidence Review Desk ({metrics.pendingReviews})
@@ -645,7 +645,7 @@ export function OfficerDashboardPage() {
             subtext="Violations routed to your zone"
             icon={ShieldAlert}
             accent="navy"
-            onClick={() => navigate('/dashboard/official/assigned')}
+            onClick={() => navigate('/dashboard/office/assigned')}
           />
           <StatCard
             label="Pending Reviews"
@@ -653,7 +653,7 @@ export function OfficerDashboardPage() {
             subtext="Awaiting evidence inspection"
             icon={Clock}
             accent="amber"
-            onClick={() => navigate('/dashboard/official/pending')}
+            onClick={() => navigate('/dashboard/office/pending')}
           />
           <StatCard
             label="Approved Today"
@@ -661,7 +661,7 @@ export function OfficerDashboardPage() {
             subtext="Verified & forwarded to E-Challan"
             icon={CheckCircle2}
             accent="emerald"
-            onClick={() => navigate('/dashboard/official/approved')}
+            onClick={() => navigate('/dashboard/office/approved')}
           />
           <StatCard
             label="Rejected Cases"
@@ -669,7 +669,7 @@ export function OfficerDashboardPage() {
             subtext="Dismissed with recorded rationale"
             icon={XCircle}
             accent="slate"
-            onClick={() => navigate('/dashboard/official/rejected')}
+            onClick={() => navigate('/dashboard/office/rejected')}
           />
         </div>
 
@@ -686,7 +686,7 @@ export function OfficerDashboardPage() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => navigate('/dashboard/official/assigned')}
+              onClick={() => navigate('/dashboard/office/assigned')}
             >
               View All Assigned
             </Button>
@@ -1751,7 +1751,7 @@ export function OfficerDashboardPage() {
       portalLabel="Official Portal"
       currentSectionLabel={SECTION_TITLES[activeSection]}
       navItems={navItems}
-      profilePath="/dashboard/official/profile"
+      profilePath="/dashboard/office/profile"
       notificationRefreshToken={refreshTick}
     >
       {actionBanner && (
@@ -1846,7 +1846,7 @@ export function OfficerDashboardPage() {
       <ViolationDetailsModal
         key={`officer-vio-${selectedViolationDetails?.violationId || 'none'}`}
         violation={selectedViolationDetails}
-        viewerRole="official"
+        viewerRole="office"
         currentOfficerId={officerData?.officerProfile?.id}
         isSubmitting={isMutating}
         onClose={() => setSelectedViolationDetails(null)}
@@ -1863,7 +1863,7 @@ export function OfficerDashboardPage() {
 
       <DigitalChallanModal
         challan={selectedChallanDetails}
-        viewerRole="official"
+        viewerRole="office"
         onClose={() => setSelectedChallanDetails(null)}
         onInspectViolation={(violationId) => {
           const match = (officerData?.assignedViolations || []).find(

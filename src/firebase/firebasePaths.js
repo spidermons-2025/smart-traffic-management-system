@@ -3,10 +3,25 @@ import { collection, doc } from 'firebase/firestore'
 /**
  * Canonical 3-role nested Cloud Firestore paths:
  * - users/admin/{users, violationTypes, activities}
- * - users/official/{users, violations, violationPrivateNotes, challans}
+ * - users/office/{users, violations, violationPrivateNotes, challans}
  * - users/citizen/{users, vehicles, payments, notifications}
  */
-export const ROLE_DIRECTORIES = ['admin', 'official', 'citizen']
+export const ROLE_DIRECTORIES = ['admin', 'office', 'citizen']
+
+export function getRoleIndexDocRef(db, uid) {
+  return doc(db, 'roleIndex', uid)
+}
+
+export function buildReadableUserDocId(name, email = '', uid = '') {
+  const emailPrefix = String(email || '').split('@')[0] || ''
+  const raw = String(name || emailPrefix || uid || 'user')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32)
+  return raw || `user-${String(uid || '').slice(0, 6).toLowerCase()}`
+}
 
 export function getRoleAnchorRef(db, roleKey) {
   return doc(db, 'users', roleKey)
@@ -37,24 +52,24 @@ export function getActivityDocRef(db, activityId) {
   return doc(db, 'users', 'admin', 'activities', activityId)
 }
 
-// Official-scoped subcollections
+// Office-scoped subcollections
 export function getViolationsCollection(db) {
-  return collection(db, 'users', 'official', 'violations')
+  return collection(db, 'users', 'office', 'violations')
 }
 
 export function getViolationDocRef(db, violationId) {
-  return doc(db, 'users', 'official', 'violations', violationId)
+  return doc(db, 'users', 'office', 'violations', violationId)
 }
 
 export function getViolationPrivateNoteDocRef(db, violationId) {
-  return doc(db, 'users', 'official', 'violationPrivateNotes', violationId)
+  return doc(db, 'users', 'office', 'violationPrivateNotes', violationId)
 }
 
 export function getViolationPrivateNoteEntriesCollection(db, violationId) {
   return collection(
     db,
     'users',
-    'official',
+    'office',
     'violationPrivateNotes',
     violationId,
     'entries'
@@ -65,7 +80,7 @@ export function getViolationPrivateNoteEntryDocRef(db, violationId, entryId) {
   return doc(
     db,
     'users',
-    'official',
+    'office',
     'violationPrivateNotes',
     violationId,
     'entries',
@@ -74,11 +89,11 @@ export function getViolationPrivateNoteEntryDocRef(db, violationId, entryId) {
 }
 
 export function getChallansCollection(db) {
-  return collection(db, 'users', 'official', 'challans')
+  return collection(db, 'users', 'office', 'challans')
 }
 
 export function getChallanDocRef(db, challanId) {
-  return doc(db, 'users', 'official', 'challans', challanId)
+  return doc(db, 'users', 'office', 'challans', challanId)
 }
 
 // Citizen-scoped subcollections

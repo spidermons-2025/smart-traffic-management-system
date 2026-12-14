@@ -58,24 +58,28 @@ function App() {
           />
 
           <Route
-            path="/dashboard/official"
+            path="/dashboard/office"
             element={
-              <ProtectedRoute allowedRoles={['official']}>
+              <ProtectedRoute allowedRoles={['office']}>
                 <OfficerDashboardPage />
               </ProtectedRoute>
             }
           />
           <Route
-            path="/dashboard/official/:section"
+            path="/dashboard/office/:section"
             element={
-              <ProtectedRoute allowedRoles={['official']}>
+              <ProtectedRoute allowedRoles={['office']}>
                 <OfficerDashboardPage />
               </ProtectedRoute>
             }
+          />
+          <Route
+            path="/dashboard/official/*"
+            element={<Navigate to="/dashboard/office" replace />}
           />
           <Route
             path="/dashboard/officer/*"
-            element={<Navigate to="/dashboard/official" replace />}
+            element={<Navigate to="/dashboard/office" replace />}
           />
 
           <Route

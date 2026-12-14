@@ -1073,7 +1073,7 @@ export const analyticsService = {
     filters = {},
     snapshotOverride = null
   ) {
-    if (!actingUser || actingUser.roleKey !== 'official') {
+    if (!actingUser || actingUser.roleKey !== 'office') {
       return {
         authorized: false,
         error: 'Unauthorized: Official role required.',

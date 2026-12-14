@@ -49,7 +49,7 @@ export function ViolationDetailsModal({
 
   const violationId = violation?.violationId || ''
   const isCitizen = viewerRole === 'citizen'
-  const isOfficer = viewerRole === 'official' || viewerRole === 'officer'
+  const isOfficer = viewerRole === 'office' || viewerRole === 'official' || viewerRole === 'officer'
 
   useEffect(() => {
     let cancelled = false

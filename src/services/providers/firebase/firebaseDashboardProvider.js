@@ -100,6 +100,7 @@ function mapUserDoc(snap) {
   return {
     id: d.uid || snap.id,
     uid: d.uid || snap.id,
+    profileDocId: d.docId || snap.id,
     fullName: d.name || d.email || 'Portal User',
     name: d.name || d.email || 'Portal User',
     email: d.email || '',
@@ -109,7 +110,7 @@ function mapUserDoc(snap) {
     department:
       roleKey === 'admin'
         ? 'Central Command Authority'
-        : roleKey === 'official'
+        : roleKey === 'office'
           ? d.assignedZone || 'Traffic Enforcement Unit'
           : 'Public Portal User',
     assignedZone: d.assignedZone || '',
@@ -259,12 +260,24 @@ async function fetchUsersList(db, maxDocs = LIMITS.DEFAULT_LIST_LIMIT) {
   return setCached(cacheKey, combined)
 }
 
+async function findUserSnapByUid(db, roleDir, uidOrDocId) {
+  if (!uidOrDocId) return null
+  const byUidSnap = await getDocs(
+    query(getUsersCollection(db, roleDir), where('uid', '==', uidOrDocId), limit(1))
+  )
+  if (!byUidSnap.empty) {
+    return byUidSnap.docs[0]
+  }
+  const directSnap = await getDoc(getUserDocRef(db, roleDir, uidOrDocId))
+  return directSnap.exists() ? directSnap : null
+}
+
 async function fetchOfficersList(db) {
   const cacheKey = 'officers:all'
   const cached = getCached(cacheKey)
   if (cached) return cached
   const snap = await getDocs(
-    query(getUsersCollection(db, 'official'), limit(LIMITS.DEFAULT_LIST_LIMIT))
+    query(getUsersCollection(db, 'office'), limit(LIMITS.DEFAULT_LIST_LIMIT))
   )
   return setCached(cacheKey, snap.docs.map(mapUserDoc))
 }
@@ -385,7 +398,7 @@ async function fetchScopedCollections(db, { roleKey, uid, maxDocs = LIMITS.DEFAU
     })
   }
 
-  if (roleKey === 'official') {
+  if (roleKey === 'office') {
     const [
       officers,
       vehiclesSnap,
@@ -799,12 +812,11 @@ export const firebaseDashboardProvider = {
         return { success: false, error: 'Unauthorized: Admin access required.' }
       }
       const db = requireDb()
-      const userRef = getUserDocRef(db, 'official', officerUid)
-      const snap = await getDoc(userRef)
-      if (!snap.exists()) {
+      const snap = await findUserSnapByUid(db, 'office', officerUid)
+      if (!snap || !snap.exists()) {
         return { success: false, error: 'Official profile not found.' }
       }
-      if (normalizeRoleKey(snap.data().role) !== 'official') {
+      if (normalizeRoleKey(snap.data().role) !== 'office') {
         return { success: false, error: 'Target account is not an Official profile.' }
       }
       const updates = {
@@ -819,7 +831,7 @@ export const firebaseDashboardProvider = {
           : 'inactive'
       }
       // Never modify role field from client updates
-      await updateDoc(userRef, updates)
+      await updateDoc(snap.ref, updates)
       invalidateCache()
       return {
         success: true,
@@ -1495,7 +1507,7 @@ export const firebaseDashboardProvider = {
    */
   async createManualViolation(payload, officerUser) {
     try {
-      if (!officerUser || officerUser.roleKey !== 'official') {
+      if (!officerUser || officerUser.roleKey !== 'office') {
         return {
           success: false,
           error: 'Unauthorized: only Traffic Officials can submit manual violation reports.',
@@ -1603,7 +1615,7 @@ export const firebaseDashboardProvider = {
 
       await writeActivityAndNotification(db, {
         actorId: officerUid,
-        actorRole: 'official',
+        actorRole: 'office',
         actorName: officerUser.fullName,
         action: 'Manual Violation Reported',
         targetId: violationId,
@@ -1636,11 +1648,12 @@ export const firebaseDashboardProvider = {
         return { success: false, error: 'Unauthorized: Admin access required.' }
       }
       const db = requireDb()
-      const officerSnap = await getDoc(getUserDocRef(db, 'official', officerId))
-      if (!officerSnap.exists() || normalizeRoleKey(officerSnap.data().role) !== 'official') {
+      const officerSnap = await findUserSnapByUid(db, 'office', officerId)
+      if (!officerSnap || !officerSnap.exists() || normalizeRoleKey(officerSnap.data().role) !== 'office') {
         return { success: false, error: 'Selected Traffic Official account not found.' }
       }
       const officer = mapUserDoc(officerSnap)
+      const assignedOfficerUid = officer.uid
 
       const vRef = doc(db, COLS.VIOLATIONS, violationId)
       const violation = await runTransaction(db, async (tx) => {
@@ -1650,13 +1663,13 @@ export const firebaseDashboardProvider = {
         if (['Approved', 'Rejected', 'Challan Issued'].includes(data.reviewStatus)) {
           throw new Error('Cannot reassign a finalized violation case.')
         }
-        if (data.createdByOfficerId && data.createdByOfficerId === officerId) {
+        if (data.createdByOfficerId && data.createdByOfficerId === assignedOfficerUid) {
           throw new Error(
             'Conflict of interest rule: cannot assign a manual report back to its submitting officer.'
           )
         }
         tx.update(vRef, {
-          assignedOfficerId: officerId,
+          assignedOfficerId: assignedOfficerUid,
           reviewStatus:
             data.reviewStatus === 'Pending Review' ? 'Assigned' : data.reviewStatus,
           updatedAt: serverTimestamp(),
@@ -1694,7 +1707,7 @@ export const firebaseDashboardProvider = {
     try {
       const db = requireDb()
       const scoped = await fetchScopedCollections(db, {
-        roleKey: 'official',
+        roleKey: 'office',
         uid: userId,
       })
       const officerProfile =
@@ -1779,7 +1792,7 @@ export const firebaseDashboardProvider = {
     actingUser
   ) {
     try {
-      if (actingUser?.roleKey !== 'official') {
+      if (actingUser?.roleKey !== 'office') {
         return { success: false, error: 'Unauthorized: Official access required.' }
       }
       const db = requireDb()
@@ -1842,7 +1855,7 @@ export const firebaseDashboardProvider = {
 
   async getViolationInvestigationHistory(violationId, actingUser) {
     try {
-      if (!actingUser || !['admin', 'official'].includes(actingUser.roleKey)) {
+      if (!actingUser || !['admin', 'office'].includes(actingUser.roleKey)) {
         return {
           success: false,
           error:
@@ -1931,7 +1944,7 @@ export const firebaseDashboardProvider = {
     actingUser,
   }) {
     try {
-      if (actingUser?.roleKey !== 'official') {
+      if (actingUser?.roleKey !== 'office') {
         return {
           success: false,
           error: 'Only authorized Traffic Officials can review violation cases.',
@@ -2046,7 +2059,7 @@ export const firebaseDashboardProvider = {
 
       await writeActivityAndNotification(db, {
         actorId: uid,
-        actorRole: 'official',
+        actorRole: 'office',
         actorName: actingUser.fullName,
         action: decision === 'Approved' ? 'Violation Approved' : 'Violation Rejected',
         targetId: violationId,
@@ -2801,8 +2814,8 @@ export const firebaseDashboardProvider = {
 
       const chSnap = await getDoc(doc(db, COLS.CHALLANS, payment.challanId))
       const challan = chSnap.exists() ? mapChallanDoc(chSnap) : null
-      const ownerSnap = await getDoc(getUserDocRef(db, 'citizen', payment.ownerId))
-      const ownerName = ownerSnap.exists() ? ownerSnap.data().name : 'Citizen Owner'
+      const ownerSnap = await findUserSnapByUid(db, 'citizen', payment.ownerId)
+      const ownerName = ownerSnap?.exists() ? ownerSnap.data().name : 'Citizen Owner'
 
       return {
         success: true,

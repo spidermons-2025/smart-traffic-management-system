@@ -7,7 +7,7 @@ import { MainLayout } from '../layouts/MainLayout'
 
 const ROLE_LABELS = {
   admin: 'Administrator',
-  official: 'Official',
+  office: 'Official',
   citizen: 'Citizen',
 }
 
