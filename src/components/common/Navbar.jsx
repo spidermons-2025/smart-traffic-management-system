@@ -109,7 +109,7 @@ export function Navbar() {
               >
                 Login
               </Button>
-              <Button to="/register" variant="primary" size="sm" className="whitespace-nowrap">
+              <Button to="/login?mode=register" variant="primary" size="sm" className="whitespace-nowrap">
                 Get Started
               </Button>
             </>
@@ -191,7 +191,7 @@ export function Navbar() {
                 <Button to="/login" variant="secondary" size="md" className="w-full">
                   Login
                 </Button>
-                <Button to="/register" variant="primary" size="md" className="w-full">
+                <Button to="/login?mode=register" variant="primary" size="md" className="w-full">
                   Get Started
                 </Button>
               </>

@@ -10,7 +10,6 @@ import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PlatformInfoPage } from './pages/PlatformInfoPage'
-import { RegisterPage } from './pages/RegisterPage'
 import { UnauthorizedPage } from './pages/UnauthorizedPage'
 import { AdminDashboardPage } from './pages/dashboards/AdminDashboardPage'
 import { CitizenDashboardPage } from './pages/dashboards/CitizenDashboardPage'
@@ -35,7 +34,7 @@ function App() {
           {/* Phase 1 Public Routes */}
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/register" element={<Navigate to="/login?mode=register" replace />} />
           <Route path="/platform" element={<PlatformInfoPage />} />
           <Route path="/unauthorized" element={<UnauthorizedPage />} />
 

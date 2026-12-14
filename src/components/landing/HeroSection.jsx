@@ -51,7 +51,7 @@ export function HeroSection({ citySampleHotspots = [] }) {
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Button
-                to="/register"
+                to="/login?mode=register"
                 size="lg"
                 className="bg-gradient-to-r from-[#14B8A6] to-[#22D3EE] text-[#0B1220] font-semibold border border-[#22D3EE]/40 shadow-[0_8px_24px_-6px_rgba(34,211,238,0.4)] hover:-translate-y-0.5 hover:brightness-105 transition-all"
               >

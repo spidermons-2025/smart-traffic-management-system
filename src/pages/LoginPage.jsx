@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   AlertTriangle,
@@ -86,6 +86,7 @@ function writeRememberedEmail(email) {
  */
 export function LoginPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const {
     isAuthenticated,
     authLoading,
@@ -112,7 +113,15 @@ export function LoginPage() {
 
   const [forgotModalOpen, setForgotModalOpen] = useState(false)
   const [registerModalOpen, setRegisterModalOpen] = useState(false)
+  const isRegisterOpen = registerModalOpen || searchParams.get('mode') === 'register'
   const roleRefs = useRef([])
+
+  const handleCloseRegisterModal = () => {
+    setRegisterModalOpen(false)
+    if (searchParams.get('mode') === 'register') {
+      navigate('/login', { replace: true })
+    }
+  }
 
   if (authLoading) {
     return (
@@ -611,10 +620,10 @@ export function LoginPage() {
         />
       )}
 
-      {registerModalOpen && (
+      {isRegisterOpen && (
         <CitizenRegister3DModal
           firebaseReady={firebaseReady}
-          onClose={() => setRegisterModalOpen(false)}
+          onClose={handleCloseRegisterModal}
           onRegistered={(registeredEmail, msg) => {
             setFormValues((prev) => ({
               ...prev,
@@ -625,6 +634,7 @@ export function LoginPage() {
               message:
                 msg || 'Citizen account created successfully. You may now sign in.',
             })
+            handleCloseRegisterModal()
           }}
         />
       )}

@@ -26,7 +26,7 @@ const ROLE_META = {
     ctaLabel: 'Citizen Sign In',
     ctaTo: '/login',
     secondaryLabel: 'Register Citizen',
-    secondaryTo: '/register',
+    secondaryTo: '/login?mode=register',
   },
 }
 

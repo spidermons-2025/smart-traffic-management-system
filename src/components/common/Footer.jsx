@@ -83,7 +83,7 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="/register" className="hover:text-[#F5A623] transition-colors">
+                <Link to="/login?mode=register" className="hover:text-[#F5A623] transition-colors">
                   Citizen Sign Up
                 </Link>
               </li>
