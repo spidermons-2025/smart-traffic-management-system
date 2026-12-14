@@ -8,7 +8,7 @@
       "emailPassword": true,
       "googleSignIn": {
         "oAuthBrandDisplayName": "SmartTraffic",
-        "supportEmail": "atifmunshi2122@gmail.com",
+        "supportEmail": "developer.arm.co@gmail.com",
         "authorizedRedirectUris": [
           "https://smart-traffic-443ab.firebaseapp.com/__/auth/handler",
           "http://localhost:5173"

@@ -120,6 +120,13 @@ export const dashboardDataService = {
     return firebaseDashboardProvider.createManualViolation(payload, officerUser)
   },
 
+  getViolationInvestigationHistory(violationId, actingUser) {
+    return firebaseDashboardProvider.getViolationInvestigationHistory(
+      violationId,
+      actingUser
+    )
+  },
+
   assignViolation(violationId, officerId, adminUser) {
     return firebaseDashboardProvider.assignViolation(violationId, officerId, adminUser)
   },

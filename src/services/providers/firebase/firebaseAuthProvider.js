@@ -7,7 +7,7 @@ import {
   signInWithPopup,
   signOut,
 } from 'firebase/auth'
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { assertFirebaseConfigured } from '../../../firebase/firebaseApp.js'
 import {
   applyAuthPersistence,
@@ -20,14 +20,17 @@ import {
   mapFirestoreError,
   timestampToIsoDate,
 } from '../../../firebase/firebaseFirestore.js'
-import { SERVICE_CONFIG } from '../../serviceConfig.js'
+import {
+  getUserDocRef,
+  ROLE_DIRECTORIES,
+} from '../../../firebase/firebasePaths.js'
 import {
   formatRoleLabel,
   getDashboardPathForRole,
   normalizeRoleKey,
 } from '../../../utils/roleUtils.js'
 
-const VALID_ROLES = new Set(['admin', 'officer', 'citizen'])
+const VALID_ROLES = new Set(['admin', 'official', 'citizen'])
 
 let currentFirebaseSession = null
 let isProvisioningAuthFlow = false
@@ -45,7 +48,7 @@ function buildSessionUser(fbUser, profileDoc) {
     department:
       roleKey === 'admin'
         ? 'Central Command Authority'
-        : roleKey === 'officer'
+        : roleKey === 'official'
           ? profileDoc.assignedZone || 'Traffic Enforcement Unit'
           : 'Public Portal User',
     assignedZone: profileDoc.assignedZone || null,
@@ -62,30 +65,39 @@ function buildSessionUser(fbUser, profileDoc) {
   }
 }
 
+async function findExistingProfileSnap(db, uid) {
+  const snaps = await Promise.all(
+    ROLE_DIRECTORIES.map(async (dir) => {
+      const snap = await getDoc(getUserDocRef(db, dir, uid))
+      return { dir, snap }
+    })
+  )
+  return snaps.find((item) => item.snap.exists()) || null
+}
+
 async function fetchAndValidateFirestoreProfile(fbUser) {
   const db = getFirebaseDb()
   if (!db) {
     throw new Error('Cloud Firestore is not initialized. Check Firebase environment variables.')
   }
 
-  const userRef = doc(db, SERVICE_CONFIG.COLLECTION_NAMES.USERS, fbUser.uid)
-  const snap = await getDoc(userRef)
+  const found = await findExistingProfileSnap(db, fbUser.uid)
 
-  if (!snap.exists()) {
+  if (!found) {
     return {
       ok: false,
       error:
-        'Account provisioning incomplete: no Firestore profile exists for this Firebase UID. Please contact an administrator.',
+        'Account provisioning incomplete: no Firestore profile exists for this Firebase UID under users/admin, users/official, or users/citizen.',
     }
   }
 
-  const data = snap.data()
+  const data = found.snap.data()
   const roleKey = normalizeRoleKey(data.role)
-  if (!VALID_ROLES.has(roleKey)) {
+  if (!VALID_ROLES.has(roleKey) || roleKey !== found.dir) {
     return {
       ok: false,
       error:
-        'Access denied: account role is unprovisioned or unrecognized. Contact an administrator.',
+        'Access denied: account role is unprovisioned or mismatched with its Firestore directory.',
     }
   }
 
@@ -133,8 +145,8 @@ export const firebaseAuthProvider = {
       )
       const fbUser = credential.user
 
-      // Always create users/{uid} with strict role: 'citizen'
-      await setDoc(doc(db, SERVICE_CONFIG.COLLECTION_NAMES.USERS, fbUser.uid), {
+      // Always create users/citizen/users/{uid} with strict role: 'citizen'
+      await setDoc(getUserDocRef(db, 'citizen', fbUser.uid), {
         uid: fbUser.uid,
         name: fullName.trim(),
         email: normalizedEmail,
@@ -261,10 +273,9 @@ export const firebaseAuthProvider = {
       const credential = await signInWithPopup(auth, googleAuthProvider)
       const fbUser = credential.user
 
-      const userRef = doc(db, SERVICE_CONFIG.COLLECTION_NAMES.USERS, fbUser.uid)
-      const existingSnap = await getDoc(userRef)
+      const existingFound = await findExistingProfileSnap(db, fbUser.uid)
 
-      if (!existingSnap.exists()) {
+      if (!existingFound) {
         const normalizedEmail = (fbUser.email || '').trim().toLowerCase()
         if (!normalizedEmail) {
           await signOut(auth)
@@ -281,7 +292,7 @@ export const firebaseAuthProvider = {
           normalizedEmail.split('@')[0].slice(0, 80) ||
           'Citizen User'
 
-        await setDoc(userRef, {
+        await setDoc(getUserDocRef(db, 'citizen', fbUser.uid), {
           uid: fbUser.uid,
           name: fallbackName.slice(0, 100),
           email: normalizedEmail,

@@ -12,6 +12,7 @@ import {
   FileText,
   LayoutDashboard,
   Lock,
+  MapPin,
   MessageSquarePlus,
   Search,
   ShieldAlert,
@@ -103,10 +104,13 @@ export function OfficerDashboardPage() {
     violationDate: getTodayIsoDate(),
     violationTime: '12:00',
     location: '',
+    latitude: '',
+    longitude: '',
     description: '',
     evidenceType: 'Officer Photo',
     optionalNotes: '',
   })
+  const [gpsStatus, setGpsStatus] = useState('')
   const [uploadedEvidence, setUploadedEvidence] = useState(null)
   const [uploadError, setUploadError] = useState('')
   const [reportFieldErrors, setReportFieldErrors] = useState({})
@@ -184,25 +188,25 @@ export function OfficerDashboardPage() {
   }, [reportVehicleSearch, refreshTick])
 
   const navItems = [
-    { label: 'Overview', to: '/dashboard/officer', end: true, icon: LayoutDashboard },
-    { label: 'Assigned Cases', to: '/dashboard/officer/assigned', icon: ShieldAlert },
+    { label: 'Overview', to: '/dashboard/official', end: true, icon: LayoutDashboard },
+    { label: 'Assigned Cases', to: '/dashboard/official/assigned', icon: ShieldAlert },
     {
       label: 'Pending Reviews',
-      to: '/dashboard/officer/pending',
+      to: '/dashboard/official/pending',
       icon: Clock,
       badge: officerData?.metrics?.pendingReviews || 0,
     },
     {
       label: 'Report Violation',
-      to: '/dashboard/officer/report-violation',
+      to: '/dashboard/official/report-violation',
       icon: FilePlus2,
     },
-    { label: 'Approved Cases', to: '/dashboard/officer/approved', icon: CheckCircle2 },
-    { label: 'Rejected Cases', to: '/dashboard/officer/rejected', icon: XCircle },
-    { label: 'Vehicle Lookup', to: '/dashboard/officer/vehicles', icon: Car },
-    { label: 'Issued Challans', to: '/dashboard/officer/challans', icon: FileText },
-    { label: 'Performance Analytics', to: '/dashboard/officer/analytics', icon: BarChart3 },
-    { label: 'Profile', to: '/dashboard/officer/profile', icon: UserCircle },
+    { label: 'Approved Cases', to: '/dashboard/official/approved', icon: CheckCircle2 },
+    { label: 'Rejected Cases', to: '/dashboard/official/rejected', icon: XCircle },
+    { label: 'Vehicle Lookup', to: '/dashboard/official/vehicles', icon: Car },
+    { label: 'Issued Challans', to: '/dashboard/official/challans', icon: FileText },
+    { label: 'Performance Analytics', to: '/dashboard/official/analytics', icon: BarChart3 },
+    { label: 'Profile', to: '/dashboard/official/profile', icon: UserCircle },
   ]
 
   const handleApproveViolation = async (violationId, notesPayload = {}) => {
@@ -314,6 +318,32 @@ export function OfficerDashboardPage() {
     setUploadedEvidence(result.data)
   }
 
+  const handleCaptureDeviceGps = () => {
+    setGpsStatus('')
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGpsStatus('Geolocation is not supported by this browser.')
+      return
+    }
+    setGpsStatus('Requesting device GPS coordinates...')
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setReportForm((prev) => ({
+          ...prev,
+          latitude: String(Number(pos.coords.latitude.toFixed(6))),
+          longitude: String(Number(pos.coords.longitude.toFixed(6))),
+        }))
+        setReportFieldErrors((prev) => ({ ...prev, latitude: '', longitude: '' }))
+        setGpsStatus(
+          `Captured (${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}).`
+        )
+      },
+      () => {
+        setGpsStatus('Unable to read device GPS (permission denied or unavailable).')
+      },
+      { enableHighAccuracy: true, timeout: 6000 }
+    )
+  }
+
   const handleReportSubmit = async (event) => {
     event.preventDefault()
     setReportSubmitBanner(null)
@@ -324,6 +354,8 @@ export function OfficerDashboardPage() {
       violationDate: reportForm.violationDate,
       violationTime: reportForm.violationTime,
       location: reportForm.location,
+      latitude: reportForm.latitude,
+      longitude: reportForm.longitude,
       description: reportForm.description,
       evidenceType: reportForm.evidenceType,
       evidenceRefId: uploadedEvidence?.evidenceId || null,
@@ -368,9 +400,12 @@ export function OfficerDashboardPage() {
     setReportForm((prev) => ({
       ...prev,
       location: '',
+      latitude: '',
+      longitude: '',
       description: '',
       optionalNotes: '',
     }))
+    setGpsStatus('')
     setRefreshTick((t) => t + 1)
   }
 
@@ -579,14 +614,14 @@ export function OfficerDashboardPage() {
       <div className="space-y-6">
         <PageHeader
           eyebrow="Enforcement Operations"
-          title="Traffic Officer Enforcement Desk"
+          title="Traffic Official Enforcement Desk"
           description={`${officerProfile.name} • ${officerProfile.assignedZone}`}
           actions={
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => navigate('/dashboard/officer/report-violation')}
+                onClick={() => navigate('/dashboard/official/report-violation')}
               >
                 <FilePlus2 className="h-4 w-4" aria-hidden="true" />
                 Report Violation
@@ -594,7 +629,7 @@ export function OfficerDashboardPage() {
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() => navigate('/dashboard/officer/pending')}
+                onClick={() => navigate('/dashboard/official/pending')}
               >
                 <ClipboardCheck className="h-4 w-4 text-[#F5A623]" aria-hidden="true" />
                 Evidence Review Desk ({metrics.pendingReviews})
@@ -610,7 +645,7 @@ export function OfficerDashboardPage() {
             subtext="Violations routed to your zone"
             icon={ShieldAlert}
             accent="navy"
-            onClick={() => navigate('/dashboard/officer/assigned')}
+            onClick={() => navigate('/dashboard/official/assigned')}
           />
           <StatCard
             label="Pending Reviews"
@@ -618,7 +653,7 @@ export function OfficerDashboardPage() {
             subtext="Awaiting evidence inspection"
             icon={Clock}
             accent="amber"
-            onClick={() => navigate('/dashboard/officer/pending')}
+            onClick={() => navigate('/dashboard/official/pending')}
           />
           <StatCard
             label="Approved Today"
@@ -626,7 +661,7 @@ export function OfficerDashboardPage() {
             subtext="Verified & forwarded to E-Challan"
             icon={CheckCircle2}
             accent="emerald"
-            onClick={() => navigate('/dashboard/officer/approved')}
+            onClick={() => navigate('/dashboard/official/approved')}
           />
           <StatCard
             label="Rejected Cases"
@@ -634,7 +669,7 @@ export function OfficerDashboardPage() {
             subtext="Dismissed with recorded rationale"
             icon={XCircle}
             accent="slate"
-            onClick={() => navigate('/dashboard/officer/rejected')}
+            onClick={() => navigate('/dashboard/official/rejected')}
           />
         </div>
 
@@ -651,7 +686,7 @@ export function OfficerDashboardPage() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => navigate('/dashboard/officer/assigned')}
+              onClick={() => navigate('/dashboard/official/assigned')}
             >
               View All Assigned
             </Button>
@@ -1055,6 +1090,50 @@ export function OfficerDashboardPage() {
               }
               error={reportFieldErrors.location}
             />
+
+            <div className="space-y-2 rounded-md border border-slate-200 bg-[#F5F7FA] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#101B2D]">
+                  Optional GPS Coordinates (For Corridor Hotspot Mapping)
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleCaptureDeviceGps}
+                >
+                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                  Use Device GPS
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <InputField
+                  id="report-latitude"
+                  type="number"
+                  step="0.000001"
+                  label="Latitude (-90 to 90)"
+                  placeholder="e.g., 22.7204"
+                  value={reportForm.latitude}
+                  onChange={(e) =>
+                    setReportForm((prev) => ({ ...prev, latitude: e.target.value }))
+                  }
+                  error={reportFieldErrors.latitude}
+                />
+                <InputField
+                  id="report-longitude"
+                  type="number"
+                  step="0.000001"
+                  label="Longitude (-180 to 180)"
+                  placeholder="e.g., 88.4807"
+                  value={reportForm.longitude}
+                  onChange={(e) =>
+                    setReportForm((prev) => ({ ...prev, longitude: e.target.value }))
+                  }
+                  error={reportFieldErrors.longitude}
+                />
+              </div>
+              {gpsStatus && <p className="text-xs text-slate-600">{gpsStatus}</p>}
+            </div>
 
             <div className="space-y-1.5">
               <label
@@ -1669,10 +1748,10 @@ export function OfficerDashboardPage() {
 
   return (
     <DashboardLayout
-      portalLabel="Officer Portal"
+      portalLabel="Official Portal"
       currentSectionLabel={SECTION_TITLES[activeSection]}
       navItems={navItems}
-      profilePath="/dashboard/officer/profile"
+      profilePath="/dashboard/official/profile"
       notificationRefreshToken={refreshTick}
     >
       {actionBanner && (
@@ -1767,7 +1846,7 @@ export function OfficerDashboardPage() {
       <ViolationDetailsModal
         key={`officer-vio-${selectedViolationDetails?.violationId || 'none'}`}
         violation={selectedViolationDetails}
-        viewerRole="officer"
+        viewerRole="official"
         currentOfficerId={officerData?.officerProfile?.id}
         isSubmitting={isMutating}
         onClose={() => setSelectedViolationDetails(null)}
@@ -1784,7 +1863,7 @@ export function OfficerDashboardPage() {
 
       <DigitalChallanModal
         challan={selectedChallanDetails}
-        viewerRole="officer"
+        viewerRole="official"
         onClose={() => setSelectedChallanDetails(null)}
         onInspectViolation={(violationId) => {
           const match = (officerData?.assignedViolations || []).find(

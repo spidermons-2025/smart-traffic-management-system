@@ -389,7 +389,7 @@ export function AdminDashboardPage() {
           >
             <option value="all">All Roles</option>
             <option value="Citizen">Citizen</option>
-            <option value="Traffic Officer">Traffic Officer</option>
+            <option value="Official">Official</option>
             <option value="Administrator">Administrator</option>
           </select>
         </div>

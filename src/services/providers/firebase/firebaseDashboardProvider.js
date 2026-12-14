@@ -15,8 +15,17 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore'
-import { getCurrentYear } from '../../../utils/dateUtils.js'
+import {
+  addDaysToIsoDate,
+  getCurrentYear,
+  getTodayIsoDate,
+} from '../../../utils/dateUtils.js'
 import { assertFirebaseConfigured } from '../../../firebase/firebaseApp.js'
+import {
+  getUserDocRef,
+  getUsersCollection,
+  ROLE_DIRECTORIES,
+} from '../../../firebase/firebasePaths.js'
 import {
   getFirebaseDb,
   mapFirestoreError,
@@ -100,7 +109,7 @@ function mapUserDoc(snap) {
     department:
       roleKey === 'admin'
         ? 'Central Command Authority'
-        : roleKey === 'officer'
+        : roleKey === 'official'
           ? d.assignedZone || 'Traffic Enforcement Unit'
           : 'Public Portal User',
     assignedZone: d.assignedZone || '',
@@ -240,8 +249,14 @@ async function fetchUsersList(db, maxDocs = LIMITS.DEFAULT_LIST_LIMIT) {
   const cacheKey = `users:${maxDocs}`
   const cached = getCached(cacheKey)
   if (cached) return cached
-  const snap = await getDocs(query(collection(db, COLS.USERS), limit(maxDocs)))
-  return setCached(cacheKey, snap.docs.map(mapUserDoc))
+  const perRoleLimit = Math.max(10, Math.ceil(maxDocs / ROLE_DIRECTORIES.length))
+  const snaps = await Promise.all(
+    ROLE_DIRECTORIES.map((dir) =>
+      getDocs(query(getUsersCollection(db, dir), limit(perRoleLimit)))
+    )
+  )
+  const combined = snaps.flatMap((snap) => snap.docs.map(mapUserDoc))
+  return setCached(cacheKey, combined)
 }
 
 async function fetchOfficersList(db) {
@@ -249,11 +264,7 @@ async function fetchOfficersList(db) {
   const cached = getCached(cacheKey)
   if (cached) return cached
   const snap = await getDocs(
-    query(
-      collection(db, COLS.USERS),
-      where('role', '==', 'officer'),
-      limit(LIMITS.DEFAULT_LIST_LIMIT)
-    )
+    query(getUsersCollection(db, 'official'), limit(LIMITS.DEFAULT_LIST_LIMIT))
   )
   return setCached(cacheKey, snap.docs.map(mapUserDoc))
 }
@@ -374,7 +385,7 @@ async function fetchScopedCollections(db, { roleKey, uid, maxDocs = LIMITS.DEFAU
     })
   }
 
-  if (roleKey === 'officer') {
+  if (roleKey === 'official') {
     const [
       officers,
       vehiclesSnap,
@@ -788,13 +799,13 @@ export const firebaseDashboardProvider = {
         return { success: false, error: 'Unauthorized: Admin access required.' }
       }
       const db = requireDb()
-      const userRef = doc(db, COLS.USERS, officerUid)
+      const userRef = getUserDocRef(db, 'official', officerUid)
       const snap = await getDoc(userRef)
       if (!snap.exists()) {
-        return { success: false, error: 'Officer profile not found.' }
+        return { success: false, error: 'Official profile not found.' }
       }
-      if (normalizeRoleKey(snap.data().role) !== 'officer') {
-        return { success: false, error: 'Target account is not an Officer profile.' }
+      if (normalizeRoleKey(snap.data().role) !== 'official') {
+        return { success: false, error: 'Target account is not an Official profile.' }
       }
       const updates = {
         updatedAt: serverTimestamp(),
@@ -1484,10 +1495,10 @@ export const firebaseDashboardProvider = {
    */
   async createManualViolation(payload, officerUser) {
     try {
-      if (!officerUser || officerUser.roleKey !== 'officer') {
+      if (!officerUser || officerUser.roleKey !== 'official') {
         return {
           success: false,
-          error: 'Unauthorized: only Traffic Officers can submit manual violation reports.',
+          error: 'Unauthorized: only Traffic Officials can submit manual violation reports.',
         }
       }
 
@@ -1527,6 +1538,14 @@ export const firebaseDashboardProvider = {
       const violationId = generateId('VIO')
       const officerUid = officerUser.uid || officerUser.id
       const snapshotFine = Number(vType.fineAmount || 0)
+      const parsedLat =
+        payload.latitude !== '' && payload.latitude != null
+          ? Number(payload.latitude)
+          : null
+      const parsedLng =
+        payload.longitude !== '' && payload.longitude != null
+          ? Number(payload.longitude)
+          : null
 
       const docPayload = {
         violationId,
@@ -1536,12 +1555,12 @@ export const firebaseDashboardProvider = {
         violationType: vType.name,
         registrationNumber: vehicle.registrationNumber,
         location: payload.location.trim(),
-        latitude: null,
-        longitude: null,
+        latitude: Number.isFinite(parsedLat) ? parsedLat : null,
+        longitude: Number.isFinite(parsedLng) ? parsedLng : null,
         violationDate: payload.violationDate,
         violationTime: payload.violationTime,
         description: payload.description.trim(),
-        evidenceReference: payload.cameraCode || 'SPARK-SAMPLE-EVIDENCE',
+        evidenceReference: payload.cameraCode || 'MANUAL-REPORT',
         evidenceUrl: '',
         evidenceType: payload.evidenceType,
         reportedBy: officerUser.fullName || 'Traffic Officer',
@@ -1559,18 +1578,32 @@ export const firebaseDashboardProvider = {
       }
 
       await setDoc(doc(db, COLS.VIOLATIONS, violationId), docPayload)
-      if (payload.optionalNotes) {
+      if (payload.optionalNotes && String(payload.optionalNotes).trim()) {
+        const cleanNote = String(payload.optionalNotes).trim()
+        const entryId = generateId('NTE')
         await setDoc(doc(db, COLS.VIOLATION_PRIVATE_NOTES, violationId), {
           violationId,
           officerId: officerUid,
-          reviewNotes: String(payload.optionalNotes).trim(),
+          reviewNotes: cleanNote,
           updatedAt: serverTimestamp(),
         })
+        await setDoc(
+          doc(db, COLS.VIOLATION_PRIVATE_NOTES, violationId, 'entries', entryId),
+          {
+            entryId,
+            violationId,
+            officerId: officerUid,
+            officerName: officerUser.fullName || 'Traffic Officer',
+            action: 'Initial Field Note',
+            reviewNotes: cleanNote,
+            createdAt: serverTimestamp(),
+          }
+        )
       }
 
       await writeActivityAndNotification(db, {
         actorId: officerUid,
-        actorRole: 'officer',
+        actorRole: 'official',
         actorName: officerUser.fullName,
         action: 'Manual Violation Reported',
         targetId: violationId,
@@ -1603,9 +1636,9 @@ export const firebaseDashboardProvider = {
         return { success: false, error: 'Unauthorized: Admin access required.' }
       }
       const db = requireDb()
-      const officerSnap = await getDoc(doc(db, COLS.USERS, officerId))
-      if (!officerSnap.exists() || normalizeRoleKey(officerSnap.data().role) !== 'officer') {
-        return { success: false, error: 'Selected Traffic Officer account not found.' }
+      const officerSnap = await getDoc(getUserDocRef(db, 'official', officerId))
+      if (!officerSnap.exists() || normalizeRoleKey(officerSnap.data().role) !== 'official') {
+        return { success: false, error: 'Selected Traffic Official account not found.' }
       }
       const officer = mapUserDoc(officerSnap)
 
@@ -1661,7 +1694,7 @@ export const firebaseDashboardProvider = {
     try {
       const db = requireDb()
       const scoped = await fetchScopedCollections(db, {
-        roleKey: 'officer',
+        roleKey: 'official',
         uid: userId,
       })
       const officerProfile =
@@ -1746,8 +1779,8 @@ export const firebaseDashboardProvider = {
     actingUser
   ) {
     try {
-      if (actingUser?.roleKey !== 'officer') {
-        return { success: false, error: 'Unauthorized: Officer access required.' }
+      if (actingUser?.roleKey !== 'official') {
+        return { success: false, error: 'Unauthorized: Official access required.' }
       }
       const db = requireDb()
       const uid = actingUser.uid || actingUser.id
@@ -1770,15 +1803,29 @@ export const firebaseDashboardProvider = {
           updatedAt: serverTimestamp(),
         })
         if (String(reviewNotes || '').trim()) {
+          const cleanNote = String(reviewNotes).trim()
+          const entryId = generateId('NTE')
           tx.set(
             doc(db, COLS.VIOLATION_PRIVATE_NOTES, violationId),
             {
               violationId,
               officerId: uid,
-              reviewNotes: String(reviewNotes).trim(),
+              reviewNotes: cleanNote,
               updatedAt: serverTimestamp(),
             },
             { merge: true }
+          )
+          tx.set(
+            doc(db, COLS.VIOLATION_PRIVATE_NOTES, violationId, 'entries', entryId),
+            {
+              entryId,
+              violationId,
+              officerId: uid,
+              officerName: actingUser.fullName || 'Traffic Officer',
+              action: 'Marked Under Review',
+              reviewNotes: cleanNote,
+              createdAt: serverTimestamp(),
+            }
           )
         }
       })
@@ -1790,6 +1837,57 @@ export const firebaseDashboardProvider = {
       }
     } catch (error) {
       return { success: false, error: mapFirestoreError(error) }
+    }
+  },
+
+  async getViolationInvestigationHistory(violationId, actingUser) {
+    try {
+      if (!actingUser || !['admin', 'official'].includes(actingUser.roleKey)) {
+        return {
+          success: false,
+          error:
+            'Unauthorized: internal investigation notes are restricted to Administrators and Officials.',
+          data: { latestNote: null, entries: [] },
+        }
+      }
+      const db = requireDb()
+      const [summarySnap, entriesSnap] = await Promise.all([
+        getDoc(doc(db, COLS.VIOLATION_PRIVATE_NOTES, violationId)),
+        getDocs(
+          query(
+            collection(db, COLS.VIOLATION_PRIVATE_NOTES, violationId, 'entries'),
+            orderBy('createdAt', 'desc'),
+            limit(50)
+          )
+        ),
+      ])
+
+      const latestNote = summarySnap.exists()
+        ? {
+            ...summarySnap.data(),
+            updatedAt: timestampToLabel(summarySnap.data().updatedAt),
+          }
+        : null
+
+      const entries = entriesSnap.docs.map((dSnap) => {
+        const d = dSnap.data()
+        return {
+          ...d,
+          id: d.entryId || dSnap.id,
+          createdAt: timestampToLabel(d.createdAt) || '',
+        }
+      })
+
+      return {
+        success: true,
+        data: { latestNote, entries },
+      }
+    } catch (error) {
+      return {
+        success: false,
+        error: mapFirestoreError(error),
+        data: { latestNote: null, entries: [] },
+      }
     }
   },
 
@@ -1833,10 +1931,10 @@ export const firebaseDashboardProvider = {
     actingUser,
   }) {
     try {
-      if (actingUser?.roleKey !== 'officer') {
+      if (actingUser?.roleKey !== 'official') {
         return {
           success: false,
-          error: 'Only authorized Traffic Officers can review violation cases.',
+          error: 'Only authorized Traffic Officials can review violation cases.',
         }
       }
       const db = requireDb()
@@ -1871,6 +1969,8 @@ export const firebaseDashboardProvider = {
               target.fineAmountSnapshot ?? target.fineAmount ?? 0
             )
             const challanNumber = `STMS-${getCurrentYear()}-${String(Date.now()).slice(-6)}`
+            const issuedIsoDate = getTodayIsoDate()
+            const computedDueAt = addDaysToIsoDate(issuedIsoDate, 15)
             createdChallan = {
               challanId: deterministicChallanId,
               challanNumber,
@@ -1885,7 +1985,7 @@ export const firebaseDashboardProvider = {
               fineAmount: snapshotAmount,
               status: 'Pending Payment',
               issuedAt: serverTimestamp(),
-              dueAt: '',
+              dueAt: computedDueAt,
               createdBy: uid,
               cancellationReason: '',
               cancelledAt: null,
@@ -1913,17 +2013,31 @@ export const firebaseDashboardProvider = {
           updatedAt: serverTimestamp(),
         })
 
-        // Store internal officer notes separately from citizen-readable violation doc
+        // Store internal officer notes separately + append immutable investigation entry
         if (String(reviewNotes || '').trim()) {
+          const cleanNote = String(reviewNotes).trim()
+          const entryId = generateId('NTE')
           tx.set(
             doc(db, COLS.VIOLATION_PRIVATE_NOTES, violationId),
             {
               violationId,
               officerId: uid,
-              reviewNotes: String(reviewNotes).trim(),
+              reviewNotes: cleanNote,
               updatedAt: serverTimestamp(),
             },
             { merge: true }
+          )
+          tx.set(
+            doc(db, COLS.VIOLATION_PRIVATE_NOTES, violationId, 'entries', entryId),
+            {
+              entryId,
+              violationId,
+              officerId: uid,
+              officerName: actingUser.fullName || 'Traffic Officer',
+              action: `Final Decision: ${decision}`,
+              reviewNotes: cleanNote,
+              createdAt: serverTimestamp(),
+            }
           )
         }
 
@@ -1932,7 +2046,7 @@ export const firebaseDashboardProvider = {
 
       await writeActivityAndNotification(db, {
         actorId: uid,
-        actorRole: 'officer',
+        actorRole: 'official',
         actorName: actingUser.fullName,
         action: decision === 'Approved' ? 'Violation Approved' : 'Violation Rejected',
         targetId: violationId,
@@ -2687,7 +2801,7 @@ export const firebaseDashboardProvider = {
 
       const chSnap = await getDoc(doc(db, COLS.CHALLANS, payment.challanId))
       const challan = chSnap.exists() ? mapChallanDoc(chSnap) : null
-      const ownerSnap = await getDoc(doc(db, COLS.USERS, payment.ownerId))
+      const ownerSnap = await getDoc(getUserDocRef(db, 'citizen', payment.ownerId))
       const ownerName = ownerSnap.exists() ? ownerSnap.data().name : 'Citizen Owner'
 
       return {

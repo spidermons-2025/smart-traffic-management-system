@@ -253,6 +253,8 @@ export function validateManualViolationForm({
   violationDate,
   violationTime,
   location,
+  latitude,
+  longitude,
   description,
   evidenceType,
 }) {
@@ -276,6 +278,22 @@ export function validateManualViolationForm({
     errors.location = 'Location / intersection is required.'
   } else if (cleanLocation.length < 3) {
     errors.location = 'Location must be at least 3 characters.'
+  }
+
+  const hasLat = latitude !== '' && latitude !== null && latitude !== undefined
+  const hasLng = longitude !== '' && longitude !== null && longitude !== undefined
+  if (hasLat !== hasLng) {
+    errors.latitude = 'Provide both latitude and longitude together, or leave both blank.'
+    errors.longitude = 'Provide both latitude and longitude together, or leave both blank.'
+  } else if (hasLat && hasLng) {
+    const latNum = Number(latitude)
+    const lngNum = Number(longitude)
+    if (!Number.isFinite(latNum) || latNum < -90 || latNum > 90) {
+      errors.latitude = 'Latitude must be a valid number between -90 and 90.'
+    }
+    if (!Number.isFinite(lngNum) || lngNum < -180 || lngNum > 180) {
+      errors.longitude = 'Longitude must be a valid number between -180 and 180.'
+    }
   }
 
   const cleanDescription = String(description || '').trim()

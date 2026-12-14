@@ -1,53 +1,37 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model
+// Assumed Data Model (3-Role Nested Firestore Hierarchy)
 // ===============================================================
 //
 // This security rules file assumes the following data structures for the
 // Smart Traffic Violation & Road Safety Management System:
 //
 // Collection: users
+// Document ID: {roleType} ('admin' | 'official' | 'citizen') - role anchor docs
+//
+// Collection: users/admin/users
+// Document ID: {uid} (Firebase Auth UID)
+// Collection: users/official/users
+// Document ID: {uid} (Firebase Auth UID)
+// Collection: users/citizen/users
 // Document ID: {uid} (Firebase Auth UID)
 // Fields:
 //   - uid: string (required, immutable, == uid) - Firebase Auth UID
 //   - name: string (required, 1..100 chars) - Full display name
 //   - email: string (required, valid email, <= 254 chars) - User email
-//   - phone: string (optional on legacy/admin-seeded officer docs, required on client signup, <= 30 chars)
-//   - role: string (required, immutable on client updates, enum: 'citizen' | 'officer' | 'admin')
+//   - phone: string (optional on pre-seeded official/admin docs, required on citizen signup, <= 30 chars)
+//   - role: string (required, immutable on client updates, enum: 'citizen' | 'official' | 'admin')
 //   - accountStatus: string (required, enum: 'active' | 'inactive' | 'suspended')
-//   - assignedZone: string | null (optional, <= 100 chars) - Officer enforcement zone
-//   - badgeNumber: string | null (optional, <= 50 chars) - Officer badge identifier
-//   - shift: string | null (optional, <= 50 chars) - Officer duty shift
+//   - assignedZone: string | null (optional, <= 100 chars) - Official enforcement zone
+//   - badgeNumber: string | null (optional, <= 50 chars) - Official badge identifier
+//   - shift: string | null (optional, <= 50 chars) - Official duty shift
 //   - address: string | null (optional, <= 300 chars) - Postal address
 //   - emailVerified: bool (optional) - Email verification flag
 //   - createdAt: timestamp (optional on pre-seeded docs, immutable when present)
 //   - updatedAt: timestamp (required on writes)
 //
-// Collection: vehicles
-// Document ID: {vehicleId}
-// Fields:
-//   - vehicleId: string (required, immutable, == vehicleId, 1..64 chars)
-//   - ownerId: string (required, immutable, 1..128 chars) - Citizen owner UID
-//   - registrationNumber: string (required, 4..20 chars)
-//   - normalizedRegistrationNumber: string (required, 4..20 chars)
-//   - vehicleType: string (required, enum: 'Motorcycle' | 'Scooter' | 'Car' | 'Bus' | 'Truck' | 'Other')
-//   - manufacturer: string (required, 2..50 chars)
-//   - model: string (required, 1..60 chars)
-//   - color: string (required, 2..30 chars)
-//   - fuelType: string (required, enum: 'Petrol' | 'Diesel' | 'Electric' | 'CNG' | 'Hybrid' | 'Other')
-//   - registrationDate: string (required, YYYY-MM-DD)
-//   - status: string (required, enum: 'Pending Verification' | 'Verified' | 'Rejected' | 'Suspended')
-//   - rejectionReason: string (optional, <= 300 chars; >= 5 chars when Rejected)
-//   - verifiedAt: timestamp | null (optional)
-//   - verifiedBy: string | null (optional, <= 128 chars)
-//   - insuranceStatus: string (optional, <= 50 chars)
-//   - pucStatus: string (optional, <= 50 chars)
-//   - isDemonstrationData: bool (optional)
-//   - createdAt: timestamp (required, immutable)
-//   - updatedAt: timestamp (required)
-//
-// Collection: violationTypes
+// Collection: users/admin/violationTypes
 // Document ID: {violationTypeId}
 // Fields:
 //   - violationTypeId: string (required, immutable, == violationTypeId, 1..64 chars)
@@ -63,7 +47,20 @@ rules_version = '2';
 //   - createdAt: timestamp (required, immutable)
 //   - updatedAt: timestamp (required)
 //
-// Collection: violations
+// Collection: users/admin/activities
+// Document ID: {activityId}
+// Fields:
+//   - activityId: string (required, == activityId, 1..64 chars)
+//   - actorId: string (required, 1..128 chars)
+//   - actorRole: string (required, enum: 'admin' | 'official' | 'citizen')
+//   - actorName: string (required, <= 100 chars)
+//   - action: string (required, 1..100 chars)
+//   - targetId: string (required, <= 64 chars)
+//   - targetType: string (required, <= 80 chars)
+//   - description: string (required, 1..500 chars)
+//   - createdAt: timestamp (required)
+//
+// Collection: users/official/violations
 // Document ID: {violationId}
 // Fields:
 //   - violationId: string (required, immutable, == violationId, 1..64 chars)
@@ -96,7 +93,7 @@ rules_version = '2';
 //   - createdAt: timestamp (required, immutable)
 //   - updatedAt: timestamp (required)
 //
-// Collection: violationPrivateNotes
+// Collection: users/official/violationPrivateNotes
 // Document ID: {violationId}
 // Fields:
 //   - violationId: string (required, immutable, == violationId, 1..64 chars)
@@ -104,7 +101,18 @@ rules_version = '2';
 //   - reviewNotes: string (required, 1..2000 chars)
 //   - updatedAt: timestamp (required)
 //
-// Collection: challans
+// Subcollection: users/official/violationPrivateNotes/{violationId}/entries
+// Document ID: {entryId}
+// Fields:
+//   - entryId: string (required, immutable, == entryId, 1..64 chars)
+//   - violationId: string (required, immutable, == violationId, 1..64 chars)
+//   - officerId: string (required, 1..128 chars)
+//   - officerName: string (required, 1..100 chars)
+//   - action: string (required, 1..60 chars)
+//   - reviewNotes: string (required, 1..2000 chars)
+//   - createdAt: timestamp (required, immutable)
+//
+// Collection: users/official/challans
 // Document ID: {challanId} (must equal 'CHL-' + violationId)
 // Fields:
 //   - challanId: string (required, immutable, == challanId, 1..64 chars)
@@ -131,7 +139,30 @@ rules_version = '2';
 //   - createdAt: timestamp (required, immutable)
 //   - updatedAt: timestamp (required)
 //
-// Collection: payments
+// Collection: users/citizen/vehicles
+// Document ID: {vehicleId}
+// Fields:
+//   - vehicleId: string (required, immutable, == vehicleId, 1..64 chars)
+//   - ownerId: string (required, immutable, 1..128 chars) - Citizen owner UID
+//   - registrationNumber: string (required, 4..20 chars)
+//   - normalizedRegistrationNumber: string (required, 4..20 chars)
+//   - vehicleType: string (required, enum: 'Motorcycle' | 'Scooter' | 'Car' | 'Bus' | 'Truck' | 'Other')
+//   - manufacturer: string (required, 2..50 chars)
+//   - model: string (required, 1..60 chars)
+//   - color: string (required, 2..30 chars)
+//   - fuelType: string (required, enum: 'Petrol' | 'Diesel' | 'Electric' | 'CNG' | 'Hybrid' | 'Other')
+//   - registrationDate: string (required, YYYY-MM-DD)
+//   - status: string (required, enum: 'Pending Verification' | 'Verified' | 'Rejected' | 'Suspended')
+//   - rejectionReason: string (optional, <= 300 chars; >= 5 chars when Rejected)
+//   - verifiedAt: timestamp | null (optional)
+//   - verifiedBy: string | null (optional, <= 128 chars)
+//   - insuranceStatus: string (optional, <= 50 chars)
+//   - pucStatus: string (optional, <= 50 chars)
+//   - isDemonstrationData: bool (optional)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: users/citizen/payments
 // Document ID: {paymentId}
 // Fields:
 //   - paymentId: string (required, immutable, == paymentId, 1..64 chars)
@@ -150,7 +181,7 @@ rules_version = '2';
 //   - demoOnly: bool (required, == true)
 //   - isDemonstrationData: bool (optional)
 //
-// Collection: notifications
+// Collection: users/citizen/notifications
 // Document ID: {notificationId}
 // Fields:
 //   - notificationId: string (required, immutable, == notificationId, 1..64 chars)
@@ -160,19 +191,6 @@ rules_version = '2';
 //   - type: string (required, enum: 'info' | 'success' | 'warning' | 'error')
 //   - read: bool (required)
 //   - createdAt: timestamp (required, immutable)
-//
-// Collection: activities
-// Document ID: {activityId}
-// Fields:
-//   - activityId: string (required, == activityId, 1..64 chars)
-//   - actorId: string (required, 1..128 chars)
-//   - actorRole: string (required, enum: 'admin' | 'officer' | 'citizen')
-//   - actorName: string (required, <= 100 chars)
-//   - action: string (required, 1..100 chars)
-//   - targetId: string (required, <= 64 chars)
-//   - targetType: string (required, <= 80 chars)
-//   - description: string (required, 1..500 chars)
-//   - createdAt: timestamp (required)
 //
 // ===============================================================
 
@@ -187,35 +205,48 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function userDoc() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    function adminUserPath(uid) {
+      return /databases/$(database)/documents/users/admin/users/$(uid);
     }
 
-    function userExists() {
-      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    function officialUserPath(uid) {
+      return /databases/$(database)/documents/users/official/users/$(uid);
     }
 
-    function isActiveUser() {
-      return userExists() && userDoc().data.accountStatus == 'active';
+    function citizenUserPath(uid) {
+      return /databases/$(database)/documents/users/citizen/users/$(uid);
     }
 
     function isAdmin() {
-      return isActiveUser() && userDoc().data.role == 'admin';
+      return isSignedIn() &&
+             exists(adminUserPath(request.auth.uid)) &&
+             get(adminUserPath(request.auth.uid)).data.role == 'admin' &&
+             get(adminUserPath(request.auth.uid)).data.accountStatus == 'active';
     }
 
-    function isOfficer() {
-      return isActiveUser() && userDoc().data.role == 'officer';
+    function isOfficial() {
+      return isSignedIn() &&
+             exists(officialUserPath(request.auth.uid)) &&
+             get(officialUserPath(request.auth.uid)).data.role == 'official' &&
+             get(officialUserPath(request.auth.uid)).data.accountStatus == 'active';
     }
 
     function isCitizen() {
-      return isActiveUser() && userDoc().data.role == 'citizen';
+      return isSignedIn() &&
+             exists(citizenUserPath(request.auth.uid)) &&
+             get(citizenUserPath(request.auth.uid)).data.role == 'citizen' &&
+             get(citizenUserPath(request.auth.uid)).data.accountStatus == 'active';
+    }
+
+    function isActiveUser() {
+      return isAdmin() || isOfficial() || isCitizen();
     }
 
     function isOwner(ownerId) {
       return isSignedIn() && request.auth.uid == ownerId;
     }
 
-    function isOfficerRelatedToViolationData(vData) {
+    function isOfficialRelatedToViolationData(vData) {
       return vData.assignedOfficerId == request.auth.uid ||
              vData.createdByOfficerId == request.auth.uid ||
              vData.reviewedBy == request.auth.uid;
@@ -293,7 +324,7 @@ service cloud.firestore {
              isNonEmptyString(data.name, 1, 100) &&
              isValidEmail(data.email) &&
              isOptionalBoundedString(data, 'phone', 30) &&
-             data.role in ['citizen', 'officer', 'admin'] &&
+             data.role in ['citizen', 'official', 'admin'] &&
              data.accountStatus in ['active', 'inactive', 'suspended'] &&
              isOptionalNullableString(data, 'assignedZone', 100) &&
              isOptionalNullableString(data, 'badgeNumber', 50) &&
@@ -431,6 +462,26 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    function isValidViolationPrivateNoteEntry(data, violationId, entryId) {
+      return hasRequiredFields(data, [
+               'entryId', 'violationId', 'officerId', 'officerName',
+               'action', 'reviewNotes', 'createdAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'entryId', 'violationId', 'officerId', 'officerName',
+               'action', 'reviewNotes', 'createdAt'
+             ]) &&
+             isNonEmptyString(data.entryId, 1, 64) &&
+             data.entryId == entryId &&
+             isNonEmptyString(data.violationId, 1, 64) &&
+             data.violationId == violationId &&
+             isNonEmptyString(data.officerId, 1, 128) &&
+             isNonEmptyString(data.officerName, 1, 100) &&
+             isNonEmptyString(data.action, 1, 60) &&
+             isNonEmptyString(data.reviewNotes, 1, 2000) &&
+             data.createdAt is timestamp;
+    }
+
     function isValidChallan(data, challanId) {
       return hasRequiredFields(data, [
                'challanId', 'challanNumber', 'violationId', 'vehicleId',
@@ -534,7 +585,7 @@ service cloud.firestore {
              isNonEmptyString(data.activityId, 1, 64) &&
              data.activityId == activityId &&
              isNonEmptyString(data.actorId, 1, 128) &&
-             data.actorRole in ['admin', 'officer', 'citizen'] &&
+             data.actorRole in ['admin', 'official', 'citizen'] &&
              isBoundedString(data.actorName, 100) &&
              isNonEmptyString(data.action, 1, 100) &&
              isBoundedString(data.targetId, 64) &&
@@ -544,13 +595,78 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // Collection Rules
+    // Collection Rules (3-Role Nested Hierarchy)
     // ===============================================================
 
-    // Users collection (contains PII: email, phone, address)
-    match /users/{uid} {
-      allow get: if isOwner(uid) || isAdmin() || (isOfficer() && resource.data.role == 'officer');
-      allow list: if isAdmin() || (isOfficer() && resource.data.role == 'officer');
+    // 1. Root role anchor documents (users/admin, users/official, users/citizen)
+    match /users/{roleType} {
+      allow read: if isActiveUser();
+      allow write: if false;
+    }
+
+    // 2a. Nested Admin user profiles (contains PII)
+    match /users/admin/users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if false;
+
+      allow update: if isOwner(uid) &&
+                       isAdmin() &&
+                       isValidUser(request.resource.data, uid) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'name', 'phone', 'address', 'updatedAt'
+                       ]) &&
+                       request.resource.data.uid == resource.data.uid &&
+                       request.resource.data.role == resource.data.role &&
+                       request.resource.data.role == 'admin' &&
+                       request.resource.data.accountStatus == resource.data.accountStatus &&
+                       request.resource.data.email == resource.data.email &&
+                       (!('emailVerified' in resource.data) || request.resource.data.emailVerified == resource.data.emailVerified) &&
+                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+                       request.resource.data.updatedAt is timestamp;
+
+      allow delete: if false;
+    }
+
+    // 2b. Nested Official user profiles (contains PII; readable by officials and admins)
+    match /users/official/users/{uid} {
+      allow read: if isOwner(uid) || isAdmin() || isOfficial();
+      allow create: if false;
+
+      allow update: if (isOwner(uid) &&
+                        isOfficial() &&
+                        resource.data.role == 'official' &&
+                        isValidUser(request.resource.data, uid) &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'name', 'phone', 'address', 'updatedAt'
+                        ]) &&
+                        request.resource.data.role == 'official' &&
+                        request.resource.data.role == resource.data.role &&
+                        request.resource.data.uid == resource.data.uid &&
+                        request.resource.data.accountStatus == resource.data.accountStatus &&
+                        request.resource.data.email == resource.data.email &&
+                        (!('emailVerified' in resource.data) || request.resource.data.emailVerified == resource.data.emailVerified) &&
+                        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+                        request.resource.data.updatedAt is timestamp) ||
+                       (isAdmin() &&
+                        resource.data.role == 'official' &&
+                        isValidUser(request.resource.data, uid) &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'assignedZone', 'badgeNumber', 'shift', 'accountStatus', 'updatedAt'
+                        ]) &&
+                        request.resource.data.role == 'official' &&
+                        request.resource.data.role == resource.data.role &&
+                        request.resource.data.uid == resource.data.uid &&
+                        request.resource.data.email == resource.data.email &&
+                        (!('emailVerified' in resource.data) || request.resource.data.emailVerified == resource.data.emailVerified) &&
+                        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+                        request.resource.data.updatedAt is timestamp);
+
+      allow delete: if false;
+    }
+
+    // 2c. Nested Citizen user profiles (contains PII)
+    match /users/citizen/users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
 
       // Self-registration strictly creates an active 'citizen' profile
       allow create: if isSignedIn() &&
@@ -564,74 +680,31 @@ service cloud.firestore {
                        request.resource.data.uid == request.auth.uid &&
                        request.resource.data.role == 'citizen' &&
                        request.resource.data.accountStatus == 'active' &&
+                       request.resource.data.emailVerified == request.auth.token.get('email_verified', false) &&
                        request.resource.data.createdAt is timestamp &&
                        request.resource.data.updatedAt is timestamp;
 
-      // Active owners may update only safe profile fields; Admins may update only officer operational metadata
-      allow update: if (isActiveUser() &&
-                        isOwner(uid) &&
-                        isValidUser(request.resource.data, uid) &&
-                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                          'name', 'phone', 'address', 'emailVerified', 'updatedAt'
-                        ]) &&
-                        request.resource.data.role == resource.data.role &&
-                        request.resource.data.uid == resource.data.uid &&
-                        request.resource.data.accountStatus == resource.data.accountStatus &&
-                        request.resource.data.email == resource.data.email &&
-                        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
-                        request.resource.data.updatedAt is timestamp) ||
-                       (isAdmin() &&
-                        resource.data.role == 'officer' &&
-                        isValidUser(request.resource.data, uid) &&
-                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                          'assignedZone', 'badgeNumber', 'shift', 'accountStatus', 'updatedAt'
-                        ]) &&
-                        request.resource.data.role == resource.data.role &&
-                        request.resource.data.uid == resource.data.uid &&
-                        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
-                        request.resource.data.updatedAt is timestamp);
+      // Active citizen owner may update only safe profile fields
+      allow update: if isCitizen() &&
+                       isOwner(uid) &&
+                       isValidUser(request.resource.data, uid) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'name', 'phone', 'address', 'updatedAt'
+                       ]) &&
+                       request.resource.data.role == 'citizen' &&
+                       request.resource.data.role == resource.data.role &&
+                       request.resource.data.uid == resource.data.uid &&
+                       request.resource.data.accountStatus == resource.data.accountStatus &&
+                       request.resource.data.email == resource.data.email &&
+                       (!('emailVerified' in resource.data) || request.resource.data.emailVerified == resource.data.emailVerified) &&
+                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+                       request.resource.data.updatedAt is timestamp;
 
       allow delete: if false;
     }
 
-    // Vehicles registry
-    match /vehicles/{vehicleId} {
-      allow read: if isAdmin() || isOfficer() || (isCitizen() && isOwner(resource.data.ownerId));
-
-      allow create: if isCitizen() &&
-                       isValidVehicle(request.resource.data, vehicleId) &&
-                       request.resource.data.vehicleId == vehicleId &&
-                       request.resource.data.ownerId == request.auth.uid &&
-                       request.resource.data.status == 'Pending Verification' &&
-                       (!('verifiedAt' in request.resource.data) || request.resource.data.verifiedAt == null) &&
-                       (!('verifiedBy' in request.resource.data) || request.resource.data.verifiedBy == null) &&
-                       (!('rejectionReason' in request.resource.data) || request.resource.data.rejectionReason == '');
-
-      allow update: if (isAdmin() &&
-                        isValidVehicle(request.resource.data, vehicleId) &&
-                        areImmutableFieldsUnchanged(['vehicleId', 'ownerId', 'createdAt']) &&
-                        (request.resource.data.status != 'Rejected' ||
-                         ('rejectionReason' in request.resource.data &&
-                          isNonEmptyString(request.resource.data.rejectionReason, 5, 300)))) ||
-                       (isCitizen() &&
-                        isOwner(resource.data.ownerId) &&
-                        isValidVehicle(request.resource.data, vehicleId) &&
-                        resource.data.status == 'Pending Verification' &&
-                        request.resource.data.ownerId == resource.data.ownerId &&
-                        request.resource.data.status == 'Pending Verification' &&
-                        request.resource.data.vehicleId == resource.data.vehicleId &&
-                        areImmutableFieldsUnchanged([
-                          'vehicleId', 'ownerId', 'status', 'verifiedAt',
-                          'verifiedBy', 'rejectionReason', 'createdAt'
-                        ]));
-
-      allow delete: if isCitizen() &&
-                       isOwner(resource.data.ownerId) &&
-                       resource.data.status == 'Pending Verification';
-    }
-
-    // Violation types catalog
-    match /violationTypes/{violationTypeId} {
+    // 3a. Violation types catalog (under users/admin)
+    match /users/admin/violationTypes/{violationTypeId} {
       allow read: if isActiveUser();
 
       allow create: if isAdmin() &&
@@ -644,14 +717,28 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Traffic violations queue
-    match /violations/{violationId} {
+    // 3b. Append-only audit activities (under users/admin)
+    match /users/admin/activities/{activityId} {
+      allow read: if isAdmin() || (isActiveUser() && resource.data.actorId == request.auth.uid);
+
+      allow create: if isActiveUser() &&
+                       isValidActivity(request.resource.data, activityId) &&
+                       request.resource.data.actorId == request.auth.uid &&
+                       ((isAdmin() && request.resource.data.actorRole == 'admin') ||
+                        (isOfficial() && request.resource.data.actorRole == 'official') ||
+                        (isCitizen() && request.resource.data.actorRole == 'citizen'));
+
+      allow update, delete: if false;
+    }
+
+    // 4a. Traffic violations queue (under users/official)
+    match /users/official/violations/{violationId} {
       allow read: if isAdmin() ||
-                     (isOfficer() && isOfficerRelatedToViolationData(resource.data)) ||
+                     (isOfficial() && isOfficialRelatedToViolationData(resource.data)) ||
                      (isCitizen() && isOwner(resource.data.ownerId));
 
-      // Only officers submit manual violations; self-assignment and pre-approval are forbidden
-      allow create: if isOfficer() &&
+      // Only officials submit manual violations; self-assignment and pre-approval are forbidden
+      allow create: if isOfficial() &&
                        isValidViolation(request.resource.data, violationId) &&
                        request.resource.data.violationId == violationId &&
                        request.resource.data.createdByOfficerId == request.auth.uid &&
@@ -660,7 +747,7 @@ service cloud.firestore {
                        request.resource.data.reviewedBy == null &&
                        request.resource.data.reviewedAt == null;
 
-      // Admins assign/reassign non-finalized cases; assigned non-creator officers review & finalize
+      // Admins assign/reassign non-finalized cases; assigned non-creator officials review & finalize
       allow update: if (isAdmin() &&
                         !(resource.data.reviewStatus in ['Approved', 'Rejected', 'Challan Issued']) &&
                         isValidViolation(request.resource.data, violationId) &&
@@ -670,8 +757,10 @@ service cloud.firestore {
                         request.resource.data.reviewStatus in ['Pending Review', 'Assigned', 'Under Review'] &&
                         (request.resource.data.assignedOfficerId == null ||
                          (request.resource.data.assignedOfficerId != resource.data.createdByOfficerId &&
-                          get(/databases/$(database)/documents/users/$(request.resource.data.assignedOfficerId)).data.role == 'officer'))) ||
-                       (isOfficer() &&
+                          existsAfter(/databases/$(database)/documents/users/official/users/$(request.resource.data.assignedOfficerId)) &&
+                          getAfter(/databases/$(database)/documents/users/official/users/$(request.resource.data.assignedOfficerId)).data.role == 'official' &&
+                          getAfter(/databases/$(database)/documents/users/official/users/$(request.resource.data.assignedOfficerId)).data.accountStatus == 'active'))) ||
+                       (isOfficial() &&
                         isValidViolation(request.resource.data, violationId) &&
                         resource.data.assignedOfficerId == request.auth.uid &&
                         resource.data.createdByOfficerId != request.auth.uid &&
@@ -695,53 +784,74 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Internal officer review notes (never citizen-readable)
-    match /violationPrivateNotes/{violationId} {
+    // 4b. Internal official review notes (under users/official, never citizen-readable)
+    match /users/official/violationPrivateNotes/{violationId} {
       allow read: if isAdmin() ||
-                     (isOfficer() &&
-                      exists(/databases/$(database)/documents/violations/$(violationId)) &&
-                      isOfficerRelatedToViolationData(
-                        get(/databases/$(database)/documents/violations/$(violationId)).data
+                     (isOfficial() &&
+                      exists(/databases/$(database)/documents/users/official/violations/$(violationId)) &&
+                      isOfficialRelatedToViolationData(
+                        get(/databases/$(database)/documents/users/official/violations/$(violationId)).data
                       ));
 
       allow create: if isValidViolationPrivateNote(request.resource.data, violationId) &&
                        (isAdmin() ||
-                        (isOfficer() &&
+                        (isOfficial() &&
                          request.resource.data.officerId == request.auth.uid &&
-                         existsAfter(/databases/$(database)/documents/violations/$(violationId)) &&
-                         isOfficerRelatedToViolationData(
-                           getAfter(/databases/$(database)/documents/violations/$(violationId)).data
+                         existsAfter(/databases/$(database)/documents/users/official/violations/$(violationId)) &&
+                         isOfficialRelatedToViolationData(
+                           getAfter(/databases/$(database)/documents/users/official/violations/$(violationId)).data
                          )));
 
       allow update: if isValidViolationPrivateNote(request.resource.data, violationId) &&
                        areImmutableFieldsUnchanged(['violationId']) &&
                        (isAdmin() ||
-                        (isOfficer() &&
+                        (isOfficial() &&
                          request.resource.data.officerId == request.auth.uid &&
-                         existsAfter(/databases/$(database)/documents/violations/$(violationId)) &&
-                         isOfficerRelatedToViolationData(
-                           getAfter(/databases/$(database)/documents/violations/$(violationId)).data
+                         existsAfter(/databases/$(database)/documents/users/official/violations/$(violationId)) &&
+                         isOfficialRelatedToViolationData(
+                           getAfter(/databases/$(database)/documents/users/official/violations/$(violationId)).data
                          )));
 
       allow delete: if false;
+
+      // Append-only investigation note history entries (never citizen-readable)
+      match /entries/{entryId} {
+        allow read: if isAdmin() ||
+                       (isOfficial() &&
+                        exists(/databases/$(database)/documents/users/official/violations/$(violationId)) &&
+                        isOfficialRelatedToViolationData(
+                          get(/databases/$(database)/documents/users/official/violations/$(violationId)).data
+                        ));
+
+        allow create: if isValidViolationPrivateNoteEntry(request.resource.data, violationId, entryId) &&
+                         (isAdmin() ||
+                          (isOfficial() &&
+                           request.resource.data.officerId == request.auth.uid &&
+                           existsAfter(/databases/$(database)/documents/users/official/violations/$(violationId)) &&
+                           isOfficialRelatedToViolationData(
+                             getAfter(/databases/$(database)/documents/users/official/violations/$(violationId)).data
+                           )));
+
+        allow update, delete: if false;
+      }
     }
 
-    // E-Challans (1-to-1 deterministic CHL-{violationId} locked to approved violation)
-    match /challans/{challanId} {
+    // 4c. E-Challans (under users/official; 1-to-1 deterministic CHL-{violationId} locked to approved violation)
+    match /users/official/challans/{challanId} {
       allow read: if isAdmin() ||
                      (isCitizen() && isOwner(resource.data.ownerId)) ||
-                     (isOfficer() && (
+                     (isOfficial() && (
                        resource.data.createdBy == request.auth.uid ||
-                       (exists(/databases/$(database)/documents/violations/$(resource.data.violationId)) &&
-                        isOfficerRelatedToViolationData(
-                          get(/databases/$(database)/documents/violations/$(resource.data.violationId)).data
+                       (exists(/databases/$(database)/documents/users/official/violations/$(resource.data.violationId)) &&
+                        isOfficialRelatedToViolationData(
+                          get(/databases/$(database)/documents/users/official/violations/$(resource.data.violationId)).data
                         ))
                      ));
 
-      allow create: if isOfficer() &&
+      allow create: if isOfficial() &&
                        isValidChallan(request.resource.data, challanId) &&
                        challanId == ('CHL-' + request.resource.data.violationId) &&
-                       !exists(/databases/$(database)/documents/challans/$(challanId)) &&
+                       !exists(/databases/$(database)/documents/users/official/challans/$(challanId)) &&
                        request.resource.data.challanId == challanId &&
                        request.resource.data.status == 'Pending Payment' &&
                        request.resource.data.createdBy == request.auth.uid &&
@@ -750,11 +860,13 @@ service cloud.firestore {
                        (!('cancelledBy' in request.resource.data) || request.resource.data.cancelledBy == null) &&
                        request.resource.data.paidAt == null &&
                        request.resource.data.paymentId == null &&
-                       getAfter(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.reviewStatus == 'Approved' &&
-                       getAfter(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.assignedOfficerId == request.auth.uid &&
-                       request.resource.data.vehicleId == get(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.vehicleId &&
-                       request.resource.data.fineAmount == get(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.fineAmountSnapshot &&
-                       request.resource.data.ownerId == get(/databases/$(database)/documents/violations/$(request.resource.data.violationId)).data.ownerId;
+                       existsAfter(/databases/$(database)/documents/users/official/violations/$(request.resource.data.violationId)) &&
+                       getAfter(/databases/$(database)/documents/users/official/violations/$(request.resource.data.violationId)).data.reviewStatus == 'Approved' &&
+                       getAfter(/databases/$(database)/documents/users/official/violations/$(request.resource.data.violationId)).data.assignedOfficerId == request.auth.uid &&
+                       exists(/databases/$(database)/documents/users/official/violations/$(request.resource.data.violationId)) &&
+                       request.resource.data.vehicleId == get(/databases/$(database)/documents/users/official/violations/$(request.resource.data.violationId)).data.vehicleId &&
+                       request.resource.data.fineAmount == get(/databases/$(database)/documents/users/official/violations/$(request.resource.data.violationId)).data.fineAmountSnapshot &&
+                       request.resource.data.ownerId == get(/databases/$(database)/documents/users/official/violations/$(request.resource.data.violationId)).data.ownerId;
 
       allow update: if (isAdmin() &&
                         isValidChallan(request.resource.data, challanId) &&
@@ -793,16 +905,53 @@ service cloud.firestore {
                           'ownerId', 'fineAmount', 'createdBy', 'issuedAt',
                           'createdAt', 'cancellationReason', 'cancelledAt'
                         ]) &&
-                        getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.paymentStatus == 'Successful' &&
-                        getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.ownerId == request.auth.uid &&
-                        getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.challanId == challanId &&
-                        getAfter(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.amount == resource.data.fineAmount);
+                        existsAfter(/databases/$(database)/documents/users/citizen/payments/$(request.resource.data.paymentId)) &&
+                        getAfter(/databases/$(database)/documents/users/citizen/payments/$(request.resource.data.paymentId)).data.paymentStatus == 'Successful' &&
+                        getAfter(/databases/$(database)/documents/users/citizen/payments/$(request.resource.data.paymentId)).data.ownerId == request.auth.uid &&
+                        getAfter(/databases/$(database)/documents/users/citizen/payments/$(request.resource.data.paymentId)).data.challanId == challanId &&
+                        getAfter(/databases/$(database)/documents/users/citizen/payments/$(request.resource.data.paymentId)).data.amount == resource.data.fineAmount);
 
       allow delete: if false;
     }
 
-    // Demo payments (strictly coupled to owned Pending Payment challan)
-    match /payments/{paymentId} {
+    // 5a. Vehicles registry (under users/citizen)
+    match /users/citizen/vehicles/{vehicleId} {
+      allow read: if isAdmin() || isOfficial() || (isCitizen() && isOwner(resource.data.ownerId));
+
+      allow create: if isCitizen() &&
+                       isValidVehicle(request.resource.data, vehicleId) &&
+                       request.resource.data.vehicleId == vehicleId &&
+                       request.resource.data.ownerId == request.auth.uid &&
+                       request.resource.data.status == 'Pending Verification' &&
+                       (!('verifiedAt' in request.resource.data) || request.resource.data.verifiedAt == null) &&
+                       (!('verifiedBy' in request.resource.data) || request.resource.data.verifiedBy == null) &&
+                       (!('rejectionReason' in request.resource.data) || request.resource.data.rejectionReason == '');
+
+      allow update: if (isAdmin() &&
+                        isValidVehicle(request.resource.data, vehicleId) &&
+                        areImmutableFieldsUnchanged(['vehicleId', 'ownerId', 'createdAt']) &&
+                        (request.resource.data.status != 'Rejected' ||
+                         ('rejectionReason' in request.resource.data &&
+                          isNonEmptyString(request.resource.data.rejectionReason, 5, 300)))) ||
+                       (isCitizen() &&
+                        isOwner(resource.data.ownerId) &&
+                        isValidVehicle(request.resource.data, vehicleId) &&
+                        resource.data.status == 'Pending Verification' &&
+                        request.resource.data.ownerId == resource.data.ownerId &&
+                        request.resource.data.status == 'Pending Verification' &&
+                        request.resource.data.vehicleId == resource.data.vehicleId &&
+                        areImmutableFieldsUnchanged([
+                          'vehicleId', 'ownerId', 'status', 'verifiedAt',
+                          'verifiedBy', 'rejectionReason', 'createdAt'
+                        ]));
+
+      allow delete: if isCitizen() &&
+                       isOwner(resource.data.ownerId) &&
+                       resource.data.status == 'Pending Verification';
+    }
+
+    // 5b. Demo payments (under users/citizen; strictly coupled to owned Pending Payment challan)
+    match /users/citizen/payments/{paymentId} {
       allow read: if isAdmin() || (isCitizen() && isOwner(resource.data.ownerId));
 
       allow create: if isCitizen() &&
@@ -814,9 +963,10 @@ service cloud.firestore {
                        request.resource.data.failureReason == null &&
                        request.resource.data.receiptNumber == null &&
                        request.resource.data.demoOnly == true &&
-                       get(/databases/$(database)/documents/challans/$(request.resource.data.challanId)).data.ownerId == request.auth.uid &&
-                       get(/databases/$(database)/documents/challans/$(request.resource.data.challanId)).data.status == 'Pending Payment' &&
-                       get(/databases/$(database)/documents/challans/$(request.resource.data.challanId)).data.fineAmount == request.resource.data.amount;
+                       exists(/databases/$(database)/documents/users/official/challans/$(request.resource.data.challanId)) &&
+                       get(/databases/$(database)/documents/users/official/challans/$(request.resource.data.challanId)).data.ownerId == request.auth.uid &&
+                       get(/databases/$(database)/documents/users/official/challans/$(request.resource.data.challanId)).data.status == 'Pending Payment' &&
+                       get(/databases/$(database)/documents/users/official/challans/$(request.resource.data.challanId)).data.fineAmount == request.resource.data.amount;
 
       allow update: if isCitizen() &&
                        isOwner(resource.data.ownerId) &&
@@ -839,8 +989,9 @@ service cloud.firestore {
                           request.resource.data.receiptNumber is string &&
                           request.resource.data.completedAt is timestamp &&
                           request.resource.data.failureReason == null &&
-                          getAfter(/databases/$(database)/documents/challans/$(resource.data.challanId)).data.status == 'Paid' &&
-                          getAfter(/databases/$(database)/documents/challans/$(resource.data.challanId)).data.paymentId == paymentId) ||
+                          existsAfter(/databases/$(database)/documents/users/official/challans/$(resource.data.challanId)) &&
+                          getAfter(/databases/$(database)/documents/users/official/challans/$(resource.data.challanId)).data.status == 'Paid' &&
+                          getAfter(/databases/$(database)/documents/users/official/challans/$(resource.data.challanId)).data.paymentId == paymentId) ||
                          (request.resource.data.paymentStatus == 'Failed' &&
                           request.resource.data.receiptNumber == null &&
                           request.resource.data.completedAt is timestamp)
@@ -849,33 +1000,20 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Per-user notifications
-    match /notifications/{notificationId} {
-      allow read: if isActiveUser() && isOwner(resource.data.userId);
+    // 5c. Per-user notifications (under users/citizen)
+    match /users/citizen/notifications/{notificationId} {
+      allow read: if isAdmin() || (isActiveUser() && resource.data.userId == request.auth.uid);
 
-      allow create: if (isAdmin() || isOfficer() || (isCitizen() && isOwner(request.resource.data.userId))) &&
+      allow create: if isActiveUser() &&
                        isValidNotification(request.resource.data, notificationId) &&
                        request.resource.data.read == false;
 
-      allow update: if isActiveUser() &&
-                       isOwner(resource.data.userId) &&
+      allow update: if (isAdmin() || (isActiveUser() && resource.data.userId == request.auth.uid)) &&
                        isValidNotification(request.resource.data, notificationId) &&
                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
                        request.resource.data.read == true;
 
       allow delete: if false;
-    }
-
-    // Append-only audit activities
-    match /activities/{activityId} {
-      allow read: if isAdmin();
-
-      allow create: if isActiveUser() &&
-                       isValidActivity(request.resource.data, activityId) &&
-                       request.resource.data.actorId == request.auth.uid &&
-                       request.resource.data.actorRole == userDoc().data.role;
-
-      allow update, delete: if false;
     }
 
     // Default deny fallback

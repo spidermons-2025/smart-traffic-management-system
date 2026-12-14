@@ -1,14 +1,18 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   Car,
   CheckCircle2,
   Clock,
   FileText,
+  Lock,
+  MapPin,
   ShieldAlert,
   User,
   XCircle,
 } from 'lucide-react'
+import { useAuth } from '../../context/useAuth'
+import { dashboardDataService } from '../../services/dashboardDataService'
 import { evidenceStorageService } from '../../services/evidenceStorageService'
 import { StatusBadge } from '../dashboard/StatusBadge'
 import { Alert } from '../ui/Alert'
@@ -31,16 +35,46 @@ export function ViolationDetailsModal({
   onApprove,
   onReject,
 }) {
+  const { user: currentUser } = useAuth()
   const [internalNotes, setInternalNotes] = useState(violation?.reviewNotes || '')
   const [citizenNotes, setCitizenNotes] = useState(violation?.citizenNotes || '')
   const [rejectionReason, setRejectionReason] = useState('')
   const [showRejectBox, setShowRejectBox] = useState(false)
   const [rejectError, setRejectError] = useState('')
+  const [investigationData, setInvestigationData] = useState({
+    violationId: '',
+    entries: [],
+    latestNote: null,
+  })
+
+  const violationId = violation?.violationId || ''
+  const isCitizen = viewerRole === 'citizen'
+  const isOfficer = viewerRole === 'official' || viewerRole === 'officer'
+
+  useEffect(() => {
+    let cancelled = false
+    if (!violationId || isCitizen || !currentUser) return undefined
+
+    dashboardDataService
+      .getViolationInvestigationHistory(violationId, currentUser)
+      .then((res) => {
+        if (cancelled) return
+        if (res.success && res.data) {
+          setInvestigationData({
+            violationId,
+            entries: res.data.entries || [],
+            latestNote: res.data.latestNote || null,
+          })
+        } else {
+          setInvestigationData({ violationId, entries: [], latestNote: null })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [violationId, isCitizen, currentUser])
 
   if (!violation) return null
-
-  const isCitizen = viewerRole === 'citizen'
-  const isOfficer = viewerRole === 'officer'
   const isFinalized = ['Approved', 'Rejected', 'Challan Issued'].includes(
     violation.reviewStatus
   )
@@ -158,6 +192,13 @@ export function ViolationDetailsModal({
               <dt className="text-[11px] font-medium text-slate-500">Location</dt>
               <dd className="mt-0.5 text-sm font-medium text-[#101B2D]">
                 {violation.location}
+                {typeof violation.latitude === 'number' &&
+                  typeof violation.longitude === 'number' && (
+                    <span className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] text-slate-500">
+                      <MapPin className="h-3 w-3 text-[#F5A623]" aria-hidden="true" />
+                      {violation.latitude}, {violation.longitude}
+                    </span>
+                  )}
               </dd>
             </div>
             <div className="rounded-md border border-slate-200 bg-white px-3.5 py-2.5">
@@ -276,11 +317,47 @@ export function ViolationDetailsModal({
             </div>
           )}
 
-          {/* Internal notes for Admin / Officer */}
-          {!isCitizen && violation.reviewNotes && (
-            <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
-              <p className="font-semibold text-slate-700">Internal Officer Notes</p>
-              <p className="mt-1 text-slate-600">{violation.reviewNotes}</p>
+          {/* Internal notes & append-only investigation history (Admin / Authorized Officer Only) */}
+          {!isCitizen && (
+            <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs space-y-2.5">
+              <p className="flex items-center gap-1.5 font-semibold text-slate-800">
+                <Lock className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
+                Confidential Investigation History (Admin &amp; Authorized Officers Only)
+              </p>
+
+              {investigationData.violationId === violationId &&
+              investigationData.entries.length > 0 ? (
+                <ol className="space-y-2">
+                  {investigationData.entries.map((entry) => (
+                    <li
+                      key={entry.id}
+                      className="rounded border border-slate-200 bg-white px-3 py-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[#101B2D]">
+                          {entry.action} — {entry.officerName}
+                        </span>
+                        <span className="font-mono text-[11px] text-slate-500">
+                          {entry.createdAt}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-slate-600">{entry.reviewNotes}</p>
+                    </li>
+                  ))}
+                </ol>
+              ) : (investigationData.violationId === violationId &&
+                  investigationData.latestNote?.reviewNotes) ||
+                violation.reviewNotes ? (
+                <p className="text-slate-600">
+                  {(investigationData.violationId === violationId &&
+                    investigationData.latestNote?.reviewNotes) ||
+                    violation.reviewNotes}
+                </p>
+              ) : (
+                <p className="text-slate-500">
+                  No confidential investigation notes recorded for this case yet.
+                </p>
+              )}
             </div>
           )}
 

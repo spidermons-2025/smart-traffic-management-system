@@ -91,8 +91,8 @@ export function Navbar() {
                 <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
                 {user.roleKey === 'admin'
                   ? 'Admin Console'
-                  : user.roleKey === 'officer'
-                    ? 'Officer Workspace'
+                  : user.roleKey === 'official'
+                    ? 'Official Workspace'
                     : 'Citizen Portal'}
               </Button>
               <Button type="button" onClick={handleLogout} variant="ghost" size="sm">

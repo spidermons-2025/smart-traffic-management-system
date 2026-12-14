@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { initFirebaseAnalytics } from './firebase/firebaseApp'
 import { ProtectedRoute } from './components/auth/ProtectedRoute'
 import { AppErrorBoundary } from './components/common/AppErrorBoundary'
@@ -58,20 +58,24 @@ function App() {
           />
 
           <Route
-            path="/dashboard/officer"
+            path="/dashboard/official"
             element={
-              <ProtectedRoute allowedRoles={['officer']}>
+              <ProtectedRoute allowedRoles={['official']}>
                 <OfficerDashboardPage />
               </ProtectedRoute>
             }
           />
           <Route
-            path="/dashboard/officer/:section"
+            path="/dashboard/official/:section"
             element={
-              <ProtectedRoute allowedRoles={['officer']}>
+              <ProtectedRoute allowedRoles={['official']}>
                 <OfficerDashboardPage />
               </ProtectedRoute>
             }
+          />
+          <Route
+            path="/dashboard/officer/*"
+            element={<Navigate to="/dashboard/official" replace />}
           />
 
           <Route
