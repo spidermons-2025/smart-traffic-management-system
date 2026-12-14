@@ -1,5 +1,6 @@
 import {
   ARCHITECTURE_PREVIEW_TABS,
+  CITY_SAMPLE_HOTSPOTS,
   EXPECTED_BENEFITS,
   HOW_IT_WORKS_STEPS,
   KEY_FEATURES,
@@ -7,6 +8,7 @@ import {
   PLATFORM_MODULES,
   PLATFORM_SAFEGUARDS,
   ROLE_WORKSPACES,
+  SECURITY_PILLARS,
   SYSTEM_NEEDS,
   TECHNOLOGY_STACK,
 } from '../constants/platformContent.js'
@@ -25,6 +27,8 @@ export const platformService = {
       roles: ROLE_WORKSPACES,
       howItWorks: HOW_IT_WORKS_STEPS,
       safeguards: PLATFORM_SAFEGUARDS,
+      securityPillars: SECURITY_PILLARS,
+      citySampleHotspots: CITY_SAMPLE_HOTSPOTS,
       technologyStack: TECHNOLOGY_STACK,
       previewTabs: ARCHITECTURE_PREVIEW_TABS,
     }

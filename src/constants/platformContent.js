@@ -15,46 +15,125 @@ export const KEY_FEATURES = [
     id: 'echallan',
     iconName: 'FileText',
     title: 'Digital E-Challan Management',
-    tag: 'Active Core Module',
+    tag: 'Implemented',
+    mode: 'implemented',
     description:
       'Issues standardized digital citations linked to Cloud Firestore vehicle records with immutable fine snapshots, evidence references, and status tracking.',
-    highlight: 'Deterministic 1:1 generation on officer approval',
+    highlight: 'Active today — 1:1 generation on officer approval',
   },
   {
     id: 'online-payment',
     iconName: 'CreditCard',
     title: 'Test Settlement & Printable Receipts',
-    tag: 'Test Checkout Workflow',
+    tag: 'Test Mode',
+    mode: 'test',
     description:
-      'Allows vehicle owners to review pending notices, test payment workflows without real money transfer, and print structured digital receipts.',
-    highlight: 'No real funds or banking credentials processed',
+      'Allows vehicle owners to review pending notices, walk through test UPI/Card/Net Banking checkout flows, and print structured digital receipts.',
+    highlight: 'Test simulation only — no real money transferred',
   },
   {
     id: 'analytics',
     iconName: 'BarChart3',
     title: 'Road Safety & Hotspot Analytics',
-    tag: 'Active Core Module',
+    tag: 'Implemented',
+    mode: 'implemented',
     description:
       'Aggregates recorded violations, peak hour distributions, location frequencies, repeat offenses, and payment collection directly from Firestore.',
-    highlight: 'Role-scoped queries & CSV export',
+    highlight: 'Active today — role-scoped filters & CSV export',
   },
   {
     id: 'violation-detection',
     iconName: 'Camera',
-    title: 'Automated Violation Detection Pipeline',
-    tag: 'Planned AI Integration',
+    title: 'Automated Violation Detection (Planned)',
+    tag: 'Planned AI',
+    mode: 'planned',
     description:
-      'Architecture reserved for future YOLO/OpenCV computer vision pipelines to flag signal breaches and speed violations from camera feeds.',
-    highlight: 'Manual officer reporting active today',
+      'Architecture reserved for future YOLO/OpenCV computer vision pipelines to detect signal breaches and speeding events from roadside cameras.',
+    highlight: 'Planned stage — manual officer reporting active today',
   },
   {
     id: 'anpr',
     iconName: 'ScanLine',
-    title: 'Automatic Number Plate Recognition (ANPR)',
-    tag: 'Planned AI Integration',
+    title: 'Automatic Number Plate Recognition (Planned)',
+    tag: 'Planned AI',
+    mode: 'planned',
     description:
-      'Future plate localization and OCR extraction layer designed to assist officer lookup without bypassing independent human verification.',
-    highlight: 'Normalized plate indexing active in Firestore',
+      'Reserved plate localization and OCR extraction boundary designed to pre-fill officer lookup workflows without bypassing human verification.',
+    highlight: 'Planned stage — normalized plate lookup active today',
+  },
+]
+
+export const CITY_SAMPLE_HOTSPOTS = [
+  {
+    id: 'HS-01',
+    shortLabel: 'North Stop-Line',
+    location: 'North Corridor • Signal Junction 01',
+    category: 'Red-Light Jumping (Sample)',
+    status: 'Officer Review Queue',
+    sampleCount: 'Sample Marker',
+    note: 'Illustrates how stop-line signal events flow into Officer Review and 1:1 E-Challan issuance.',
+    x: 215,
+    y: 128,
+  },
+  {
+    id: 'HS-02',
+    shortLabel: 'East Arterial',
+    location: 'Eastbound Express Lane • Node 04',
+    category: 'Over-Speeding (Sample)',
+    status: 'E-Challan Workflow',
+    sampleCount: 'Sample Marker',
+    note: 'Shows corridor speed-zone monitoring linked to citizen vehicle records and test settlement.',
+    x: 376,
+    y: 224,
+  },
+  {
+    id: 'HS-03',
+    shortLabel: 'West Crosswalk',
+    location: 'West Pedestrian Crossing • Sensor 02',
+    category: 'No Helmet / Lane Breach (Sample)',
+    status: 'Safety Analytics',
+    sampleCount: 'Sample Marker',
+    note: 'Demonstrates location aggregation for Admin Road Safety & Hotspot Analytics.',
+    x: 132,
+    y: 256,
+  },
+]
+
+export const SECURITY_PILLARS = [
+  {
+    id: 'rbac',
+    iconName: 'Users',
+    title: 'Role-Based Access Control',
+    summary:
+      'Strict isolation across Administrator, Traffic Officer, and Citizen workspaces so each user sees only authorized operations.',
+  },
+  {
+    id: 'firebase-auth',
+    iconName: 'KeyRound',
+    title: 'Firebase Authentication',
+    summary:
+      'Supports verified Email/Password sign-in, password reset emails, and Google Sign-In with automatic Citizen role assignment.',
+  },
+  {
+    id: 'firestore-rules',
+    iconName: 'ShieldCheck',
+    title: 'Firestore Security Rules',
+    summary:
+      'Server-enforced ownership, status, and creator validation guards every database read and write—never relying on UI hides alone.',
+  },
+  {
+    id: 'private-notes',
+    iconName: 'EyeOff',
+    title: 'Private Officer Notes',
+    summary:
+      'Internal enforcement review notes are stored in an isolated sub-collection accessible only to Admins and case-authorized Officers.',
+  },
+  {
+    id: 'transactions',
+    iconName: 'Lock',
+    title: 'Transaction Consistency',
+    summary:
+      'Approving a violation executes an atomic transaction guaranteeing at most one E-Challan per violation with an immutable fine snapshot.',
   },
 ]
 

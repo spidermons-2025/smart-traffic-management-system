@@ -46,12 +46,12 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#E2E8F0] bg-white">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 lg:gap-4 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
           <BrandLogo variant="dark" />
           <Badge
             variant={configured ? 'emerald' : 'amber'}
-            className="hidden sm:inline-flex"
+            className="hidden lg:inline-flex"
           >
             <span
               className={cn(
@@ -64,7 +64,7 @@ export function Navbar() {
           </Badge>
         </div>
 
-        <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1">
+        <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-0.5 lg:gap-1">
           {navItems.map((item) => {
             const active = isNavItemActive(item.to)
             return (
@@ -72,7 +72,7 @@ export function Navbar() {
                 key={item.label}
                 to={item.to}
                 className={cn(
-                  'rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150',
+                  'whitespace-nowrap rounded-lg px-2 lg:px-3 py-2 text-sm font-medium transition-colors duration-150',
                   active
                     ? 'bg-[#F5F7FA] text-[#101B2D] font-semibold'
                     : 'text-[#64748B] hover:bg-[#F5F7FA] hover:text-[#101B2D]'
@@ -84,7 +84,7 @@ export function Navbar() {
           })}
         </nav>
 
-        <div className="hidden md:flex items-center gap-2.5">
+        <div className="hidden md:flex items-center gap-1.5 lg:gap-2.5">
           {isAuthenticated && user ? (
             <>
               <Button to={dashboardPath} variant="primary" size="sm">
@@ -109,7 +109,7 @@ export function Navbar() {
               >
                 Login
               </Button>
-              <Button to="/register" variant="primary" size="sm">
+              <Button to="/register" variant="primary" size="sm" className="whitespace-nowrap">
                 Get Started
               </Button>
             </>

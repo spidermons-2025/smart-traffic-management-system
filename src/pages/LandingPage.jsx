@@ -8,7 +8,7 @@ import { MainLayout } from '../layouts/MainLayout'
 import { platformService } from '../services/platformService'
 
 /**
- * Primary SmartTraffic public landing page.
+ * Primary SmartTraffic 3D Command Center Landing Page.
  */
 export function LandingPage() {
   const {
@@ -16,17 +16,22 @@ export function LandingPage() {
     roles,
     howItWorks,
     safeguards,
+    securityPillars,
+    citySampleHotspots,
     technologyStack,
-    previewTabs,
   } = platformService.getLandingContent()
 
   return (
     <MainLayout>
-      <HeroSection previewTabs={previewTabs} />
+      <HeroSection citySampleHotspots={citySampleHotspots} />
       <FeaturesSection features={features} />
       <RolesSection roles={roles} />
       <HowItWorksSection steps={howItWorks} />
-      <StatsSection safeguards={safeguards} technologyStack={technologyStack} />
+      <StatsSection
+        securityPillars={securityPillars}
+        safeguards={safeguards}
+        technologyStack={technologyStack}
+      />
       <AboutSection />
     </MainLayout>
   )

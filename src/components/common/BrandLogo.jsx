@@ -33,7 +33,7 @@ export function BrandLogo({ variant = 'dark', showSubtitle = true, className }) 
         {showSubtitle && (
           <span
             className={cn(
-              'block text-[11px] font-medium tracking-wide',
+              'block md:hidden lg:block text-[11px] font-medium tracking-wide whitespace-nowrap',
               isLightText ? 'text-slate-300' : 'text-[#64748B]'
             )}
           >
