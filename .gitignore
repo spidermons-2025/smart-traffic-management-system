@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Firebase Admin SDK service account keys (never commit)
+serviceAccountKey.json
+*firebase-adminsdk*.json
+

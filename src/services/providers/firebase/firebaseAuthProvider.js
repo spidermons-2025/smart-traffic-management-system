@@ -124,6 +124,7 @@ async function provisionCitizenProfileDocs(db, fbUser, { fullName, email, phone 
 }
 
 async function findExistingProfileSnap(db, uid) {
+  let diag = `UID ${uid}: `
   try {
     const indexSnap = await getDoc(getRoleIndexDocRef(db, uid))
     if (indexSnap.exists()) {
@@ -131,14 +132,23 @@ async function findExistingProfileSnap(db, uid) {
       const roleDir = normalizeRoleKey(idx.role)
       const profileDocId = String(idx.profileDocId || '').trim()
       if (VALID_ROLES.has(roleDir) && profileDocId) {
-        const profileSnap = await getDoc(getUserDocRef(db, roleDir, profileDocId))
-        if (profileSnap.exists()) {
-          return { dir: roleDir, snap: profileSnap }
+        try {
+          const profileSnap = await getDoc(getUserDocRef(db, roleDir, profileDocId))
+          if (profileSnap.exists()) {
+            return { dir: roleDir, snap: profileSnap }
+          }
+          diag += `roleIndex found (role="${idx.role}", profileDocId="${profileDocId}"), but users/${roleDir}/users/${profileDocId} does not exist.`
+        } catch (profileErr) {
+          diag += `roleIndex found (role="${idx.role}", profileDocId="${profileDocId}"), but reading users/${roleDir}/users/${profileDocId} failed (${profileErr?.code || profileErr?.message}).`
         }
+      } else {
+        diag += `roleIndex/${uid} exists but has invalid role="${idx.role}" or profileDocId="${idx.profileDocId}".`
       }
+    } else {
+      diag += `roleIndex/${uid} document does not exist.`
     }
-  } catch {
-    // Fall back to direct/query lookup if roleIndex read fails
+  } catch (indexErr) {
+    diag += `reading roleIndex/${uid} failed (${indexErr?.code || indexErr?.message}).`
   }
 
   for (const dir of ROLE_DIRECTORIES) {
@@ -164,7 +174,7 @@ async function findExistingProfileSnap(db, uid) {
       // Ignore permission errors on directories not belonging to this user
     }
   }
-  return null
+  return { notFound: true, diag }
 }
 
 async function fetchAndValidateFirestoreProfile(fbUser) {
@@ -175,11 +185,10 @@ async function fetchAndValidateFirestoreProfile(fbUser) {
 
   const found = await findExistingProfileSnap(db, fbUser.uid)
 
-  if (!found) {
+  if (!found || found.notFound) {
     return {
       ok: false,
-      error:
-        'Account provisioning incomplete: no Firestore profile exists for this Firebase UID under users/admin, users/office, or users/citizen.',
+      error: `Account provisioning incomplete (${found?.diag || `UID ${fbUser.uid} not found`}).`,
     }
   }
 
@@ -360,7 +369,7 @@ export const firebaseAuthProvider = {
 
       const existingFound = await findExistingProfileSnap(db, fbUser.uid)
 
-      if (!existingFound) {
+      if (!existingFound || existingFound.notFound) {
         const normalizedEmail = (fbUser.email || '').trim().toLowerCase()
         if (!normalizedEmail) {
           await signOut(auth)

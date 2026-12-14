@@ -131,11 +131,15 @@ export function AdminDashboardPage() {
   const [userStatusFilter, setUserStatusFilter] = useState('all')
   const [usersList, setUsersList] = useState([])
 
-  // Officer Management filters + UI preview modals
+  // Officer Management filters + Admin Official provisioning state
   const [officerSearch, setOfficerSearch] = useState('')
   const [officerZoneFilter, setOfficerZoneFilter] = useState('all')
   const [officersList, setOfficersList] = useState([])
   const [showAddOfficerPreview, setShowAddOfficerPreview] = useState(false)
+  const [isCreatingOfficial, setIsCreatingOfficial] = useState(false)
+  const [officialCreateError, setOfficialCreateError] = useState('')
+  const [officialCreateFieldErrors, setOfficialCreateFieldErrors] = useState({})
+  const [createdOfficialRecord, setCreatedOfficialRecord] = useState(null)
   const [managedOfficerPreview, setManagedOfficerPreview] = useState(null)
   const [previewBanner, setPreviewBanner] = useState('')
 
@@ -446,32 +450,57 @@ export function AdminDashboardPage() {
     </div>
   )
 
+  const handleCreateOfficial = async (formValues) => {
+    setIsCreatingOfficial(true)
+    setOfficialCreateError('')
+    setOfficialCreateFieldErrors({})
+
+    const result = await dashboardDataService.createOfficialAccount(formValues, user)
+    setIsCreatingOfficial(false)
+
+    if (!result.success) {
+      setOfficialCreateError(result.error || 'Unable to create Official account.')
+      if (result.fieldErrors) setOfficialCreateFieldErrors(result.fieldErrors)
+      return
+    }
+
+    setCreatedOfficialRecord(result.data)
+    setPreviewBanner(result.message)
+    setRefreshTick((t) => t + 1)
+  }
+
   const renderOfficersSection = () => (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#101B2D]">Officer Management Preview</h1>
+          <h1 className="text-xl font-bold text-[#101B2D]">Officer Management</h1>
           <p className="text-sm text-slate-600">
-            Authorized Traffic Officer roster, zone assignments, and case workloads.
+            Provision Traffic Official login credentials, manage zone assignments, and monitor workloads.
           </p>
         </div>
         <Button
           variant="primary"
           size="md"
-          onClick={() => setShowAddOfficerPreview(true)}
+          onClick={() => {
+            setOfficialCreateError('')
+            setOfficialCreateFieldErrors({})
+            setCreatedOfficialRecord(null)
+            setShowAddOfficerPreview(true)
+          }}
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
-          Add Officer (UI Preview)
+          Add Official
         </Button>
       </div>
 
-      <Alert variant="info" title="Provisioning Governance Notice">
-        Officer roles are governed strictly through trusted administrative provisioning
-        (Firebase Console in cloud mode). Client-side browser sessions cannot elevate roles.
+      <Alert variant="info" title="Admin-Controlled Official Provisioning">
+        Only active Administrators can create Traffic Official accounts. New Officials are saved
+        under <span className="font-mono">users/office/users</span> and indexed in{' '}
+        <span className="font-mono">roleIndex</span> with their assigned Login ID and Password.
       </Alert>
 
       {previewBanner && (
-        <Alert variant="success" title="Preview Notice">
+        <Alert variant="success" title="Official Provisioned">
           {previewBanner}
         </Alert>
       )}
@@ -2743,11 +2772,15 @@ export function AdminDashboardPage() {
       <AdminOfficerModals
         showAddOfficerPreview={showAddOfficerPreview}
         onCloseAddPreview={() => setShowAddOfficerPreview(false)}
-        onAcknowledgeAddPreview={() => {
-          setShowAddOfficerPreview(false)
-          setPreviewBanner(
-            'Provisioning policy acknowledged. Privileged roles are created via Firebase Console.'
-          )
+        onCreateOfficial={handleCreateOfficial}
+        isSubmitting={isCreatingOfficial}
+        serverError={officialCreateError}
+        serverFieldErrors={officialCreateFieldErrors}
+        createdOfficial={createdOfficialRecord}
+        onResetCreatedOfficial={() => {
+          setCreatedOfficialRecord(null)
+          setOfficialCreateError('')
+          setOfficialCreateFieldErrors({})
         }}
         managedOfficerPreview={managedOfficerPreview}
         onCloseManagedPreview={() => setManagedOfficerPreview(null)}

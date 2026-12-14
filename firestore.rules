@@ -642,15 +642,21 @@ service cloud.firestore {
       allow get: if isSignedIn() && (isOwner(uid) || isAdmin());
       allow list: if isAdmin();
 
-      // Strictly citizen self-registration only; clients can never self-register 'admin' or 'office'
-      allow create: if isSignedIn() &&
-                       isOwner(uid) &&
-                       isValidRoleIndex(request.resource.data, uid) &&
-                       request.resource.data.uid == request.auth.uid &&
-                       request.resource.data.role == 'citizen' &&
-                       existsAfter(userProfilePath('citizen', request.resource.data.profileDocId)) &&
-                       getAfter(userProfilePath('citizen', request.resource.data.profileDocId)).data.uid == request.auth.uid &&
-                       getAfter(userProfilePath('citizen', request.resource.data.profileDocId)).data.role == 'citizen';
+      // Citizen self-registration OR active Admin provisioning a new Official ('office') account
+      allow create: if (isSignedIn() &&
+                        isOwner(uid) &&
+                        isValidRoleIndex(request.resource.data, uid) &&
+                        request.resource.data.uid == request.auth.uid &&
+                        request.resource.data.role == 'citizen' &&
+                        existsAfter(userProfilePath('citizen', request.resource.data.profileDocId)) &&
+                        getAfter(userProfilePath('citizen', request.resource.data.profileDocId)).data.uid == request.auth.uid &&
+                        getAfter(userProfilePath('citizen', request.resource.data.profileDocId)).data.role == 'citizen') ||
+                       (isAdmin() &&
+                        isValidRoleIndex(request.resource.data, uid) &&
+                        request.resource.data.role == 'office' &&
+                        existsAfter(userProfilePath('office', request.resource.data.profileDocId)) &&
+                        getAfter(userProfilePath('office', request.resource.data.profileDocId)).data.uid == uid &&
+                        getAfter(userProfilePath('office', request.resource.data.profileDocId)).data.role == 'office');
 
       allow update, delete: if false;
     }
@@ -658,7 +664,11 @@ service cloud.firestore {
     // 1. Root role anchor documents (users/admin, users/office, users/citizen)
     match /users/{roleType} {
       allow read: if isActiveUser() && roleType in ['admin', 'office', 'citizen'];
-      allow write: if false;
+      allow create, update: if isAdmin() &&
+                               roleType in ['admin', 'office', 'citizen'] &&
+                               validKeys(request.resource.data, ['role']) &&
+                               request.resource.data.role == roleType;
+      allow delete: if false;
     }
 
     // 2a. Nested Admin user profiles (contains PII; Console / Admin SDK managed only)
@@ -670,7 +680,26 @@ service cloud.firestore {
     // 2b. Nested Office user profiles (contains PII; readable by office users, admins, and self)
     match /users/office/users/{profileDocId} {
       allow read: if isAdmin() || isOffice() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow create, delete: if false;
+
+      // Only active Admins can provision new Official accounts paired 1-to-1 with roleIndex/{uid}
+      allow create: if isAdmin() &&
+                       isValidUser(request.resource.data, profileDocId) &&
+                       profileDocId.size() >= 2 &&
+                       profileDocId.size() <= 40 &&
+                       request.resource.data.docId == profileDocId &&
+                       request.resource.data.role == 'office' &&
+                       request.resource.data.accountStatus == 'active' &&
+                       request.resource.data.name is string &&
+                       request.resource.data.name.size() >= 2 &&
+                       request.resource.data.createdAt is timestamp &&
+                       request.resource.data.updatedAt is timestamp &&
+                       !exists(roleIndexPath(request.resource.data.uid)) &&
+                       existsAfter(roleIndexPath(request.resource.data.uid)) &&
+                       getAfter(roleIndexPath(request.resource.data.uid)).data.uid == request.resource.data.uid &&
+                       getAfter(roleIndexPath(request.resource.data.uid)).data.role == 'office' &&
+                       getAfter(roleIndexPath(request.resource.data.uid)).data.profileDocId == profileDocId;
+
+      allow delete: if false;
 
       allow update: if (isAdmin() &&
                         resource.data.role == 'office' &&

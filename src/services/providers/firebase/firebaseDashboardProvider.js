@@ -1,4 +1,11 @@
 import {
+  createUserWithEmailAndPassword,
+  getAuth,
+  inMemoryPersistence,
+  setPersistence,
+  signOut,
+} from 'firebase/auth'
+import {
   collection,
   deleteDoc,
   doc,
@@ -20,8 +27,15 @@ import {
   getCurrentYear,
   getTodayIsoDate,
 } from '../../../utils/dateUtils.js'
-import { assertFirebaseConfigured } from '../../../firebase/firebaseApp.js'
 import {
+  assertFirebaseConfigured,
+  getSecondaryProvisionerApp,
+} from '../../../firebase/firebaseApp.js'
+import { mapFirebaseAuthError } from '../../../firebase/firebaseAuth.js'
+import {
+  buildReadableUserDocId,
+  getRoleAnchorRef,
+  getRoleIndexDocRef,
   getUserDocRef,
   getUsersCollection,
   ROLE_DIRECTORIES,
@@ -806,6 +820,141 @@ export const firebaseDashboardProvider = {
       })
   },
 
+  /**
+   * Admin-only Official provisioning on Firebase Spark:
+   * Creates the Official's Firebase Auth account via an isolated secondary app
+   * (so the Admin stays signed in), then atomically writes users/office,
+   * users/office/users/{profileDocId}, and roleIndex/{uid}.
+   */
+  async createOfficialAccount(
+    { fullName, email, password, assignedZone, badgeNumber = '', shift = 'Morning', phone = '' },
+    adminUser
+  ) {
+    if (adminUser?.roleKey !== 'admin') {
+      return { success: false, error: 'Unauthorized: Admin access required.' }
+    }
+
+    const cleanName = String(fullName || '').trim()
+    const cleanEmail = String(email || '').trim().toLowerCase()
+    const cleanPassword = String(password || '')
+    const cleanZone = String(assignedZone || '').trim()
+    const cleanBadge = String(badgeNumber || '').trim()
+    const cleanShift = String(shift || 'Morning').trim()
+    const cleanPhone = String(phone || '').trim()
+
+    const fieldErrors = {}
+    if (cleanName.length < 2) {
+      fieldErrors.fullName = 'Official name must be at least 2 characters.'
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      fieldErrors.email = 'Enter a valid email address for the Official Login ID.'
+    }
+    if (cleanPassword.length < 6) {
+      fieldErrors.password = 'Password must be at least 6 characters.'
+    }
+    if (cleanZone.length < 2) {
+      fieldErrors.assignedZone = 'Assigned enforcement zone is required.'
+    }
+    if (Object.keys(fieldErrors).length > 0) {
+      return {
+        success: false,
+        error: 'Please correct the highlighted Official account fields.',
+        fieldErrors,
+      }
+    }
+
+    let secondaryAuth = null
+    try {
+      const db = requireDb()
+      const secondaryApp = getSecondaryProvisionerApp()
+      if (!secondaryApp) {
+        return { success: false, error: 'Firebase configuration is incomplete.' }
+      }
+
+      secondaryAuth = getAuth(secondaryApp)
+      await setPersistence(secondaryAuth, inMemoryPersistence)
+
+      const credential = await createUserWithEmailAndPassword(
+        secondaryAuth,
+        cleanEmail,
+        cleanPassword
+      )
+      const newUid = credential.user.uid
+
+      // Resolve a clean, collision-free human-readable slug under users/office/users/{slug}
+      const baseSlug = buildReadableUserDocId(cleanName, cleanEmail, newUid)
+      let profileDocId = baseSlug
+      const existingSlugSnap = await getDoc(getUserDocRef(db, 'office', baseSlug))
+      if (existingSlugSnap.exists()) {
+        const suffix = String(newUid || '').slice(0, 4).toLowerCase() || 'off'
+        profileDocId = `${baseSlug.slice(0, 27)}-${suffix}`
+      }
+
+      const batch = writeBatch(db)
+      batch.set(getRoleAnchorRef(db, 'office'), { role: 'office' }, { merge: true })
+      batch.set(getUserDocRef(db, 'office', profileDocId), {
+        docId: profileDocId,
+        uid: newUid,
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        role: 'office',
+        accountStatus: 'active',
+        assignedZone: cleanZone,
+        badgeNumber: cleanBadge || `TRF-${String(profileDocId).slice(0, 6).toUpperCase()}`,
+        shift: cleanShift || 'Morning',
+        address: '',
+        emailVerified: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+      batch.set(getRoleIndexDocRef(db, newUid), {
+        uid: newUid,
+        role: 'office',
+        profileDocId,
+        createdAt: serverTimestamp(),
+      })
+      await batch.commit()
+
+      await writeActivityAndNotification(db, {
+        actorId: adminUser.uid || adminUser.id,
+        actorRole: 'admin',
+        actorName: adminUser.fullName || 'Administrator',
+        action: 'Official Provisioned',
+        targetId: profileDocId,
+        targetType: 'Officer Management',
+        description: `Provisioned Official account ${cleanName} (${cleanEmail}) in ${cleanZone}.`,
+      }).catch(() => {})
+
+      invalidateCache()
+      return {
+        success: true,
+        data: {
+          uid: newUid,
+          profileDocId,
+          fullName: cleanName,
+          email: cleanEmail,
+          password: cleanPassword,
+          assignedZone: cleanZone,
+          badgeNumber: cleanBadge || `TRF-${String(profileDocId).slice(0, 6).toUpperCase()}`,
+          shift: cleanShift || 'Morning',
+        },
+        message: `Official account created for ${cleanName} (${cleanEmail}).`,
+      }
+    } catch (error) {
+      return {
+        success: false,
+        error: error?.code?.startsWith('auth/')
+          ? mapFirebaseAuthError(error)
+          : mapFirestoreError(error, 'Failed to provision Official account.'),
+      }
+    } finally {
+      if (secondaryAuth) {
+        await signOut(secondaryAuth).catch(() => {})
+      }
+    }
+  },
+
   async updateOfficerMetadata(officerUid, { assignedZone, accountStatus }, adminUser) {
     try {
       if (adminUser?.roleKey !== 'admin') {
@@ -942,24 +1091,28 @@ export const firebaseDashboardProvider = {
       }
 
       const db = requireDb()
+      const ownerId = currentUser.uid || currentUser.id
       const normalized = normalizeRegistrationNumber(payload.registrationNumber)
       const formatted = formatRegistrationNumber(payload.registrationNumber)
 
-      // Check duplicate plate for citizen's vehicles
+      // Check duplicate plate within citizen's own vehicles (must constrain ownerId per Security Rules)
       const existingSnap = await getDocs(
         query(
           collection(db, COLS.VEHICLES),
-          where('normalizedRegistrationNumber', '==', normalized),
-          limit(1)
+          where('ownerId', '==', ownerId),
+          limit(LIMITS.DEFAULT_LIST_LIMIT)
         )
       )
-      if (!existingSnap.empty) {
+      const hasDuplicate = existingSnap.docs.some(
+        (docSnap) => docSnap.data()?.normalizedRegistrationNumber === normalized
+      )
+      if (hasDuplicate) {
         return {
           success: false,
-          error: `Vehicle ${formatted} is already registered in Firestore.`,
+          error: `Vehicle ${formatted} is already registered under your account.`,
           fieldErrors: {
             registrationNumber:
-              'This registration number already exists in the vehicle registry.',
+              'You already registered a vehicle with this registration number.',
           },
         }
       }
@@ -967,7 +1120,7 @@ export const firebaseDashboardProvider = {
       const vehicleId = generateId('VEH')
       const newVehicle = {
         vehicleId,
-        ownerId: currentUser.uid || currentUser.id,
+        ownerId,
         registrationNumber: formatted,
         normalizedRegistrationNumber: normalized,
         vehicleType: payload.vehicleType,

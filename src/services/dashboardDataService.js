@@ -16,6 +16,10 @@ export const dashboardDataService = {
     return firebaseDashboardProvider.getOfficers(filters)
   },
 
+  createOfficialAccount(payload, adminUser) {
+    return firebaseDashboardProvider.createOfficialAccount(payload, adminUser)
+  },
+
   updateOfficerMetadata(officerUid, updates, adminUser) {
     return firebaseDashboardProvider.updateOfficerMetadata(
       officerUid,
