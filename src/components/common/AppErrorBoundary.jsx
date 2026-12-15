@@ -9,11 +9,16 @@ import { AlertTriangle, Home, RotateCcw } from 'lucide-react'
 export class AppErrorBoundary extends Component {
   constructor(props) {
     super(props)
-    this.state = { hasError: false }
+    this.state = { hasError: false, isChunkError: false }
   }
 
-  static getDerivedStateFromError() {
-    return { hasError: true }
+  static getDerivedStateFromError(error) {
+    const msg = String(error?.message || error || '')
+    const isChunkError =
+      /Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError|Outdated Optimize Dep/i.test(
+        msg
+      )
+    return { hasError: true, isChunkError }
   }
 
   componentDidCatch(error, errorInfo) {
@@ -23,7 +28,11 @@ export class AppErrorBoundary extends Component {
   }
 
   handleRetry = () => {
-    this.setState({ hasError: false })
+    if (this.state.isChunkError && typeof window !== 'undefined') {
+      window.location.reload()
+      return
+    }
+    this.setState({ hasError: false, isChunkError: false })
   }
 
   render() {

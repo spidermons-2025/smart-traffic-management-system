@@ -958,6 +958,140 @@ async function runFullWorkflowIntegrationSuite() {
   )
   assert.equal((await fsRequest('GET', `publicNotices/${pubId}`, null)).status, 200)
 
+  // 8b. SmartTraffic 3.0 Incident Conflict-of-Interest & Role-Assignment Guards:
+  // Officer OFF1 reports INC-COI-1 -> Admin CANNOT assign INC-COI-1 back to OFF1 (403)
+  // Admin CANNOT assign to Citizen CIT1 (403), Officer/Citizen CANNOT assign (403),
+  // Admin assigns to independent OFF2 (200), reporter OFF1 CANNOT resolve (403), OFF2 resolves (200)
+  const incCoiId = 'INC-COI-1'
+  assert.equal(
+    (
+      await fsRequest('PATCH', `users/citizen/incidents/${incCoiId}`, tokOff1, {
+        fields: toFsFields({
+          incidentId: incCoiId,
+          reporterId: OFF1,
+          reporterRole: 'office',
+          reporterName: 'Atif',
+          category: 'Road Blockage',
+          severity: 'High',
+          location: 'Esplanade West Corridor',
+          latitude: 22.5675,
+          longitude: 88.3511,
+          description: 'Fallen crane blocking two lanes near central bus terminus.',
+          evidenceHash: '',
+          evidenceFileName: '',
+          status: 'Submitted',
+          assignedOfficerId: null,
+          assignedOfficerName: '',
+          resolutionNotes: '',
+          isPublicAdvisory: false,
+          createdAt: TS,
+          updatedAt: TS,
+        }),
+      })
+    ).status,
+    200
+  )
+  // Reporter self-assignment blocked (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/incidents/${incCoiId}?updateMask.fieldPaths=assignedOfficerId&updateMask.fieldPaths=assignedOfficerName&updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`,
+        tokAdmin,
+        {
+          fields: toFsFields({
+            assignedOfficerId: OFF1,
+            assignedOfficerName: 'Atif',
+            status: 'Assigned',
+            updatedAt: TS,
+          }),
+        }
+      )
+    ).status,
+    403
+  )
+  // Assigning to non-officer Citizen CIT1 blocked (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/incidents/${incCoiId}?updateMask.fieldPaths=assignedOfficerId&updateMask.fieldPaths=assignedOfficerName&updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`,
+        tokAdmin,
+        {
+          fields: toFsFields({
+            assignedOfficerId: CIT1,
+            assignedOfficerName: 'Saad',
+            status: 'Assigned',
+            updatedAt: TS,
+          }),
+        }
+      )
+    ).status,
+    403
+  )
+  // Unauthorized Officer OFF2 cannot assign incidents (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/incidents/${incCoiId}?updateMask.fieldPaths=assignedOfficerId&updateMask.fieldPaths=assignedOfficerName&updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`,
+        tokOff2,
+        {
+          fields: toFsFields({
+            assignedOfficerId: OFF2,
+            assignedOfficerName: 'Prince',
+            status: 'Assigned',
+            updatedAt: TS,
+          }),
+        }
+      )
+    ).status,
+    403
+  )
+  // Admin assigns OFF1's incident to independent OFF2 -> 200
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/incidents/${incCoiId}?updateMask.fieldPaths=assignedOfficerId&updateMask.fieldPaths=assignedOfficerName&updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`,
+        tokAdmin,
+        {
+          fields: toFsFields({
+            assignedOfficerId: OFF2,
+            assignedOfficerName: 'Prince',
+            status: 'Assigned',
+            updatedAt: TS,
+          }),
+        }
+      )
+    ).status,
+    200
+  )
+  // Reporter OFF1 cannot resolve INC-COI-1 assigned to OFF2 (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/incidents/${incCoiId}?updateMask.fieldPaths=status&updateMask.fieldPaths=resolutionNotes&updateMask.fieldPaths=updatedAt`,
+        tokOff1,
+        { fields: toFsFields({ status: 'Resolved', resolutionNotes: 'Self check', updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+  // Assigned OFF2 resolves cleanly (200)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/incidents/${incCoiId}?updateMask.fieldPaths=status&updateMask.fieldPaths=resolutionNotes&updateMask.fieldPaths=updatedAt`,
+        tokOff2,
+        { fields: toFsFields({ status: 'Resolved', resolutionNotes: 'Road cleared safely.', updatedAt: TS }) }
+      )
+    ).status,
+    200
+  )
+
   // 9. Stage 4: Digital Evidence Vault (Officer logs SHA-256 -> Citizen denied read)
   const evdId = 'EVD-QA-1'
   const sha256Sample = 'a'.repeat(64)
@@ -1230,7 +1364,1242 @@ async function runFullWorkflowIntegrationSuite() {
     200
   )
 
-  console.log('ALL PHASE 12 + STAGE 2-5 FIRESTORE WORKFLOW & SECURITY INTEGRATION TESTS PASSED!')
+  // =========================================================================
+  // 13. Admin Restructuring: Citizen Control, Grievances, Depts, Duties & 5-Role RBAC
+  // =========================================================================
+
+  // 13a. Citizen cannot self-activate/suspend own accountStatus (403); Admin can suspend & reactivate Puja (`puja`)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        'users/citizen/users/puja?updateMask.fieldPaths=accountStatus&updateMask.fieldPaths=statusReason&updateMask.fieldPaths=updatedAt',
+        tokCit2,
+        { fields: toFsFields({ accountStatus: 'suspended', statusReason: 'Self-hack', updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        'users/citizen/users/puja?updateMask.fieldPaths=accountStatus&updateMask.fieldPaths=statusReason&updateMask.fieldPaths=updatedAt',
+        tokAdmin,
+        { fields: toFsFields({ accountStatus: 'suspended', statusReason: 'Duplicate unverified plates', updatedAt: TS }) }
+      )
+    ).status,
+    200
+  )
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        'users/citizen/users/puja?updateMask.fieldPaths=accountStatus&updateMask.fieldPaths=statusReason&updateMask.fieldPaths=updatedAt',
+        tokAdmin,
+        { fields: toFsFields({ accountStatus: 'active', statusReason: '', updatedAt: TS }) }
+      )
+    ).status,
+    200
+  )
+
+  // 13b. Citizen Complaints & Grievances isolation
+  const grvId = 'GRV-QA-1'
+  assert.equal(
+    (
+      await fsRequest('PATCH', `users/citizen/grievances/${grvId}`, tokCit1, {
+        fields: toFsFields({
+          grievanceId: grvId,
+          ownerId: CIT1,
+          ownerName: 'Saad',
+          type: 'Grievance',
+          category: 'Payment Dispute',
+          subject: 'Duplicate receipt query',
+          description: 'Need verification on payment transaction reference.',
+          relatedRecordId: 'STMS-2026-000001',
+          priority: 'Medium',
+          status: 'Submitted',
+          assignedOfficerId: null,
+          adminNotes: '',
+          reviewedBy: null,
+          reviewedAt: null,
+          createdAt: TS,
+          updatedAt: TS,
+        }),
+      })
+    ).status,
+    200
+  )
+  // Another Citizen (CIT2) cannot read CIT1's grievance (403)
+  assert.equal(
+    (await fsRequest('GET', `users/citizen/grievances/${grvId}`, tokCit2)).status,
+    403
+  )
+  // CIT1 cannot self-resolve own grievance (403); Admin resolves cleanly (200)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/grievances/${grvId}?updateMask.fieldPaths=status&updateMask.fieldPaths=adminNotes&updateMask.fieldPaths=reviewedBy&updateMask.fieldPaths=reviewedAt&updateMask.fieldPaths=updatedAt`,
+        tokCit1,
+        { fields: toFsFields({ status: 'Resolved', adminNotes: 'Self approved', reviewedBy: CIT1, reviewedAt: TS, updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/grievances/${grvId}?updateMask.fieldPaths=status&updateMask.fieldPaths=adminNotes&updateMask.fieldPaths=reviewedBy&updateMask.fieldPaths=reviewedAt&updateMask.fieldPaths=updatedAt`,
+        tokAdmin,
+        { fields: toFsFields({ status: 'Resolved', adminNotes: 'Verified receipt ledger cleanly.', reviewedBy: ADMIN, reviewedAt: TS, updatedAt: TS }) }
+      )
+    ).status,
+    200
+  )
+
+  // 13c. Departments & Designations (Admin writes, Office reads, Citizen denied)
+  assert.equal(
+    (
+      await fsRequest('PATCH', 'users/admin/departments/DEPT-QA', tokCit1, {
+        fields: toFsFields({
+          deptId: 'DEPT-QA',
+          name: 'QA Dept',
+          code: 'QA',
+          headName: 'Test',
+          description: 'Blocked citizen create',
+          status: 'Active',
+          createdAt: TS,
+          updatedAt: TS,
+        }),
+      })
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await fsRequest('PATCH', 'users/admin/departments/DEPT-QA', tokAdmin, {
+        fields: toFsFields({
+          deptId: 'DEPT-QA',
+          name: 'Highway Enforcement Unit',
+          code: 'HWY-ENF',
+          headName: 'Prince',
+          description: 'Highway radar and interceptor team.',
+          status: 'Active',
+          createdAt: TS,
+          updatedAt: TS,
+        }),
+      })
+    ).status,
+    200
+  )
+  assert.equal(
+    (await fsRequest('GET', 'users/admin/departments/DEPT-QA', tokOff1)).status,
+    200
+  )
+
+  // 13d. Promote OFF2 (`prince`) to staffRole='department_manager' via Admin; verify anti-escalation blocks `super_admin` on office docs
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        'users/office/users/prince?updateMask.fieldPaths=staffRole&updateMask.fieldPaths=updatedAt',
+        tokAdmin,
+        { fields: toFsFields({ staffRole: 'super_admin', updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        'users/office/users/prince?updateMask.fieldPaths=staffRole&updateMask.fieldPaths=employeeId&updateMask.fieldPaths=designation&updateMask.fieldPaths=department&updateMask.fieldPaths=updatedAt',
+        tokAdmin,
+        {
+          fields: toFsFields({
+            staffRole: 'department_manager',
+            employeeId: 'STMS-EMP-2026-0002',
+            designation: 'Department Manager',
+            department: 'Highway Enforcement Unit',
+            updatedAt: TS,
+          }),
+        }
+      )
+    ).status,
+    200
+  )
+  // Regular officer OFF1 (`atif`) cannot self-promote to `department_manager` (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        'users/office/users/atif?updateMask.fieldPaths=staffRole&updateMask.fieldPaths=updatedAt',
+        tokOff1,
+        { fields: toFsFields({ staffRole: 'department_manager', updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+
+  // 13e. Staff Duties & Attendance RBAC (Dept Manager assigns duties & marks team attendance; Traffic Police Officer can only self-check-in)
+  const dutyId = 'DUTY-QA-1'
+  assert.equal(
+    (
+      await fsRequest('PATCH', `users/office/staffDuties/${dutyId}`, tokOff1, {
+        fields: toFsFields({
+          dutyId,
+          officerUid: OFF3,
+          officerName: 'Rudraneel',
+          employeeId: 'STMS-EMP-2026-0003',
+          department: 'Traffic Enforcement',
+          assignedZone: 'Zone A — MG Road & Central Corridor',
+          junctionId: null,
+          junctionName: 'Park Street Crossing',
+          dutyType: 'Patrol',
+          dutyDate: '2026-12-15',
+          shift: 'Morning',
+          status: 'Scheduled',
+          notes: 'Unauthorized',
+          assignedBy: OFF1,
+          createdAt: TS,
+          updatedAt: TS,
+        }),
+      })
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await fsRequest('PATCH', `users/office/staffDuties/${dutyId}`, tokOff2, {
+        fields: toFsFields({
+          dutyId,
+          officerUid: OFF1,
+          officerName: 'Atif',
+          employeeId: 'STMS-EMP-2026-0001',
+          department: 'Traffic Enforcement',
+          assignedZone: 'Zone A — MG Road & Central Corridor',
+          junctionId: null,
+          junctionName: 'Park Street Crossing',
+          dutyType: 'Patrol',
+          dutyDate: '2026-12-15',
+          shift: 'Morning',
+          status: 'Scheduled',
+          notes: 'Morning peak patrol shift.',
+          assignedBy: OFF2,
+          createdAt: TS,
+          updatedAt: TS,
+        }),
+      })
+    ).status,
+    200
+  )
+  // Officer OFF1 marks own attendance (`200`), blocked from marking OFF3 attendance (`403`)
+  assert.equal(
+    (
+      await fsRequest('PATCH', `users/office/attendance/ATT-${OFF1}-2026-12-15`, tokOff1, {
+        fields: toFsFields({
+          attendanceId: `ATT-${OFF1}-2026-12-15`,
+          officerUid: OFF1,
+          officerName: 'Atif',
+          employeeId: 'STMS-EMP-2026-0001',
+          department: 'Traffic Enforcement',
+          assignedZone: 'Zone A — MG Road & Central Corridor',
+          date: '2026-12-15',
+          shift: 'Morning',
+          status: 'On Duty',
+          checkInTime: '08:30',
+          notes: 'Checked in at Park Street',
+          recordedBy: OFF1,
+          createdAt: TS,
+          updatedAt: TS,
+        }),
+      })
+    ).status,
+    200
+  )
+  assert.equal(
+    (
+      await fsRequest('PATCH', `users/office/attendance/ATT-${OFF3}-2026-12-15`, tokOff1, {
+        fields: toFsFields({
+          attendanceId: `ATT-${OFF3}-2026-12-15`,
+          officerUid: OFF3,
+          officerName: 'Rudraneel',
+          employeeId: 'STMS-EMP-2026-0003',
+          department: 'Traffic Enforcement',
+          assignedZone: 'Zone C — Airport Expressway',
+          date: '2026-12-15',
+          shift: 'Morning',
+          status: 'Absent',
+          checkInTime: '',
+          notes: 'Spoof attempt',
+          recordedBy: OFF1,
+          createdAt: TS,
+          updatedAt: TS,
+        }),
+      })
+    ).status,
+    403
+  )
+
+  // =========================================================================
+  // 14. Emergency Management System (Step 2 — Database Architecture & Security)
+  // =========================================================================
+
+  const emgRpt1 = 'EMG-RPT-QA-1'
+  const emgRpt2 = 'EMG-RPT-QA-2'
+  const emgInc1 = 'EMG-INC-QA-1'
+  const emgAud1 = 'EMG-AUD-QA-1'
+
+  // 14a. Citizens independently submit unique emergency reports without overwriting each other
+  assert.equal(
+    (
+      await fsRequest('PATCH', `emergencyReports/${emgRpt1}`, tokCit1, {
+        fields: toFsFields({
+          reportId: emgRpt1,
+          incidentId: null,
+          citizenId: CIT1,
+          incidentType: 'Road Accident',
+          description: 'Two vehicles collided near Park Street crossing, ambulance needed urgently.',
+          imageReferences: ['evidence://park-street-photo-1.jpg'],
+          latitude: 22.5529,
+          longitude: 88.3526,
+          address: 'Park Street Crossing, Kolkata',
+          submittedAt: TS,
+          verificationStatus: 'PENDING',
+          linkedAt: null,
+          linkedBy: null,
+        }),
+      })
+    ).status,
+    200
+  )
+  assert.equal(
+    (
+      await fsRequest('PATCH', `emergencyReports/${emgRpt2}`, tokCit2, {
+        fields: toFsFields({
+          reportId: emgRpt2,
+          incidentId: null,
+          citizenId: CIT2,
+          incidentType: 'Road Accident',
+          description: 'Second witness report: traffic backed up after collision at Park Street.',
+          imageReferences: ['evidence://park-street-photo-2.jpg'],
+          latitude: 22.5531,
+          longitude: 88.3528,
+          address: 'Park Street Crossing, Kolkata',
+          submittedAt: TS,
+          verificationStatus: 'PENDING',
+          linkedAt: null,
+          linkedBy: null,
+        }),
+      })
+    ).status,
+    200
+  )
+
+  // Citizen spoofing citizenId or pre-linking incidentId is blocked (403)
+  assert.equal(
+    (
+      await fsRequest('PATCH', 'emergencyReports/EMG-RPT-SPOOF-1', tokCit1, {
+        fields: toFsFields({
+          reportId: 'EMG-RPT-SPOOF-1',
+          incidentId: null,
+          citizenId: CIT2,
+          incidentType: 'Road Accident',
+          description: 'Spoofed citizenId emergency report attempt.',
+          imageReferences: [],
+          latitude: 22.5529,
+          longitude: 88.3526,
+          address: 'Park Street Crossing',
+          submittedAt: TS,
+          verificationStatus: 'PENDING',
+          linkedAt: null,
+          linkedBy: null,
+        }),
+      })
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await fsRequest('PATCH', 'emergencyReports/EMG-RPT-PRELINK', tokCit1, {
+        fields: toFsFields({
+          reportId: 'EMG-RPT-PRELINK',
+          incidentId: emgInc1,
+          citizenId: CIT1,
+          incidentType: 'Road Accident',
+          description: 'Citizen attempting to pre-link incidentId directly.',
+          imageReferences: [],
+          latitude: 22.5529,
+          longitude: 88.3526,
+          address: 'Park Street Crossing',
+          submittedAt: TS,
+          verificationStatus: 'PENDING',
+          linkedAt: null,
+          linkedBy: null,
+        }),
+      })
+    ).status,
+    403
+  )
+
+  // 14b. Unauthorized citizen access & mutation blocks
+  assert.equal((await fsRequest('GET', `emergencyReports/${emgRpt1}`, tokCit1)).status, 200)
+  assert.equal((await fsRequest('GET', `emergencyReports/${emgRpt1}`, tokCit2)).status, 403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyReports/${emgRpt1}?updateMask.fieldPaths=verificationStatus`,
+        tokCit1,
+        { fields: toFsFields({ verificationStatus: 'VERIFIED' }) }
+      )
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await fsRequest('PATCH', 'emergencyIncidents/EMG-INC-ROGUE', tokCit1, {
+        fields: toFsFields({
+          incidentId: 'EMG-INC-ROGUE',
+          incidentType: 'Road Accident',
+          title: 'Unauthorized Citizen Incident',
+          description: 'Citizens must never create Master Incidents directly.',
+          priority: 'critical',
+          status: 'REPORTED',
+          latitude: 22.5529,
+          longitude: 88.3526,
+          address: 'Park Street Crossing',
+          createdAt: TS,
+          updatedAt: TS,
+          firstReportedAt: TS,
+          totalReports: 0,
+          linkedReportIds: [],
+          evidenceReferences: [],
+          assignedOfficers: [],
+          assignedTeams: [],
+          verifiedBy: null,
+          resolutionDetails: '',
+        }),
+      })
+    ).status,
+    403
+  )
+
+  // 14c. Admin creates Master Incident and links multiple citizen reports without overwriting citizen data
+  assert.equal(
+    (
+      await fsRequest('PATCH', `emergencyIncidents/${emgInc1}`, tokAdmin, {
+        fields: toFsFields({
+          incidentId: emgInc1,
+          incidentType: 'Road Accident',
+          title: 'Park Street Multi-Vehicle Collision',
+          description: 'Master incident created from incoming emergency reports at Park Street.',
+          priority: 'high',
+          status: 'REPORTED',
+          latitude: 22.5529,
+          longitude: 88.3526,
+          address: 'Park Street Crossing, Kolkata',
+          createdAt: TS,
+          updatedAt: TS,
+          firstReportedAt: TS,
+          totalReports: 0,
+          linkedReportIds: [],
+          evidenceReferences: [],
+          assignedOfficers: [],
+          assignedTeams: [],
+          verifiedBy: null,
+          resolutionDetails: '',
+        }),
+      })
+    ).status,
+    200
+  )
+
+  // Citizens cannot read or mutate Master Incidents directly (403)
+  assert.equal((await fsRequest('GET', `emergencyIncidents/${emgInc1}`, tokCit1)).status, 403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyIncidents/${emgInc1}?updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`,
+        tokCit1,
+        { fields: toFsFields({ status: 'VERIFIED', updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+
+  // Link both CIT1 and CIT2 reports to EMG-INC-QA-1 atomically
+  const linkReportsTx = await fsCommit(tokAdmin, [
+    {
+      update: {
+        name: fullPath(`emergencyReports/${emgRpt1}`),
+        fields: toFsFields({
+          incidentId: emgInc1,
+          verificationStatus: 'LINKED',
+          linkedAt: TS,
+          linkedBy: ADMIN,
+        }),
+      },
+      updateMask: { fieldPaths: ['incidentId', 'verificationStatus', 'linkedAt', 'linkedBy'] },
+    },
+    {
+      update: {
+        name: fullPath(`emergencyReports/${emgRpt2}`),
+        fields: toFsFields({
+          incidentId: emgInc1,
+          verificationStatus: 'LINKED',
+          linkedAt: TS,
+          linkedBy: ADMIN,
+        }),
+      },
+      updateMask: { fieldPaths: ['incidentId', 'verificationStatus', 'linkedAt', 'linkedBy'] },
+    },
+    {
+      update: {
+        name: fullPath(`emergencyIncidents/${emgInc1}`),
+        fields: toFsFields({
+          totalReports: 2,
+          linkedReportIds: [emgRpt1, emgRpt2],
+          evidenceReferences: ['evidence://park-street-photo-1.jpg', 'evidence://park-street-photo-2.jpg'],
+          updatedAt: TS,
+        }),
+      },
+      updateMask: {
+        fieldPaths: ['totalReports', 'linkedReportIds', 'evidenceReferences', 'updatedAt'],
+      },
+    },
+  ])
+  assert.equal(linkReportsTx.ok, true, `Linking citizen reports failed: ${linkReportsTx.body}`)
+
+  // Even Admin cannot overwrite a citizen's original report description or citizenId (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyReports/${emgRpt1}?updateMask.fieldPaths=description`,
+        tokAdmin,
+        { fields: toFsFields({ description: 'Tampered citizen description attempt.' }) }
+      )
+    ).status,
+    403
+  )
+
+  // 14d. Protected status transitions & officer assignment
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyIncidents/${emgInc1}?updateMask.fieldPaths=status&updateMask.fieldPaths=verifiedBy&updateMask.fieldPaths=updatedAt`,
+        tokAdmin,
+        { fields: toFsFields({ status: 'VERIFIED', verifiedBy: ADMIN, updatedAt: TS }) }
+      )
+    ).status,
+    200
+  )
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyIncidents/${emgInc1}?updateMask.fieldPaths=status&updateMask.fieldPaths=assignedOfficers&updateMask.fieldPaths=updatedAt`,
+        tokAdmin,
+        { fields: toFsFields({ status: 'ASSIGNED', assignedOfficers: [OFF1], updatedAt: TS }) }
+      )
+    ).status,
+    200
+  )
+  // Invalid status jump ASSIGNED -> CLOSED blocked (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyIncidents/${emgInc1}?updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`,
+        tokAdmin,
+        { fields: toFsFields({ status: 'CLOSED', updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+
+  // 14e. Officer scoping: Unassigned OFF3 denied; Assigned OFF1 allowed field status progression only
+  assert.equal((await fsRequest('GET', `emergencyIncidents/${emgInc1}`, tokOff3)).status, 403)
+  assert.equal((await fsRequest('GET', `emergencyReports/${emgRpt1}`, tokOff3)).status, 403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyIncidents/${emgInc1}?updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`,
+        tokOff3,
+        { fields: toFsFields({ status: 'ACCEPTED', updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+
+  assert.equal((await fsRequest('GET', `emergencyIncidents/${emgInc1}`, tokOff1)).status, 200)
+  assert.equal((await fsRequest('GET', `emergencyReports/${emgRpt1}`, tokOff1)).status, 200)
+
+  for (const nextStatus of ['ACCEPTED', 'RESPONDING', 'ON_SCENE', 'RESOLVED']) {
+    assert.equal(
+      (
+        await fsRequest(
+          'PATCH',
+          `emergencyIncidents/${emgInc1}?updateMask.fieldPaths=status&updateMask.fieldPaths=resolutionDetails&updateMask.fieldPaths=updatedAt`,
+          tokOff1,
+          {
+            fields: toFsFields({
+              status: nextStatus,
+              resolutionDetails: nextStatus === 'RESOLVED' ? 'Scene cleared and ambulance departed.' : '',
+              updatedAt: TS,
+            }),
+          }
+        )
+      ).status,
+      200
+    )
+  }
+
+  // Assigned Officer OFF1 cannot close incident or alter assignedOfficers/verifiedBy (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyIncidents/${emgInc1}?updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`,
+        tokOff1,
+        { fields: toFsFields({ status: 'CLOSED', updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyIncidents/${emgInc1}?updateMask.fieldPaths=assignedOfficers&updateMask.fieldPaths=updatedAt`,
+        tokOff1,
+        { fields: toFsFields({ assignedOfficers: [OFF1, OFF2], updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+
+  // Admin can close RESOLVED incident (200)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyIncidents/${emgInc1}?updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`,
+        tokAdmin,
+        { fields: toFsFields({ status: 'CLOSED', updatedAt: TS }) }
+      )
+    ).status,
+    200
+  )
+
+  // 14f. Emergency Audit Logs: append-only, role-matched actor, strictly immutable & non-deletable
+  assert.equal(
+    (
+      await fsRequest('PATCH', `emergencyAuditLogs/${emgAud1}`, tokAdmin, {
+        fields: toFsFields({
+          logId: emgAud1,
+          incidentId: emgInc1,
+          action: 'INCIDENT_STATUS_UPDATED',
+          performedBy: ADMIN,
+          performedByRole: 'admin',
+          previousValue: 'RESOLVED',
+          newValue: 'CLOSED',
+          timestamp: TS,
+        }),
+      })
+    ).status,
+    200
+  )
+  // Spoofing performedBy is blocked (403)
+  assert.equal(
+    (
+      await fsRequest('PATCH', 'emergencyAuditLogs/EMG-AUD-SPOOF', tokCit1, {
+        fields: toFsFields({
+          logId: 'EMG-AUD-SPOOF',
+          incidentId: emgInc1,
+          action: 'INCIDENT_STATUS_UPDATED',
+          performedBy: ADMIN,
+          performedByRole: 'admin',
+          previousValue: 'REPORTED',
+          newValue: 'CLOSED',
+          timestamp: TS,
+        }),
+      })
+    ).status,
+    403
+  )
+  // Assigned officer reads audit log (200); unassigned officer & citizen blocked (403)
+  assert.equal((await fsRequest('GET', `emergencyAuditLogs/${emgAud1}`, tokOff1)).status, 200)
+  assert.equal((await fsRequest('GET', `emergencyAuditLogs/${emgAud1}`, tokOff3)).status, 403)
+  assert.equal((await fsRequest('GET', `emergencyAuditLogs/${emgAud1}`, tokCit1)).status, 403)
+
+  // Audit log update & delete strictly blocked for ALL roles including Admin (403)
+  for (const tok of [tokCit1, tokOff1, tokAdmin]) {
+    assert.equal(
+      (
+        await fsRequest(
+          'PATCH',
+          `emergencyAuditLogs/${emgAud1}?updateMask.fieldPaths=newValue`,
+          tok,
+          { fields: toFsFields({ newValue: 'TAMPERED' }) }
+        )
+      ).status,
+      403
+    )
+    assert.equal((await fsRequest('DELETE', `emergencyAuditLogs/${emgAud1}`, tok)).status, 403)
+  }
+
+  // =========================================================================
+  // 15. Emergency Management System (Step 3 — Citizen Emergency SOS Atomic Flow)
+  // =========================================================================
+
+  const sosRptId = 'EMG-RPT-SOS-1'
+  const sosIncId = 'EMG-INC-SOS-1'
+  const sosAudId = 'EMG-AUD-SOS-1'
+
+  // 15a. Unauthenticated Citizen SOS atomic batch is rejected (403)
+  const unauthSosTx = await fsCommit(null, [
+    {
+      update: {
+        name: fullPath(`emergencyIncidents/${sosIncId}`),
+        fields: toFsFields({
+          incidentId: sosIncId,
+          incidentType: 'Fire Emergency',
+          title: 'Fire Emergency — Salt Lake Sector V',
+          description: 'Smoke and flames spotted near main traffic junction.',
+          priority: 'critical',
+          status: 'REPORTED',
+          latitude: 22.5726,
+          longitude: 88.4312,
+          address: 'Salt Lake Sector V, Kolkata',
+          createdAt: TS,
+          updatedAt: TS,
+          firstReportedAt: TS,
+          totalReports: 1,
+          linkedReportIds: [sosRptId],
+          evidenceReferences: [],
+          assignedOfficers: [],
+          assignedTeams: [],
+          verifiedBy: null,
+          resolutionDetails: '',
+        }),
+      },
+      currentDocument: { exists: false },
+    },
+    {
+      update: {
+        name: fullPath(`emergencyReports/${sosRptId}`),
+        fields: toFsFields({
+          reportId: sosRptId,
+          incidentId: sosIncId,
+          citizenId: CIT1,
+          incidentType: 'Fire Emergency',
+          description: 'Smoke and flames spotted near main traffic junction.',
+          imageReferences: [],
+          latitude: 22.5726,
+          longitude: 88.4312,
+          address: 'Salt Lake Sector V, Kolkata',
+          submittedAt: TS,
+          verificationStatus: 'LINKED',
+          linkedAt: TS,
+          linkedBy: null,
+          priority: 'critical',
+          incidentStatus: 'REPORTED',
+          statusUpdatedAt: TS,
+          responseSummary: '',
+          locationAccuracyMeters: 15,
+          locationSource: 'gps',
+          incidentOccurredAt: '2026-12-15T10:30',
+          reporterName: 'Saad',
+          reporterEmail: 'saad@stms.demo',
+          reporterPhone: '',
+          idempotencyKey: 'SOS-UNAUTH-1',
+          storageProvider: 'spark-local-metadata',
+        }),
+      },
+      currentDocument: { exists: false },
+    },
+  ])
+  assert.equal(unauthSosTx.status, 403)
+
+  // 15b. Citizen impersonating another citizen in atomic SOS batch is rejected (403)
+  const spoofSosTx = await fsCommit(tokCit1, [
+    {
+      update: {
+        name: fullPath(`emergencyIncidents/EMG-INC-SOS-SPOOF`),
+        fields: toFsFields({
+          incidentId: 'EMG-INC-SOS-SPOOF',
+          incidentType: 'Medical Emergency',
+          title: 'Medical Emergency — Park Street',
+          description: 'Spoofed identity attempt.',
+          priority: 'critical',
+          status: 'REPORTED',
+          latitude: 22.5529,
+          longitude: 88.3526,
+          address: 'Park Street, Kolkata',
+          createdAt: TS,
+          updatedAt: TS,
+          firstReportedAt: TS,
+          totalReports: 1,
+          linkedReportIds: ['EMG-RPT-SOS-SPOOF'],
+          evidenceReferences: [],
+          assignedOfficers: [],
+          assignedTeams: [],
+          verifiedBy: null,
+          resolutionDetails: '',
+        }),
+      },
+      currentDocument: { exists: false },
+    },
+    {
+      update: {
+        name: fullPath(`emergencyReports/EMG-RPT-SOS-SPOOF`),
+        fields: toFsFields({
+          reportId: 'EMG-RPT-SOS-SPOOF',
+          incidentId: 'EMG-INC-SOS-SPOOF',
+          citizenId: CIT2,
+          incidentType: 'Medical Emergency',
+          description: 'Spoofed identity attempt.',
+          imageReferences: [],
+          latitude: 22.5529,
+          longitude: 88.3526,
+          address: 'Park Street, Kolkata',
+          submittedAt: TS,
+          verificationStatus: 'LINKED',
+          linkedAt: TS,
+          linkedBy: null,
+          priority: 'critical',
+          incidentStatus: 'REPORTED',
+          statusUpdatedAt: TS,
+          responseSummary: '',
+        }),
+      },
+      currentDocument: { exists: false },
+    },
+  ])
+  assert.equal(spoofSosTx.status, 403)
+
+  // 15c. Valid Authenticated Citizen Atomic SOS Submission (Master Incident + Report + Audit Log) succeeds (200)
+  const validSosTx = await fsCommit(tokCit1, [
+    {
+      update: {
+        name: fullPath(`emergencyIncidents/${sosIncId}`),
+        fields: toFsFields({
+          incidentId: sosIncId,
+          incidentType: 'Fire Emergency',
+          title: 'Fire Emergency — Salt Lake Sector V',
+          description: 'Smoke and flames spotted near main traffic junction.',
+          priority: 'critical',
+          status: 'REPORTED',
+          latitude: 22.5726,
+          longitude: 88.4312,
+          address: 'Salt Lake Sector V, Kolkata',
+          createdAt: TS,
+          updatedAt: TS,
+          firstReportedAt: TS,
+          totalReports: 1,
+          linkedReportIds: [sosRptId],
+          evidenceReferences: [],
+          assignedOfficers: [],
+          assignedTeams: [],
+          verifiedBy: null,
+          resolutionDetails: '',
+        }),
+      },
+      currentDocument: { exists: false },
+    },
+    {
+      update: {
+        name: fullPath(`emergencyReports/${sosRptId}`),
+        fields: toFsFields({
+          reportId: sosRptId,
+          incidentId: sosIncId,
+          citizenId: CIT1,
+          incidentType: 'Fire Emergency',
+          description: 'Smoke and flames spotted near main traffic junction.',
+          imageReferences: [],
+          latitude: 22.5726,
+          longitude: 88.4312,
+          address: 'Salt Lake Sector V, Kolkata',
+          submittedAt: TS,
+          verificationStatus: 'LINKED',
+          linkedAt: TS,
+          linkedBy: null,
+          priority: 'critical',
+          incidentStatus: 'REPORTED',
+          statusUpdatedAt: TS,
+          responseSummary: '',
+          locationAccuracyMeters: 15,
+          locationSource: 'gps',
+          incidentOccurredAt: '2026-12-15T10:30',
+          reporterName: 'Saad',
+          reporterEmail: 'saad@stms.demo',
+          reporterPhone: '',
+          idempotencyKey: 'SOS-VALID-1',
+          storageProvider: 'spark-local-metadata',
+        }),
+      },
+      currentDocument: { exists: false },
+    },
+    {
+      update: {
+        name: fullPath(`emergencyAuditLogs/${sosAudId}`),
+        fields: toFsFields({
+          logId: sosAudId,
+          incidentId: sosIncId,
+          action: 'CITIZEN_REPORT_SUBMITTED',
+          performedBy: CIT1,
+          performedByRole: 'citizen',
+          previousValue: '',
+          newValue: `reportId=${sosRptId}; incidentId=${sosIncId}; type=Fire Emergency; priority=critical`,
+          timestamp: TS,
+        }),
+      },
+      currentDocument: { exists: false },
+    },
+  ])
+  assert.equal(validSosTx.ok, true, `Valid Citizen SOS atomic commit failed: ${validSosTx.body}`)
+
+  // 15d. Citizen privacy & read-only enforcement on Step 3 SOS records
+  // CIT1 can read own SOS report (200); CIT2 cannot (403); CIT1 cannot read Master Incident directly (403)
+  assert.equal((await fsRequest('GET', `emergencyReports/${sosRptId}`, tokCit1)).status, 200)
+  assert.equal((await fsRequest('GET', `emergencyReports/${sosRptId}`, tokCit2)).status, 403)
+  assert.equal((await fsRequest('GET', `emergencyIncidents/${sosIncId}`, tokCit1)).status, 403)
+
+  // CIT1 cannot modify incidentStatus, verificationStatus, or responseSummary on own report (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyReports/${sosRptId}?updateMask.fieldPaths=incidentStatus&updateMask.fieldPaths=responseSummary`,
+        tokCit1,
+        { fields: toFsFields({ incidentStatus: 'VERIFIED', responseSummary: 'Self verified' }) }
+      )
+    ).status,
+    403
+  )
+
+  // Admin can propagate authorized status update and responseSummary to citizen's linked report (200)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyReports/${sosRptId}?updateMask.fieldPaths=verificationStatus&updateMask.fieldPaths=incidentStatus&updateMask.fieldPaths=statusUpdatedAt&updateMask.fieldPaths=responseSummary`,
+        tokAdmin,
+        {
+          fields: toFsFields({
+            verificationStatus: 'VERIFIED',
+            incidentStatus: 'VERIFIED',
+            statusUpdatedAt: TS,
+            responseSummary: 'Verified by Traffic Command; awaiting responder assignment.',
+          }),
+        }
+      )
+    ).status,
+    200
+  )
+
+  // =========================================================================
+  // 16. Emergency Management System (Step 4 — Duplicate Review, Merge & Relink)
+  // =========================================================================
+
+  // 16a. Admin can update Step 4 duplicate review metadata on emergencyReports
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyReports/${sosRptId}?updateMask.fieldPaths=duplicateMatchStatus&updateMask.fieldPaths=duplicateConfidence&updateMask.fieldPaths=duplicateScore&updateMask.fieldPaths=reviewedBy&updateMask.fieldPaths=reviewedAt&updateMask.fieldPaths=reviewDecision&updateMask.fieldPaths=reviewNotes`,
+        tokAdmin,
+        {
+          fields: toFsFields({
+            duplicateMatchStatus: 'SEPARATE_INCIDENT',
+            duplicateConfidence: 'MEDIUM',
+            duplicateScore: 0.64,
+            reviewedBy: ADMIN,
+            reviewedAt: TS,
+            reviewDecision: 'KEEP_SEPARATE',
+            reviewNotes: 'Confirmed distinct incident from nearby collision.',
+          }),
+        }
+      )
+    ).status,
+    200
+  )
+
+  // 16b. Citizen & Officer are strictly blocked (403) from modifying duplicateMatchStatus or merging incidents
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyReports/${sosRptId}?updateMask.fieldPaths=duplicateMatchStatus`,
+        tokCit1,
+        { fields: toFsFields({ duplicateMatchStatus: 'CONFIRMED_MATCH' }) }
+      )
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyReports/${sosRptId}?updateMask.fieldPaths=duplicateMatchStatus`,
+        tokOff1,
+        { fields: toFsFields({ duplicateMatchStatus: 'CONFIRMED_MATCH' }) }
+      )
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyIncidents/${sosIncId}?updateMask.fieldPaths=mergedInto&updateMask.fieldPaths=updatedAt`,
+        tokOff1,
+        { fields: toFsFields({ mergedInto: emgInc1, updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+
+  // 16c. Admin can record manual merge metadata (mergedInto, mergedBy, mergedAt, mergeReason) on Master Incident
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyIncidents/${sosIncId}?updateMask.fieldPaths=mergedInto&updateMask.fieldPaths=mergedBy&updateMask.fieldPaths=mergedAt&updateMask.fieldPaths=mergeReason&updateMask.fieldPaths=updatedAt`,
+        tokAdmin,
+        {
+          fields: toFsFields({
+            mergedInto: emgInc1,
+            mergedBy: ADMIN,
+            mergedAt: TS,
+            mergeReason: 'Confirmed duplicate during Step 4 integration test.',
+            updatedAt: TS,
+          }),
+        }
+      )
+    ).status,
+    200
+  )
+
+  // =========================================================================
+  // 17. Emergency Management System (Step 5 — Officer Availability & Dispatch)
+  // =========================================================================
+
+  // 17a. Officer OFF1 updates own availabilityStatus & availabilityUpdatedAt (200)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        'users/office/users/atif?updateMask.fieldPaths=availabilityStatus&updateMask.fieldPaths=availabilityUpdatedAt&updateMask.fieldPaths=availabilityNote&updateMask.fieldPaths=updatedAt',
+        tokOff1,
+        {
+          fields: toFsFields({
+            availabilityStatus: 'AVAILABLE',
+            availabilityUpdatedAt: TS,
+            availabilityNote: 'Ready at Zone A',
+            updatedAt: TS,
+          }),
+        }
+      )
+    ).status,
+    200
+  )
+
+  // 17b. Officer OFF1 blocked from modifying employeeId, staffRole, or maxEmergencyWorkload (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        'users/office/users/atif?updateMask.fieldPaths=employeeId&updateMask.fieldPaths=updatedAt',
+        tokOff1,
+        { fields: toFsFields({ employeeId: 'SPOOF-999', updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        'users/office/users/atif?updateMask.fieldPaths=maxEmergencyWorkload&updateMask.fieldPaths=updatedAt',
+        tokOff1,
+        { fields: toFsFields({ maxEmergencyWorkload: 9, updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+
+  // 17c. Admin & Department Manager (OFF2) create emergencyAssignments (200); Citizen & regular Officer blocked (403)
+  const asnId1 = 'EMG-ASN-QA-1'
+  const asnId2 = 'EMG-ASN-QA-2'
+  const makeAsnFields = (assignmentId, officerId, assignedBy) =>
+    toFsFields({
+      assignmentId,
+      incidentId: emgInc1,
+      officerId,
+      officerName: 'Atif',
+      officerEmployeeId: 'STMS-EMP-2026-0001',
+      officerDesignation: 'Traffic Police Officer',
+      officerDepartment: 'Traffic Enforcement',
+      officerZone: 'Zone A',
+      assignedRole: 'Lead Traffic Officer',
+      isLeadRole: true,
+      assignedBy,
+      assignedByName: 'Commander',
+      status: 'OFFERED',
+      offeredAt: TS,
+      respondedAt: null,
+      acceptedAt: null,
+      rejectedAt: null,
+      rejectionReason: '',
+      overrideWorkloadLimit: false,
+      overrideReason: '',
+      idempotencyKey: `KEY-${assignmentId}`,
+      history: [],
+      incidentType: 'Road Accident',
+      incidentPriority: 'high',
+      incidentTitle: 'Park Street Multi-Vehicle Collision',
+      incidentAddress: 'Park Street Crossing, Kolkata',
+      incidentDescription: 'Multi-vehicle collision reported.',
+      incidentTotalReports: 2,
+      createdAt: TS,
+      updatedAt: TS,
+    })
+
+  // Citizen & regular Officer blocked from creating assignments (403)
+  assert.equal(
+    (
+      await fsRequest('PATCH', 'emergencyAssignments/EMG-ASN-CIT', tokCit1, {
+        fields: makeAsnFields('EMG-ASN-CIT', OFF1, CIT1),
+      })
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await fsRequest('PATCH', 'emergencyAssignments/EMG-ASN-OFF', tokOff1, {
+        fields: makeAsnFields('EMG-ASN-OFF', OFF3, OFF1),
+      })
+    ).status,
+    403
+  )
+  // Admin creates EMG-ASN-QA-1 (200) and Department Manager OFF2 creates EMG-ASN-QA-2 (200)
+  assert.equal(
+    (
+      await fsRequest('PATCH', `emergencyAssignments/${asnId1}`, tokAdmin, {
+        fields: makeAsnFields(asnId1, OFF1, ADMIN),
+      })
+    ).status,
+    200
+  )
+  assert.equal(
+    (
+      await fsRequest('PATCH', `emergencyAssignments/${asnId2}`, tokOff2, {
+        fields: makeAsnFields(asnId2, OFF3, OFF2),
+      })
+    ).status,
+    200
+  )
+
+  // 17d. Read scoping: Citizen blocked (403), unrelated OFF3 blocked (403), assigned OFF1 allowed (200)
+  assert.equal((await fsRequest('GET', `emergencyAssignments/${asnId1}`, tokCit1)).status, 403)
+  assert.equal((await fsRequest('GET', `emergencyAssignments/${asnId1}`, tokOff3)).status, 403)
+  assert.equal((await fsRequest('GET', `emergencyAssignments/${asnId1}`, tokOff1)).status, 200)
+
+  // 17e. OFF1 accepts own OFFERED assignment (200); DELETE blocked for ALL roles including Admin (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `emergencyAssignments/${asnId1}?updateMask.fieldPaths=status&updateMask.fieldPaths=acceptedAt&updateMask.fieldPaths=respondedAt&updateMask.fieldPaths=updatedAt`,
+        tokOff1,
+        {
+          fields: toFsFields({
+            status: 'ACCEPTED',
+            acceptedAt: TS,
+            respondedAt: TS,
+            updatedAt: TS,
+          }),
+        }
+      )
+    ).status,
+    200
+  )
+  for (const tok of [tokCit1, tokOff1, tokOff2, tokAdmin]) {
+    assert.equal((await fsRequest('DELETE', `emergencyAssignments/${asnId1}`, tok)).status, 403)
+  }
+
+  // Step 7: Officer Operational Location privacy & Incident closure restrictions
+  {
+    assert.equal(
+      (
+        await fsRequest('POST', `officerOperationalLocations?documentId=${OFF1}`, tokOff1, {
+          fields: toFsFields({
+            officerId: OFF1,
+            sharingEnabled: true,
+            activeIncidentId: incCoiId,
+            activeAssignmentId: asnId1,
+            lat: 22.5726,
+            lng: 88.3639,
+            accuracyMeters: 15,
+            shareApproximateWithCitizen: false,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+    // Admin & Office can read, Citizen is blocked (403), other officer cannot write (403)
+    assert.equal((await fsRequest('GET', `officerOperationalLocations/${OFF1}`, tokAdmin)).status, 200)
+    assert.equal((await fsRequest('GET', `officerOperationalLocations/${OFF1}`, tokCit1)).status, 403)
+    assert.equal(
+      (
+        await fsRequest('POST', `officerOperationalLocations?documentId=${OFF1}`, tokOff2, {
+          fields: toFsFields({
+            officerId: OFF1,
+            sharingEnabled: true,
+            lat: 22.5726,
+            lng: 88.3639,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      403
+    )
+    // Citizen cannot resolve or close an emergency incident
+    assert.equal(
+      (
+        await fsRequest(
+          'PATCH',
+          `emergencyIncidents/${incCoiId}?updateMask.fieldPaths=status`,
+          tokCit1,
+          { fields: toFsFields({ status: 'RESOLVED' }) }
+        )
+      ).status,
+      403
+    )
+    // Regular officer cannot close an incident
+    assert.equal(
+      (
+        await fsRequest(
+          'PATCH',
+          `emergencyIncidents/${incCoiId}?updateMask.fieldPaths=status`,
+          tokOff1,
+          { fields: toFsFields({ status: 'CLOSED' }) }
+        )
+      ).status,
+      403
+    )
+  }
+
+  console.log('ALL PHASE 12 + STAGE 2-5 + ADMIN RBAC + EMERGENCY STEPS 2, 3, 4, 5 & 7 FIRESTORE INTEGRATION TESTS PASSED!')
 }
 
 runFullWorkflowIntegrationSuite().catch((err) => {

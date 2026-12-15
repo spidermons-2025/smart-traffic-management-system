@@ -8,6 +8,7 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { InputField } from '../ui/InputField'
 import { PageHeader } from '../ui/PageHeader'
+import { useLanguage } from '../../context/useLanguage'
 
 /**
  * Advanced Report Studio (Admin Portal).
@@ -25,6 +26,7 @@ export function ReportStudioPanel({
   emergencies = [],
   evidence = [],
 }) {
+  const { tLabel } = useLanguage()
   const [domainKey, setDomainKey] = useState('violations')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -89,10 +91,17 @@ export function ReportStudioPanel({
     ]
   )
 
+  const selectedOfficerLabel =
+    officerId === 'all'
+      ? ''
+      : officers.find((o) => o.id === officerId)?.name || officerId
+
   const filterSummary = [
     dateFrom || dateTo ? `Dates: ${dateFrom || '*'} to ${dateTo || '*'}` : 'Dates: All',
-    officerId !== 'all' ? `Officer: ${officerId}` : '',
-    junctionId !== 'all' ? `Junction: ${junctionId}` : '',
+    officerId !== 'all' ? `Officer: ${selectedOfficerLabel}` : '',
+    junctionId !== 'all'
+      ? `Junction: ${junctions.find((j) => j.junctionId === junctionId)?.name || junctionId}`
+      : '',
     status !== 'all' ? `Status: ${status}` : '',
     category !== 'all' ? `Category: ${category}` : '',
     search ? `Search: "${search}"` : '',
@@ -136,7 +145,7 @@ export function ReportStudioPanel({
                 onClick={handleExportCsv}
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Export CSV ({report.rows.length})
+                {tLabel('Export CSV')} ({report.rows.length})
               </Button>
               <Button
                 variant="primary"
@@ -145,7 +154,7 @@ export function ReportStudioPanel({
                 onClick={() => window.print()}
               >
                 <Printer className="h-3.5 w-3.5 text-[#FFB547]" aria-hidden="true" />
-                Print / Save Branded PDF
+                {tLabel('Print / Save Branded PDF')}
               </Button>
             </div>
           }
@@ -188,6 +197,8 @@ export function ReportStudioPanel({
         </div>
         <div className="sm:col-span-2">
           <input
+            id="report-date-from"
+            name="dateFrom"
             type="date"
             aria-label="Report date from"
             value={dateFrom}
@@ -197,6 +208,8 @@ export function ReportStudioPanel({
         </div>
         <div className="sm:col-span-2">
           <input
+            id="report-date-to"
+            name="dateTo"
             type="date"
             aria-label="Report date to"
             value={dateTo}
@@ -206,6 +219,8 @@ export function ReportStudioPanel({
         </div>
         <div className="sm:col-span-2">
           <select
+            id="report-officer-filter"
+            name="officerId"
             aria-label="Filter by officer"
             value={officerId}
             onChange={(e) => setOfficerId(e.target.value)}
@@ -221,6 +236,8 @@ export function ReportStudioPanel({
         </div>
         <div className="sm:col-span-2">
           <select
+            id="report-junction-filter"
+            name="junctionId"
             aria-label="Filter by junction"
             value={junctionId}
             onChange={(e) => setJunctionId(e.target.value)}

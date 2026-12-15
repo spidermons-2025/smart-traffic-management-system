@@ -1,5 +1,4 @@
 import { getApp, getApps, initializeApp } from 'firebase/app'
-import { getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/analytics'
 import {
   firebaseConfig,
   getMissingFirebaseConfigKeys,
@@ -41,8 +40,9 @@ export function initFirebaseAnalytics() {
   const app = getFirebaseApp()
   if (!app || cachedAnalytics) return cachedAnalytics
 
-  isAnalyticsSupported()
-    .then((supported) => {
+  import('firebase/analytics')
+    .then(async ({ getAnalytics, isSupported }) => {
+      const supported = await isSupported()
       if (supported && !cachedAnalytics) {
         cachedAnalytics = getAnalytics(app)
       }

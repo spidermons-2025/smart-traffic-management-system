@@ -1,5 +1,6 @@
 import { forwardRef } from 'react'
 import { cn } from '../../utils/cn'
+import { useLanguage } from '../../context/useLanguage'
 
 /**
  * Accessible form input field with label, optional right-side action/toggle,
@@ -17,10 +18,12 @@ export const InputField = forwardRef(function InputField(
     required = false,
     className,
     inputClassName,
+    placeholder,
     ...props
   },
   ref
 ) {
+  const { tLabel } = useLanguage()
   return (
     <div className={cn('space-y-1.5', className)}>
       {label && (
@@ -28,7 +31,7 @@ export const InputField = forwardRef(function InputField(
           htmlFor={id}
           className="block text-xs font-semibold uppercase tracking-wider text-[#64748B]"
         >
-          {label}
+          {typeof label === 'string' ? tLabel(label) : label}
           {required && <span className="ml-1 text-red-600" aria-hidden="true">*</span>}
         </label>
       )}
@@ -44,6 +47,7 @@ export const InputField = forwardRef(function InputField(
           ref={ref}
           id={id}
           type={type}
+          placeholder={typeof placeholder === 'string' ? tLabel(placeholder) : placeholder}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
           className={cn(
@@ -64,11 +68,11 @@ export const InputField = forwardRef(function InputField(
 
       {error ? (
         <p id={`${id}-error`} className="text-xs font-medium text-red-600">
-          {error}
+          {typeof error === 'string' ? tLabel(error) : error}
         </p>
       ) : hint ? (
         <p id={`${id}-hint`} className="text-xs text-slate-500">
-          {hint}
+          {typeof hint === 'string' ? tLabel(hint) : hint}
         </p>
       ) : null}
     </div>

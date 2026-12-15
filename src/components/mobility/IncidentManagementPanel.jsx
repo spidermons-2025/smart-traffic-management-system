@@ -44,6 +44,7 @@ import { Drawer } from '../ui/Drawer'
 import { InputField } from '../ui/InputField'
 import { Modal } from '../ui/Modal'
 import { PageHeader } from '../ui/PageHeader'
+import { useLanguage } from '../../context/useLanguage'
 
 const INITIAL_REPORT = {
   category: INCIDENT_CATEGORIES[0],
@@ -105,6 +106,7 @@ export function IncidentManagementPanel({
   onChanged,
   onNotify,
 }) {
+  const { tLabel } = useLanguage()
   const roleKey = currentUser?.roleKey || 'citizen'
   const isAdmin = roleKey === 'admin'
   const isOfficer = roleKey === 'office'
@@ -117,6 +119,7 @@ export function IncidentManagementPanel({
   const [statusFilter, setStatusFilter] = useState('all')
 
   const [reportOpen, setReportOpen] = useState(false)
+  const [reportDraftOpenedAt, setReportDraftOpenedAt] = useState(0)
   const [reportForm, setReportForm] = useState(INITIAL_REPORT)
   const [reportError, setReportError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -202,6 +205,39 @@ export function IncidentManagementPanel({
       priority: computeIncidentPriority(inc),
     }))
   }, [incidents])
+
+  const preSubmitDuplicates = useMemo(() => {
+    if (!reportOpen || String(reportForm.location || '').trim().length < 3) return []
+    const draftCandidate = {
+      incidentId: 'DRAFT-PREVIEW',
+      category: reportForm.category,
+      location: reportForm.location,
+      description: reportForm.description,
+      latitude:
+        reportForm.latitude !== '' && Number.isFinite(Number(reportForm.latitude))
+          ? Number(reportForm.latitude)
+          : null,
+      longitude:
+        reportForm.longitude !== '' && Number.isFinite(Number(reportForm.longitude))
+          ? Number(reportForm.longitude)
+          : null,
+      createdAtMs: reportDraftOpenedAt || null,
+    }
+    return detectDuplicateIncidents([draftCandidate, ...incidents]).filter(
+      (p) =>
+        p?.primaryIncident?.incidentId === 'DRAFT-PREVIEW' ||
+        p?.duplicateCandidate?.incidentId === 'DRAFT-PREVIEW'
+    )
+  }, [
+    reportOpen,
+    reportDraftOpenedAt,
+    reportForm.category,
+    reportForm.location,
+    reportForm.description,
+    reportForm.latitude,
+    reportForm.longitude,
+    incidents,
+  ])
 
   const filteredIncidents = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -493,11 +529,12 @@ export function IncidentManagementPanel({
               onClick={() => {
                 setReportForm(INITIAL_REPORT)
                 setReportError('')
+                setReportDraftOpenedAt(Date.now())
                 setReportOpen(true)
               }}
             >
               <FilePlus2 className="h-4 w-4 text-[#FFB547]" aria-hidden="true" />
-              Report Incident
+              {tLabel('Report Incident')}
             </Button>
           </div>
         }
@@ -880,6 +917,7 @@ export function IncidentManagementPanel({
             <div className="sm:col-span-3">
               <select
                 id="incident-category-filter"
+                name="categoryFilter"
                 aria-label="Filter incidents by category"
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
@@ -896,6 +934,7 @@ export function IncidentManagementPanel({
             <div className="sm:col-span-2">
               <select
                 id="incident-severity-filter"
+                name="severityFilter"
                 aria-label="Filter incidents by severity"
                 value={severityFilter}
                 onChange={(e) => setSeverityFilter(e.target.value)}
@@ -912,6 +951,7 @@ export function IncidentManagementPanel({
             <div className="sm:col-span-2">
               <select
                 id="incident-status-filter"
+                name="statusFilter"
                 aria-label="Filter incidents by status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
@@ -1034,7 +1074,7 @@ export function IncidentManagementPanel({
                 htmlFor="inc-cat"
                 className="block text-sm font-medium text-slate-800"
               >
-                Incident Category *
+                {tLabel('Incident Category *')}
               </label>
               <select
                 id="inc-cat"
@@ -1056,7 +1096,7 @@ export function IncidentManagementPanel({
                 htmlFor="inc-sev"
                 className="block text-sm font-medium text-slate-800"
               >
-                Severity Level *
+                {tLabel('Severity Level *')}
               </label>
               <select
                 id="inc-sev"
@@ -1084,6 +1124,25 @@ export function IncidentManagementPanel({
             onChange={(e) => setReportForm((p) => ({ ...p, location: e.target.value }))}
           />
 
+          {preSubmitDuplicates.length > 0 && (
+            <Alert variant="warning" title="Possible Existing Incident Nearby">
+              {preSubmitDuplicates.map((match) => {
+                const other =
+                  match?.primaryIncident?.incidentId === 'DRAFT-PREVIEW'
+                    ? match.duplicateCandidate
+                    : match.primaryIncident
+                if (!other) return null
+                return (
+                  <span key={other.incidentId || match.pairId} className="block">
+                    Existing active report{' '}
+                    <strong className="font-mono">{other.incidentId}</strong> ({other.category} at{' '}
+                    {other.location} — {other.status}). {match.reasons?.[0] || ''}
+                  </span>
+                )
+              })}
+            </Alert>
+          )}
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-end">
             <InputField
               id="inc-lat"
@@ -1105,7 +1164,7 @@ export function IncidentManagementPanel({
             />
             <Button type="button" variant="secondary" size="sm" onClick={handleCaptureGps}>
               <Crosshair className="h-3.5 w-3.5 text-[#20C6D7]" aria-hidden="true" />
-              Use Device GPS
+              {tLabel('Use Device GPS')}
             </Button>
           </div>
           {gpsStatus && <p className="text-xs text-[#74839A]">{gpsStatus}</p>}
@@ -1115,7 +1174,7 @@ export function IncidentManagementPanel({
               htmlFor="inc-desc"
               className="block text-sm font-medium text-slate-800"
             >
-              Description *
+              {tLabel('Description *')}
             </label>
             <textarea
               id="inc-desc"
@@ -1160,10 +1219,10 @@ export function IncidentManagementPanel({
               onClick={() => setReportOpen(false)}
               disabled={submitting}
             >
-              Cancel
+              {tLabel('Cancel')}
             </Button>
             <Button type="submit" variant="primary" size="sm" disabled={submitting}>
-              {submitting ? 'Submitting...' : 'Submit Incident Report'}
+              {submitting ? tLabel('Submitting...') : tLabel('Submit Incident Report')}
             </Button>
           </div>
         </form>
@@ -1403,8 +1462,13 @@ export function IncidentManagementPanel({
                 </div>
 
                 {isAdmin && (
-                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <label
+                    htmlFor="inc-public-advisory"
+                    className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
+                  >
                     <input
+                      id="inc-public-advisory"
+                      name="isPublicAdvisory"
                       type="checkbox"
                       checked={publishAdvisory}
                       onChange={(e) => setPublishAdvisory(e.target.checked)}
@@ -1423,7 +1487,7 @@ export function IncidentManagementPanel({
                   onClick={handleSaveStatusUpdate}
                 >
                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  {updating ? 'Saving...' : 'Update Incident Status'}
+                  {updating ? tLabel('Saving...') : tLabel('Update Incident Status')}
                 </Button>
               </div>
             )}

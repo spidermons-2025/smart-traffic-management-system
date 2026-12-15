@@ -1,6 +1,12 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/useAuth'
-import { UnauthorizedPage } from '../../pages/UnauthorizedPage'
+
+const UnauthorizedPage = lazy(() =>
+  import('../../pages/UnauthorizedPage').then((m) => ({
+    default: m.UnauthorizedPage,
+  }))
+)
 
 /**
  * Role-based route guard supporting Firebase Auth session restoration
@@ -31,7 +37,11 @@ export function ProtectedRoute({ allowedRoles = [], children }) {
   }
 
   if (allowedRoles.length > 0 && !allowedRoles.includes(user.roleKey)) {
-    return <UnauthorizedPage requiredRoles={allowedRoles} />
+    return (
+      <Suspense fallback={null}>
+        <UnauthorizedPage requiredRoles={allowedRoles} />
+      </Suspense>
+    )
   }
 
   return children

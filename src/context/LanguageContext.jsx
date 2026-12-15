@@ -5,6 +5,7 @@ import {
   formatLocalizedNumber,
   SUPPORTED_LANGUAGES,
   translateKey,
+  translateUiLabel,
 } from '../i18n/translations'
 import { LanguageContext } from './languageContextStore'
 
@@ -47,6 +48,7 @@ export function LanguageProvider({ children }) {
       setLanguage,
       languages: SUPPORTED_LANGUAGES,
       t: (key, fallback) => translateKey(language, key, fallback),
+      tLabel: (englishLabel) => translateUiLabel(language, englishLabel),
       formatNumber: (n) => formatLocalizedNumber(n, language),
       formatCurrency: (n) => formatLocalizedCurrency(n, language),
       formatDate: (d) => formatLocalizedDate(d, language),

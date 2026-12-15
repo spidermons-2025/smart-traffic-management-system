@@ -47,7 +47,13 @@ import {
   timestampToLabel,
 } from '../../../firebase/firebaseFirestore.js'
 import { PAYMENT_METHODS } from '../../../constants/challanConstants.js'
-import { formatRoleLabel, normalizeRoleKey } from '../../../utils/roleUtils.js'
+import {
+  formatRoleLabel,
+  formatStaffRoleLabel,
+  getPermissionsForRole,
+  normalizeRoleKey,
+  normalizeStaffRole,
+} from '../../../utils/roleUtils.js'
 import {
   formatRegistrationNumber,
   normalizeRegistrationNumber,
@@ -58,6 +64,7 @@ import {
   validateViolationTypeForm,
 } from '../../../utils/validation.js'
 import { evidenceStorageService } from '../../evidenceStorageService.js'
+import { registerSessionCacheClearer } from '../../sessionCacheRegistry.js'
 import { SERVICE_CONFIG } from '../../serviceConfig.js'
 
 const COLS = SERVICE_CONFIG.COLLECTION_NAMES
@@ -80,6 +87,12 @@ function setCached(key, data) {
   sessionCache.set(key, { at: Date.now(), data })
   return data
 }
+
+export function clearDashboardSessionCache() {
+  sessionCache.clear()
+}
+
+registerSessionCacheClearer(clearDashboardSessionCache)
 
 function invalidateCache(prefix = '') {
   if (!prefix) {
@@ -111,25 +124,36 @@ function mapUserDoc(snap) {
   const d = snap.data()
   const roleKey = normalizeRoleKey(d.role)
   const rawStatus = String(d.accountStatus || 'active').toLowerCase()
+  const staffRole = normalizeStaffRole(d.staffRole, roleKey)
   return {
     id: d.uid || snap.id,
     uid: d.uid || snap.id,
     profileDocId: d.docId || snap.id,
+    employeeId: d.employeeId || '',
     fullName: d.name || d.email || 'Portal User',
     name: d.name || d.email || 'Portal User',
     email: d.email || '',
     phone: d.phone || '',
     role: formatRoleLabel(roleKey),
     roleKey,
+    staffRole,
+    staffRoleLabel: formatStaffRoleLabel(staffRole),
+    permissions: getPermissionsForRole(staffRole),
+    designation: d.designation || '',
     department:
-      roleKey === 'admin'
-        ? 'Central Command Authority'
+      d.department ||
+      (roleKey === 'admin'
+        ? 'Command Administration'
         : roleKey === 'office'
-          ? d.assignedZone || 'Traffic Enforcement Unit'
-          : 'Public Portal User',
+          ? 'Traffic Enforcement'
+          : 'Citizen Self-Service'),
     assignedZone: d.assignedZone || '',
     badgeNumber: d.badgeNumber || `TRF-${String(snap.id).slice(0, 6).toUpperCase()}`,
     shift: d.shift || 'Standard Duty',
+    joiningDate: d.joiningDate || timestampToIsoDate(d.createdAt) || '',
+    attendanceStatus: d.attendanceStatus || 'On Duty',
+    dutySummary: d.dutySummary || '',
+    statusReason: d.statusReason || '',
     address: d.address || '',
     accountStatus: rawStatus,
     status:

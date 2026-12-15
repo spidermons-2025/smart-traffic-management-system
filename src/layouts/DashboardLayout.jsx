@@ -45,7 +45,7 @@ export function DashboardLayout({
   children,
 }) {
   const { user, logout } = useAuth()
-  const { t } = useLanguage()
+  const { t, tLabel } = useLanguage()
   const navigate = useNavigate()
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -121,37 +121,48 @@ export function DashboardLayout({
       aria-label={`${portalLabel} navigation`}
       className="flex-1 space-y-1 px-2.5 py-4 overflow-y-auto"
     >
-      {navItems.map((item) => {
+      {navItems.map((item, idx) => {
         const Icon = item.icon
+        const prevGroup = idx > 0 ? navItems[idx - 1]?.sectionGroup : ''
+        const showGroupHeader =
+          item.sectionGroup &&
+          item.sectionGroup !== prevGroup &&
+          (!sidebarCollapsed || isMobile)
         return (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            onClick={() => {
-              if (isMobile) setMobileDrawerOpen(false)
-            }}
-            className={({ isActive }) =>
-              cn(
-                'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
-                isActive
-                  ? 'bg-gradient-to-r from-[#087BFF]/35 to-[#7047FF]/25 text-[#F4F8FF] border border-[#00E5FF]/40 shadow-[4px_6px_14px_rgba(2,8,24,0.5),inset_0_1.5px_2px_rgba(244,248,255,0.2),inset_0_-3px_6px_rgba(3,10,28,0.45)]'
-                  : 'text-[#B8CCF0] hover:bg-white/8 hover:text-[#F4F8FF]',
-                sidebarCollapsed && !isMobile ? 'justify-center px-2' : ''
-              )
-            }
-            title={sidebarCollapsed && !isMobile ? item.label : undefined}
-          >
-            <Icon className="h-4 w-4 shrink-0 text-[#F5A623]" aria-hidden="true" />
-            {(!sidebarCollapsed || isMobile) && (
-              <span className="flex-1 truncate">{item.label}</span>
+          <div key={item.to}>
+            {showGroupHeader && (
+              <p className="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#60A5FA]/85">
+                {item.sectionGroup}
+              </p>
             )}
-            {(!sidebarCollapsed || isMobile) && item.badge !== undefined && item.badge > 0 && (
-              <span className="rounded bg-[#F5A623]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#F5A623]">
-                {item.badge}
-              </span>
-            )}
-          </NavLink>
+            <NavLink
+              to={item.to}
+              end={item.end}
+              onClick={() => {
+                if (isMobile) setMobileDrawerOpen(false)
+              }}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
+                  isActive
+                    ? 'bg-gradient-to-r from-[#087BFF]/35 to-[#7047FF]/25 text-[#F4F8FF] border border-[#00E5FF]/40 shadow-[4px_6px_14px_rgba(2,8,24,0.5),inset_0_1.5px_2px_rgba(244,248,255,0.2),inset_0_-3px_6px_rgba(3,10,28,0.45)]'
+                    : 'text-[#B8CCF0] hover:bg-white/8 hover:text-[#F4F8FF]',
+                  sidebarCollapsed && !isMobile ? 'justify-center px-2' : ''
+                )
+              }
+              title={sidebarCollapsed && !isMobile ? tLabel(item.label) : undefined}
+            >
+              <Icon className="h-4 w-4 shrink-0 text-[#F5A623]" aria-hidden="true" />
+              {(!sidebarCollapsed || isMobile) && (
+                <span className="flex-1 truncate">{tLabel(item.label)}</span>
+              )}
+              {(!sidebarCollapsed || isMobile) && item.badge !== undefined && item.badge > 0 && (
+                <span className="rounded bg-[#F5A623]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#F5A623]">
+                  {item.badge}
+                </span>
+              )}
+            </NavLink>
+          </div>
         )
       })}
     </nav>
@@ -175,8 +186,8 @@ export function DashboardLayout({
             />
             {!sidebarCollapsed && (
               <div className="leading-tight truncate">
-                <p className="text-sm font-semibold text-white">SmartTraffic</p>
-                <p className="text-[11px] text-slate-400 truncate">{portalLabel}</p>
+                <p className="text-sm font-semibold text-white">{tLabel('SmartTraffic')}</p>
+                <p className="text-[11px] text-slate-400 truncate">{tLabel(portalLabel)}</p>
               </div>
             )}
           </Link>
@@ -187,9 +198,9 @@ export function DashboardLayout({
         <div className="border-t border-[#087BFF]/20 bg-[#061A3A]/55 p-3">
           {!sidebarCollapsed ? (
             <div className="clay-dark-tile border border-[#087BFF]/30 bg-[rgba(10,25,60,0.88)] px-3.5 py-2.5 text-[11px] text-[#B8CCF0] space-y-1">
-              <p className="font-semibold text-[#00E5FF]">Firebase Spark Connected</p>
+              <p className="font-semibold text-[#00E5FF]">{tLabel('Firebase Spark Connected')}</p>
               <p className="leading-relaxed text-slate-400">
-                Firebase Auth &amp; Cloud Firestore active (Storage disabled for Spark).
+                {tLabel('Firebase Auth & Cloud Firestore active (Storage disabled for Spark).')}
               </p>
             </div>
           ) : (
@@ -213,8 +224,8 @@ export function DashboardLayout({
               <div className="flex items-center gap-2.5">
                 <img src={civicEmblem} alt="SmartTraffic" className="h-8 w-8 rounded-md" />
                 <div className="leading-tight">
-                  <p className="text-sm font-semibold text-white">SmartTraffic</p>
-                  <p className="text-[11px] text-slate-400">{portalLabel}</p>
+                  <p className="text-sm font-semibold text-white">{tLabel('SmartTraffic')}</p>
+                  <p className="text-[11px] text-slate-400">{tLabel(portalLabel)}</p>
                 </div>
               </div>
               <button
@@ -264,13 +275,13 @@ export function DashboardLayout({
                 to="/"
                 className="hidden sm:inline text-[#64748B] hover:text-[#101B2D] transition-colors"
               >
-                Portal
+                {tLabel('Portal')}
               </Link>
               <ChevronRight className="hidden sm:inline h-3.5 w-3.5 text-slate-400 shrink-0" />
-              <span className="text-[#64748B] truncate">{portalLabel}</span>
+              <span className="text-[#64748B] truncate">{tLabel(portalLabel)}</span>
               <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
               <span className="font-semibold text-[#101B2D] truncate">
-                {currentSectionLabel}
+                {tLabel(currentSectionLabel)}
               </span>
             </nav>
           </div>
@@ -322,7 +333,7 @@ export function DashboardLayout({
                 <div className="clay-card absolute right-0 mt-2 w-80 max-w-[90vw] z-40 overflow-hidden st-animate-modal">
                   <div className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-3">
                     <p className="text-xs font-semibold text-[#101B2D]">
-                      Notifications ({unreadCount} unread)
+                      {tLabel('Notifications')} ({unreadCount})
                     </p>
                     {unreadCount > 0 && (
                       <button
@@ -330,14 +341,14 @@ export function DashboardLayout({
                         onClick={handleMarkAllRead}
                         className="text-xs font-medium text-[#101B2D] hover:underline cursor-pointer"
                       >
-                        Mark all read
+                        {tLabel('Mark all read')}
                       </button>
                     )}
                   </div>
                   <div className="max-h-72 divide-y divide-[#E2E8F0] overflow-y-auto">
                     {notifications.length === 0 ? (
                       <p className="p-4 text-xs text-[#64748B] text-center">
-                        No notifications for this account.
+                        {tLabel('No notifications for this account.')}
                       </p>
                     ) : (
                       notifications.map((item) => (
@@ -410,7 +421,7 @@ export function DashboardLayout({
                         onClick={closePopovers}
                         className="flex items-center justify-between rounded px-3 py-2 font-medium text-[#17243A] hover:bg-[#F5F7FA]"
                       >
-                        <span>Profile &amp; Settings</span>
+                        <span>{tLabel('Profile & Settings')}</span>
                       </Link>
                     )}
                     <Link
@@ -418,7 +429,7 @@ export function DashboardLayout({
                       onClick={closePopovers}
                       className="flex items-center justify-between rounded px-3 py-2 font-medium text-[#17243A] hover:bg-[#F5F7FA]"
                     >
-                      <span>Public Portal</span>
+                      <span>{tLabel('Public Portal')}</span>
                       <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
                     </Link>
                   </div>
@@ -429,7 +440,7 @@ export function DashboardLayout({
                       className="flex w-full items-center gap-2 rounded px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
                     >
                       <LogOut className="h-3.5 w-3.5" />
-                      Sign Out
+                      {tLabel('Sign Out')}
                     </button>
                   </div>
                 </div>

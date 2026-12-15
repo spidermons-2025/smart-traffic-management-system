@@ -20,7 +20,7 @@ import {
   TrafficCone,
   Users,
 } from 'lucide-react'
-import { formatInr } from '../../utils/formatters'
+import { useLanguage } from '../../context/useLanguage'
 import { ChallanStatusOverview } from '../dashboard/ChallanStatusOverview'
 import { DataTable } from '../dashboard/DataTable'
 import { StatusBadge } from '../dashboard/StatusBadge'
@@ -117,6 +117,7 @@ export function AdminOverviewSection({
     saveWidgets(DEFAULT_WIDGETS)
   }
 
+  const { tLabel, formatCurrency, formatNumber } = useLanguage()
   if (!overviewData && loading) {
     return <SkeletonTable rows={6} />
   }
@@ -157,7 +158,7 @@ export function AdminOverviewSection({
       onClick: () => onNavigate('/dashboard/admin/vehicles'),
     },
     {
-      label: 'Violations & Incidents',
+      label: 'Pending Violation Reviews',
       value: metrics.pendingApprovals,
       detail: `${metrics.totalViolations} violations • ${metrics.activeIncidentsCount ?? 0} active incidents`,
       icon: Clock,
@@ -166,8 +167,8 @@ export function AdminOverviewSection({
     },
     {
       label: 'Challans & Collection',
-      value: formatInr(metrics.totalFineCollection),
-      detail: `${metrics.challansIssued} E-Challans • ${metrics.totalJunctionsCount ?? 0} junctions`,
+      value: formatCurrency(metrics.totalFineCollection),
+      detail: `${formatNumber(metrics.challansIssued)} E-Challans • ${formatNumber(metrics.totalJunctionsCount ?? 0)} junctions`,
       icon: CreditCard,
       accentClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
       onClick: () => onNavigate('/dashboard/admin/payments'),
@@ -201,7 +202,7 @@ export function AdminOverviewSection({
           className="flex flex-wrap items-center gap-2 rounded-xl border border-[#DDE5F0] bg-white px-4 py-3"
         >
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[#74839A] mr-1">
-            Quick Actions:
+            {tLabel('Quick Actions:')}
           </span>
           {quickActions.map((qa) => {
             const QIcon = qa.icon
@@ -213,7 +214,7 @@ export function AdminOverviewSection({
                 onClick={() => onNavigate(qa.to)}
               >
                 <QIcon className="h-3.5 w-3.5 text-[#182A46]" aria-hidden="true" />
-                {qa.label}
+                {tLabel(qa.label)}
               </Button>
             )
           })}
@@ -239,7 +240,7 @@ export function AdminOverviewSection({
                 >
                   <div className="min-w-0 space-y-1">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] truncate">
-                      {item.label}
+                      {tLabel(item.label)}
                     </p>
                     <p className="text-2xl font-bold tracking-tight text-[#101B2D]">
                       {item.value}
@@ -274,7 +275,7 @@ export function AdminOverviewSection({
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                    Queue Attention
+                    {tLabel('Queue Attention')}
                   </p>
                   <h3 className="text-base font-semibold text-[#101B2D]">
                     {metrics.pendingApprovals} Violations Awaiting Action
@@ -295,14 +296,14 @@ export function AdminOverviewSection({
                   onClick={() => onNavigate('/dashboard/admin/violations')}
                 >
                   <ShieldCheck className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
-                  Open Violation Queue
+                  {tLabel('Open Violation Queue')}
                 </Button>
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={() => onNavigate('/dashboard/admin/officers')}
                 >
-                  Officer Roster
+                  {tLabel('Officer Roster')}
                 </Button>
                 <Button
                   variant="secondary"
@@ -310,7 +311,7 @@ export function AdminOverviewSection({
                   onClick={() => onNavigate('/dashboard/admin/challans')}
                 >
                   <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                  Audit Challans
+                  {tLabel('Audit Challans')}
                 </Button>
               </div>
             </div>
@@ -328,7 +329,7 @@ export function AdminOverviewSection({
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-semibold text-[#101B2D]">
-                Recent Violations
+                {tLabel('Recent Violations')}
               </h2>
               <p className="text-xs text-[#64748B]">
                 Latest flagged captures routed across enforcement zones
@@ -339,7 +340,7 @@ export function AdminOverviewSection({
               size="sm"
               onClick={() => onNavigate('/dashboard/admin/violations')}
             >
-              View All
+              {tLabel('View All')}
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           </div>
@@ -383,7 +384,7 @@ export function AdminOverviewSection({
                     }}
                   >
                     <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    Inspect
+                    {tLabel('Inspect')}
                   </Button>
                 ),
               },
@@ -395,7 +396,7 @@ export function AdminOverviewSection({
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-semibold text-[#101B2D]">
-                Recent System Activity
+                {tLabel('Recent System Activity')}
               </h2>
               <p className="text-xs text-[#64748B]">
                 Latest recorded administrative &amp; enforcement transitions
@@ -458,14 +459,14 @@ export function AdminOverviewSection({
               onClick={() => setCustomizing((v) => !v)}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              {customizing ? 'Done Customizing' : 'Customize Widgets'}
+              {customizing ? tLabel('Done Customizing') : tLabel('Customize Widgets')}
             </Button>
             <Button
               variant="primary"
               size="sm"
               onClick={() => onNavigate('/dashboard/admin/reports')}
             >
-              Report Studio
+              {tLabel('Report Studio')}
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           </div>
@@ -490,8 +491,13 @@ export function AdminOverviewSection({
                 key={w.id}
                 className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-[#F5F7FB] px-3 py-2 text-xs"
               >
-                <label className="inline-flex items-center gap-2 font-medium text-[#101B2D] cursor-pointer">
+                <label
+                  htmlFor={`widget-toggle-${w.id}`}
+                  className="inline-flex items-center gap-2 font-medium text-[#101B2D] cursor-pointer"
+                >
                   <input
+                    id={`widget-toggle-${w.id}`}
+                    name={`widget-${w.id}`}
                     type="checkbox"
                     checked={w.visible}
                     onChange={() => toggleWidget(w.id)}
@@ -530,6 +536,75 @@ export function AdminOverviewSection({
           {dataCoverage.notice}
         </Alert>
       )}
+
+      {/* Two Distinct Administrative Governance Modules (Citizen vs Official Separation) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#087BFF]">
+                Module A • Citizen Governance
+              </span>
+              <h2 className="text-base font-bold text-[#101B2D] mt-0.5">
+                Citizen Management
+              </h2>
+              <p className="text-xs text-[#64748B] mt-1">
+                Public portal Citizen accounts, profiles, road complaints, grievances, E-Challans, payments, and activation/suspension controls.
+              </p>
+            </div>
+            <Badge variant="navy">
+              {metrics.totalCitizens ?? 0} Citizens
+            </Badge>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" size="sm" onClick={() => onNavigate('/dashboard/admin/citizens/directory')}>
+              All Registered Citizens
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('/dashboard/admin/citizens/complaints')}>
+              Complaints
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('/dashboard/admin/citizens/grievances')}>
+              Grievances
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('/dashboard/admin/citizens/status')}>
+              Account Status
+            </Button>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-700">
+                Module B • Staff &amp; HR Governance
+              </span>
+              <h2 className="text-base font-bold text-[#101B2D] mt-0.5">
+                Official Management
+              </h2>
+              <p className="text-xs text-[#64748B] mt-1">
+                Employee onboarding (Admin SDK), Employee IDs, RBAC roles, departments, designations, traffic zones, duties, attendance &amp; performance.
+              </p>
+            </div>
+            <Badge variant="amber">
+              {metrics.totalOfficers ?? 0} Officials
+            </Badge>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" size="sm" onClick={() => onNavigate('/dashboard/admin/officials/onboarding')}>
+              Add New Employee
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('/dashboard/admin/officials/directory')}>
+              All Officials
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('/dashboard/admin/officials/duties')}>
+              Duty Assignment
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('/dashboard/admin/officials/attendance')}>
+              Attendance
+            </Button>
+          </div>
+        </div>
+      </div>
 
       {widgets.filter((w) => w.visible).map((w) => renderWidget(w.id))}
     </div>

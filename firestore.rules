@@ -37,6 +37,15 @@ rules_version = '2';
 //   - shift: string | null (optional, <= 50 chars) - Office duty shift
 //   - address: string | null (optional, <= 300 chars) - Postal address
 //   - emailVerified: bool (optional on pre-seeded docs, required on citizen signup) - Email verification flag
+//   - staffRole: string | null (optional, enum: 'super_admin' | 'admin' | 'department_manager' | 'senior_officer' | 'traffic_police_officer' | 'citizen')
+//   - employeeId: string | null (optional, 1..40 chars)
+//   - designation: string | null (optional, <= 80 chars)
+//   - department: string | null (optional, <= 80 chars)
+//   - joiningDate: string | null (optional, YYYY-MM-DD)
+//   - attendanceStatus: string | null (optional, enum: 'On Duty' | 'Present' | 'Late' | 'On Leave' | 'Off Duty' | 'Absent')
+//   - dutySummary: string | null (optional, <= 200 chars)
+//   - statusReason: string | null (optional, <= 300 chars)
+//   - removedAt: timestamp | null (optional)
 //   - createdAt: timestamp (optional on pre-seeded docs, immutable when present)
 //   - updatedAt: timestamp (required on writes)
 //
@@ -323,6 +332,88 @@ rules_version = '2';
 //   - publishedAt: timestamp (optional)
 //   - updatedAt: timestamp (required)
 //
+// Collection: users/citizen/grievances
+// Document ID: {grievanceId}
+// Fields:
+//   - grievanceId: string (required, immutable, == grievanceId, 1..64 chars)
+//   - ownerId: string (required, immutable, 1..128 chars)
+//   - ownerName: string (required, immutable, <= 100 chars)
+//   - type: string (required, immutable, enum: 'Complaint' | 'Grievance')
+//   - category: string (required, immutable, 1..80 chars)
+//   - subject: string (required, immutable, 3..150 chars)
+//   - description: string (required, immutable, 10..2000 chars)
+//   - relatedRecordId: string | null (required, immutable, <= 64 chars)
+//   - priority: string (required, enum: 'Low' | 'Medium' | 'High')
+//   - status: string (required, enum: 'Submitted' | 'Under Review' | 'Assigned' | 'Resolved' | 'Closed' | 'Rejected')
+//   - assignedOfficerId: string | null (required, <= 128 chars)
+//   - adminNotes: string (required, <= 1000 chars)
+//   - reviewedBy: string | null (required, <= 128 chars)
+//   - reviewedAt: timestamp | null (required)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: users/admin/departments
+// Document ID: {deptId}
+// Fields:
+//   - deptId: string (required, immutable, == deptId, 1..64 chars)
+//   - name: string (required, 2..80 chars)
+//   - code: string (required, 2..20 chars)
+//   - headName: string | null (required, <= 100 chars)
+//   - description: string (required, <= 500 chars)
+//   - status: string (required, enum: 'Active' | 'Archived')
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: users/admin/designations
+// Document ID: {designationId}
+// Fields:
+//   - designationId: string (required, immutable, == designationId, 1..64 chars)
+//   - title: string (required, 2..80 chars)
+//   - defaultStaffRole: string (required, enum: 'traffic_police_officer' | 'senior_officer' | 'department_manager' | 'admin')
+//   - gradeLevel: string | null (required, <= 30 chars)
+//   - description: string (required, <= 500 chars)
+//   - status: string (required, enum: 'Active' | 'Archived')
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: users/office/staffDuties
+// Document ID: {dutyId}
+// Fields:
+//   - dutyId: string (required, immutable, == dutyId, 1..64 chars)
+//   - officerUid: string (required, 1..128 chars)
+//   - officerName: string (required, 1..100 chars)
+//   - employeeId: string | null (required, <= 40 chars)
+//   - department: string | null (required, <= 80 chars)
+//   - assignedZone: string | null (required, <= 100 chars)
+//   - junctionId: string | null (required, <= 64 chars)
+//   - junctionName: string | null (required, <= 120 chars)
+//   - dutyType: string (required, enum: 'Patrol' | 'Signal Control' | 'Violation Audit' | 'Emergency Stand-by' | 'Desk Supervision')
+//   - dutyDate: string (required, YYYY-MM-DD)
+//   - shift: string (required, enum: 'Morning' | 'Evening' | 'Night')
+//   - status: string (required, enum: 'Scheduled' | 'Active' | 'Completed' | 'Reassigned' | 'Cancelled')
+//   - notes: string (required, <= 500 chars)
+//   - assignedBy: string (required, immutable, 1..128 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: users/office/attendance
+// Document ID: {attendanceId}
+// Fields:
+//   - attendanceId: string (required, immutable, == attendanceId, 1..64 chars)
+//   - officerUid: string (required, immutable, 1..128 chars)
+//   - officerName: string (required, 1..100 chars)
+//   - employeeId: string | null (required, <= 40 chars)
+//   - department: string | null (required, <= 80 chars)
+//   - assignedZone: string | null (required, <= 100 chars)
+//   - date: string (required, YYYY-MM-DD)
+//   - shift: string (required, enum: 'Morning' | 'Evening' | 'Night')
+//   - status: string (required, enum: 'On Duty' | 'Present' | 'Late' | 'On Leave' | 'Off Duty' | 'Absent')
+//   - checkInTime: timestamp | string | null (required)
+//   - notes: string (required, <= 500 chars)
+//   - recordedBy: string (required, 1..128 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -379,6 +470,40 @@ service cloud.firestore {
 
     function isCitizen() {
       return hasRole('citizen');
+    }
+
+    function getCallerProfileData() {
+      return isSignedIn() &&
+             exists(roleIndexPath(request.auth.uid)) &&
+             get(roleIndexPath(request.auth.uid)).data.role in ['admin', 'office', 'citizen'] &&
+             get(roleIndexPath(request.auth.uid)).data.profileDocId is string &&
+             exists(userProfilePath(
+               get(roleIndexPath(request.auth.uid)).data.role,
+               get(roleIndexPath(request.auth.uid)).data.profileDocId
+             ))
+        ? get(userProfilePath(
+            get(roleIndexPath(request.auth.uid)).data.role,
+            get(roleIndexPath(request.auth.uid)).data.profileDocId
+          )).data
+        : {};
+    }
+
+    function isSuperAdmin() {
+      return isAdmin() &&
+             (!('staffRole' in getCallerProfileData()) ||
+              getCallerProfileData().staffRole == 'super_admin');
+    }
+
+    function isDepartmentManager() {
+      return isOffice() &&
+             ('staffRole' in getCallerProfileData()) &&
+             getCallerProfileData().staffRole == 'department_manager';
+    }
+
+    function isSeniorOfficer() {
+      return isOffice() &&
+             ('staffRole' in getCallerProfileData()) &&
+             (getCallerProfileData().staffRole in ['senior_officer', 'department_manager']);
     }
 
     function adminHasRoleForUid(uid, role) {
@@ -482,7 +607,13 @@ service cloud.firestore {
              hasOnlyAllowedFields(data, [
                'docId', 'uid', 'name', 'email', 'phone', 'role', 'accountStatus',
                'assignedZone', 'badgeNumber', 'shift', 'address',
-               'emailVerified', 'createdAt', 'updatedAt'
+               'emailVerified', 'createdAt', 'updatedAt',
+               'staffRole', 'employeeId', 'designation', 'department',
+               'joiningDate', 'attendanceStatus', 'dutySummary',
+               'availabilityStatus', 'availabilityUpdatedAt', 'availabilityNote',
+               'activeEmergencyCount', 'maxEmergencyWorkload',
+               'currentLatitude', 'currentLongitude',
+               'statusReason', 'removedAt'
              ]) &&
              (!('docId' in data) || (isNonEmptyString(data.docId, 1, 128) && data.docId == profileDocId)) &&
              isNonEmptyString(data.uid, 1, 128) &&
@@ -496,6 +627,27 @@ service cloud.firestore {
              isOptionalNullableString(data, 'shift', 50) &&
              isOptionalNullableString(data, 'address', 300) &&
              (!('emailVerified' in data) || data.emailVerified is bool) &&
+             (!('staffRole' in data) || data.staffRole == null ||
+              (data.staffRole is string &&
+               data.staffRole in ['super_admin', 'admin', 'department_manager', 'senior_officer', 'traffic_police_officer', 'citizen'])) &&
+             (!('employeeId' in data) || isNullableString(data.employeeId, 1, 40)) &&
+             isOptionalNullableString(data, 'designation', 80) &&
+             isOptionalNullableString(data, 'department', 80) &&
+             (!('joiningDate' in data) || data.joiningDate == null || isValidIsoDate(data.joiningDate)) &&
+             (!('attendanceStatus' in data) || data.attendanceStatus == null ||
+              (data.attendanceStatus is string &&
+               data.attendanceStatus in ['On Duty', 'Present', 'Late', 'On Leave', 'Off Duty', 'Absent'])) &&
+             (!('availabilityStatus' in data) || data.availabilityStatus == null ||
+              data.availabilityStatus in ['AVAILABLE', 'BUSY', 'ON_DUTY', 'OFF_DUTY', 'UNAVAILABLE']) &&
+             (!('availabilityUpdatedAt' in data) || data.availabilityUpdatedAt == null || data.availabilityUpdatedAt is timestamp) &&
+             (!('availabilityNote' in data) || data.availabilityNote == null || (data.availabilityNote is string && data.availabilityNote.size() <= 200)) &&
+             (!('activeEmergencyCount' in data) || (data.activeEmergencyCount is int && data.activeEmergencyCount >= 0 && data.activeEmergencyCount <= 20)) &&
+             (!('maxEmergencyWorkload' in data) || (data.maxEmergencyWorkload is int && data.maxEmergencyWorkload >= 1 && data.maxEmergencyWorkload <= 10)) &&
+             (!('currentLatitude' in data) || data.currentLatitude == null || (data.currentLatitude is number && data.currentLatitude >= -90 && data.currentLatitude <= 90)) &&
+             (!('currentLongitude' in data) || data.currentLongitude == null || (data.currentLongitude is number && data.currentLongitude >= -180 && data.currentLongitude <= 180)) &&
+             isOptionalNullableString(data, 'dutySummary', 200) &&
+             isOptionalNullableString(data, 'statusReason', 300) &&
+             (!('removedAt' in data) || data.removedAt == null || data.removedAt is timestamp) &&
              (!('createdAt' in data) || data.createdAt is timestamp) &&
              (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
@@ -726,7 +878,10 @@ service cloud.firestore {
                'notificationId', 'userId', 'title', 'message', 'type', 'read', 'createdAt'
              ]) &&
              hasOnlyAllowedFields(data, [
-               'notificationId', 'userId', 'title', 'message', 'type', 'read', 'createdAt'
+               'notificationId', 'userId', 'title', 'message', 'type', 'read', 'createdAt',
+               'recipientRole', 'relatedIncidentId', 'relatedAssignmentId', 'notificationType',
+               'priority', 'targetPath', 'acknowledged', 'acknowledgedAt', 'acknowledgedBy',
+               'idempotencyKey'
              ]) &&
              isNonEmptyString(data.notificationId, 1, 64) &&
              data.notificationId == notificationId &&
@@ -735,7 +890,38 @@ service cloud.firestore {
              isNonEmptyString(data.message, 1, 500) &&
              data.type in ['info', 'success', 'warning', 'error'] &&
              data.read is bool &&
-             data.createdAt is timestamp;
+             data.createdAt is timestamp &&
+             (!('recipientRole' in data) || data.recipientRole == null || (data.recipientRole is string && data.recipientRole.size() <= 40)) &&
+             (!('relatedIncidentId' in data) || data.relatedIncidentId == null || (data.relatedIncidentId is string && data.relatedIncidentId.size() <= 64)) &&
+             (!('relatedAssignmentId' in data) || data.relatedAssignmentId == null || (data.relatedAssignmentId is string && data.relatedAssignmentId.size() <= 64)) &&
+             (!('notificationType' in data) || data.notificationType == null || (data.notificationType is string && data.notificationType.size() <= 60)) &&
+             (!('priority' in data) || data.priority in [null, 'Critical', 'High', 'Medium', 'Low']) &&
+             (!('targetPath' in data) || data.targetPath == null || (data.targetPath is string && data.targetPath.size() <= 200)) &&
+             (!('acknowledged' in data) || data.acknowledged is bool) &&
+             (!('acknowledgedAt' in data) || data.acknowledgedAt == null || data.acknowledgedAt is timestamp) &&
+             (!('acknowledgedBy' in data) || data.acknowledgedBy == null || (data.acknowledgedBy is string && data.acknowledgedBy.size() <= 128)) &&
+             (!('idempotencyKey' in data) || data.idempotencyKey == null || (data.idempotencyKey is string && data.idempotencyKey.size() <= 128));
+    }
+
+    function isValidEscalationPolicy(data, policyId) {
+      return validKeys(data, [
+               'policyId', 'enabled', 'l1ReminderMinutes', 'l2SupervisorMinutes',
+               'l3AdminMinutes', 'l4ReassignMinutes', 'assignmentAcceptanceTimeoutMinutes',
+               'criticalMultiplier', 'enabledLevels', 'soundPolicy', 'updatedBy', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.policyId, 1, 64) &&
+             data.policyId == policyId &&
+             data.enabled is bool &&
+             data.l1ReminderMinutes is number && data.l1ReminderMinutes >= 1 && data.l1ReminderMinutes <= 1440 &&
+             data.l2SupervisorMinutes is number && data.l2SupervisorMinutes >= 1 && data.l2SupervisorMinutes <= 1440 &&
+             data.l3AdminMinutes is number && data.l3AdminMinutes >= 1 && data.l3AdminMinutes <= 1440 &&
+             data.l4ReassignMinutes is number && data.l4ReassignMinutes >= 1 && data.l4ReassignMinutes <= 1440 &&
+             data.assignmentAcceptanceTimeoutMinutes is number && data.assignmentAcceptanceTimeoutMinutes >= 1 && data.assignmentAcceptanceTimeoutMinutes <= 1440 &&
+             data.criticalMultiplier is number && data.criticalMultiplier >= 0.1 && data.criticalMultiplier <= 2.0 &&
+             data.enabledLevels is map &&
+             data.soundPolicy is map &&
+             isNonEmptyString(data.updatedBy, 1, 128) &&
+             data.updatedAt is timestamp;
     }
 
     function isValidActivity(data, activityId) {
@@ -784,12 +970,22 @@ service cloud.firestore {
     }
 
     function isValidIncident(data, incidentId) {
-      return validKeys(data, [
+      return hasRequiredFields(data, [
                'incidentId', 'reporterId', 'reporterRole', 'reporterName',
                'category', 'severity', 'location', 'latitude', 'longitude',
                'description', 'evidenceHash', 'evidenceFileName', 'status',
                'assignedOfficerId', 'assignedOfficerName', 'resolutionNotes',
                'isPublicAdvisory', 'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'incidentId', 'reporterId', 'reporterRole', 'reporterName',
+               'category', 'severity', 'location', 'latitude', 'longitude',
+               'description', 'evidenceHash', 'evidenceFileName', 'status',
+               'assignedOfficerId', 'assignedOfficerName', 'resolutionNotes',
+               'isPublicAdvisory', 'createdAt', 'updatedAt',
+               'escalationLevel', 'lastEscalatedAt', 'reassignmentRequired',
+               'supervisorId', 'escalationAcknowledged', 'escalationAcknowledgedBy',
+               'escalationNote'
              ]) &&
              isNonEmptyString(data.incidentId, 1, 64) &&
              data.incidentId == incidentId &&
@@ -814,7 +1010,14 @@ service cloud.firestore {
              isBoundedString(data.resolutionNotes, 1000) &&
              data.isPublicAdvisory is bool &&
              data.createdAt is timestamp &&
-             data.updatedAt is timestamp;
+             data.updatedAt is timestamp &&
+             (!('escalationLevel' in data) || (data.escalationLevel is int && data.escalationLevel >= 0 && data.escalationLevel <= 4)) &&
+             (!('lastEscalatedAt' in data) || data.lastEscalatedAt == null || data.lastEscalatedAt is timestamp) &&
+             (!('reassignmentRequired' in data) || data.reassignmentRequired is bool) &&
+             (!('supervisorId' in data) || data.supervisorId == null || (data.supervisorId is string && data.supervisorId.size() <= 128)) &&
+             (!('escalationAcknowledged' in data) || data.escalationAcknowledged is bool) &&
+             (!('escalationAcknowledgedBy' in data) || data.escalationAcknowledgedBy == null || (data.escalationAcknowledgedBy is string && data.escalationAcknowledgedBy.size() <= 128)) &&
+             (!('escalationNote' in data) || isBoundedString(data.escalationNote, 500));
     }
 
     function isValidEmergency(data, emergencyId) {
@@ -933,6 +1136,354 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    function isValidGrievance(data, grievanceId) {
+      return validKeys(data, [
+               'grievanceId', 'ownerId', 'ownerName', 'type', 'category',
+               'subject', 'description', 'relatedRecordId', 'priority',
+               'status', 'assignedOfficerId', 'adminNotes', 'reviewedBy',
+               'reviewedAt', 'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.grievanceId, 1, 64) &&
+             data.grievanceId == grievanceId &&
+             isNonEmptyString(data.ownerId, 1, 128) &&
+             isBoundedString(data.ownerName, 100) &&
+             data.type is string && data.type in ['Complaint', 'Grievance'] &&
+             isNonEmptyString(data.category, 1, 80) &&
+             isNonEmptyString(data.subject, 3, 150) &&
+             isNonEmptyString(data.description, 10, 2000) &&
+             (data.relatedRecordId == null || isBoundedString(data.relatedRecordId, 64)) &&
+             data.priority is string && data.priority in ['Low', 'Medium', 'High'] &&
+             data.status is string && data.status in ['Submitted', 'Under Review', 'Assigned', 'Resolved', 'Closed', 'Rejected'] &&
+             isNullableString(data.assignedOfficerId, 1, 128) &&
+             isBoundedString(data.adminNotes, 1000) &&
+             isNullableString(data.reviewedBy, 1, 128) &&
+             (data.reviewedAt == null || data.reviewedAt is timestamp) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidDepartment(data, deptId) {
+      return validKeys(data, [
+               'deptId', 'name', 'code', 'headName', 'description',
+               'status', 'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.deptId, 1, 64) &&
+             data.deptId == deptId &&
+             isNonEmptyString(data.name, 2, 80) &&
+             isNonEmptyString(data.code, 2, 20) &&
+             (data.headName == null || isBoundedString(data.headName, 100)) &&
+             isBoundedString(data.description, 500) &&
+             data.status is string && data.status in ['Active', 'Archived'] &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidDesignation(data, designationId) {
+      return validKeys(data, [
+               'designationId', 'title', 'defaultStaffRole', 'gradeLevel',
+               'description', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.designationId, 1, 64) &&
+             data.designationId == designationId &&
+             isNonEmptyString(data.title, 2, 80) &&
+             data.defaultStaffRole is string &&
+             data.defaultStaffRole in ['traffic_police_officer', 'senior_officer', 'department_manager', 'admin'] &&
+             (data.gradeLevel == null || isBoundedString(data.gradeLevel, 30)) &&
+             isBoundedString(data.description, 500) &&
+             data.status is string && data.status in ['Active', 'Archived'] &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidStaffDuty(data, dutyId) {
+      return validKeys(data, [
+               'dutyId', 'officerUid', 'officerName', 'employeeId', 'department',
+               'assignedZone', 'junctionId', 'junctionName', 'dutyType',
+               'dutyDate', 'shift', 'status', 'notes', 'assignedBy',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.dutyId, 1, 64) &&
+             data.dutyId == dutyId &&
+             isNonEmptyString(data.officerUid, 1, 128) &&
+             isNonEmptyString(data.officerName, 1, 100) &&
+             (data.employeeId == null || isBoundedString(data.employeeId, 40)) &&
+             (data.department == null || isBoundedString(data.department, 80)) &&
+             (data.assignedZone == null || isBoundedString(data.assignedZone, 100)) &&
+             (data.junctionId == null || isBoundedString(data.junctionId, 64)) &&
+             (data.junctionName == null || isBoundedString(data.junctionName, 120)) &&
+             data.dutyType is string &&
+             data.dutyType in ['Patrol', 'Signal Control', 'Violation Audit', 'Emergency Stand-by', 'Desk Supervision'] &&
+             isValidIsoDate(data.dutyDate) &&
+             data.shift is string && data.shift in ['Morning', 'Evening', 'Night'] &&
+             data.status is string &&
+             data.status in ['Scheduled', 'Active', 'Completed', 'Reassigned', 'Cancelled'] &&
+             isBoundedString(data.notes, 500) &&
+             isNonEmptyString(data.assignedBy, 1, 128) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidAttendance(data, attendanceId) {
+      return validKeys(data, [
+               'attendanceId', 'officerUid', 'officerName', 'employeeId',
+               'department', 'assignedZone', 'date', 'shift', 'status',
+               'checkInTime', 'notes', 'recordedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.attendanceId, 1, 64) &&
+             data.attendanceId == attendanceId &&
+             isNonEmptyString(data.officerUid, 1, 128) &&
+             isNonEmptyString(data.officerName, 1, 100) &&
+             (data.employeeId == null || isBoundedString(data.employeeId, 40)) &&
+             (data.department == null || isBoundedString(data.department, 80)) &&
+             (data.assignedZone == null || isBoundedString(data.assignedZone, 100)) &&
+             isValidIsoDate(data.date) &&
+             data.shift is string && data.shift in ['Morning', 'Evening', 'Night'] &&
+             data.status is string &&
+             data.status in ['On Duty', 'Present', 'Late', 'On Leave', 'Off Duty', 'Absent'] &&
+             (data.checkInTime == null || data.checkInTime is timestamp || isBoundedString(data.checkInTime, 40)) &&
+             isBoundedString(data.notes, 500) &&
+             isNonEmptyString(data.recordedBy, 1, 128) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isAllowedEmergencyStatusTransition(fromStatus, toStatus) {
+      return (fromStatus == 'REPORTED' && toStatus in ['UNDER_REVIEW', 'VERIFIED', 'CANCELLED']) ||
+             (fromStatus == 'UNDER_REVIEW' && toStatus in ['VERIFIED', 'CANCELLED']) ||
+             (fromStatus == 'VERIFIED' && toStatus in ['PENDING_ASSIGNMENT', 'ASSIGNED', 'CANCELLED']) ||
+             (fromStatus == 'PENDING_ASSIGNMENT' && toStatus in ['ASSIGNED', 'CANCELLED']) ||
+             (fromStatus == 'ASSIGNED' && toStatus in ['ACCEPTED', 'PENDING_ASSIGNMENT', 'CANCELLED']) ||
+             (fromStatus == 'ACCEPTED' && toStatus in ['RESPONDING', 'ASSIGNED', 'CANCELLED']) ||
+             (fromStatus == 'RESPONDING' && toStatus in ['ON_SCENE', 'RESOLVED', 'CANCELLED']) ||
+             (fromStatus == 'ON_SCENE' && toStatus in ['RESOLVED', 'CANCELLED']) ||
+             (fromStatus == 'RESOLVED' && toStatus in ['CLOSED', 'ON_SCENE']);
+    }
+
+    function isValidEmergencyIncident(data, incidentId) {
+      return hasRequiredFields(data, [
+               'incidentId', 'incidentType', 'title', 'description', 'priority',
+               'status', 'latitude', 'longitude', 'address', 'createdAt',
+               'updatedAt', 'totalReports', 'assignedOfficers', 'assignedTeams',
+               'verifiedBy', 'resolutionDetails'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'incidentId', 'incidentType', 'title', 'description', 'priority',
+               'status', 'latitude', 'longitude', 'address', 'createdAt',
+               'updatedAt', 'firstReportedAt', 'totalReports', 'linkedReportIds',
+               'originalReportTimestamps', 'evidenceReferences', 'assignedOfficers',
+               'assignedTeams', 'verifiedBy', 'resolutionDetails',
+               'mergedInto', 'mergedAt', 'mergedBy', 'mergedFromIncidentIds',
+               'mergeReason', 'duplicateReviewCount',
+               'leadOfficerId', 'leadAssignmentId', 'activeAssignmentIds',
+               'offeredOfficerIds', 'reassignmentRequired',
+               'respondingAt', 'onSceneAt', 'handlingStartedAt',
+               'additionalAssistanceRequested', 'additionalAssistanceNote',
+               'resolutionCategory', 'resolutionWorkPerformed',
+               'resolutionActionTaken', 'resolutionNotes',
+               'resolutionSubmittedBy', 'resolutionSubmittedAt',
+               'resolutionApprovalStatus', 'resolutionReviewedBy',
+               'resolutionReviewedAt', 'resolutionReviewNotes',
+               'closedAt', 'closedBy'
+             ]) &&
+             data.incidentId == incidentId &&
+             data.incidentType in [
+               'Road Accident', 'Medical Emergency', 'Fire Emergency',
+               'Flood / Waterlogging', 'Road Blockage', 'Vehicle Breakdown',
+               'Dangerous Driving / Road Rage', 'Other Emergency',
+               'Ambulance Required',
+               'Fire Hazard', 'Multi-Vehicle Collision', 'Signal Failure Hazard',
+               'Hazardous Spill', 'Public Safety Emergency', 'Other'
+             ] &&
+             data.title is string && data.title.size() >= 4 && data.title.size() <= 160 &&
+             data.description is string && data.description.size() >= 10 && data.description.size() <= 2000 &&
+             data.priority in ['critical', 'high', 'medium', 'low'] &&
+             data.status in [
+               'REPORTED', 'UNDER_REVIEW', 'VERIFIED', 'PENDING_ASSIGNMENT',
+               'ASSIGNED', 'ACCEPTED', 'RESPONDING', 'ON_SCENE',
+               'RESOLVED', 'CLOSED', 'CANCELLED'
+             ] &&
+             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             data.address is string && data.address.size() >= 3 && data.address.size() <= 300 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             data.totalReports is int && data.totalReports >= 0 && data.totalReports <= 10000 &&
+             data.assignedOfficers is list && data.assignedOfficers.size() <= 50 &&
+             data.assignedTeams is list && data.assignedTeams.size() <= 20 &&
+             (data.verifiedBy == null || data.verifiedBy is string) &&
+             data.resolutionDetails is string && data.resolutionDetails.size() <= 1500 &&
+             (!('linkedReportIds' in data) || data.linkedReportIds is list) &&
+             (!('mergedInto' in data) || data.mergedInto == null || data.mergedInto is string) &&
+             (!('mergedFromIncidentIds' in data) || data.mergedFromIncidentIds is list) &&
+             (!('duplicateReviewCount' in data) || (data.duplicateReviewCount is int && data.duplicateReviewCount >= 0)) &&
+             (!('respondingAt' in data) || data.respondingAt == null || data.respondingAt is timestamp) &&
+             (!('onSceneAt' in data) || data.onSceneAt == null || data.onSceneAt is timestamp) &&
+             (!('handlingStartedAt' in data) || data.handlingStartedAt == null || data.handlingStartedAt is timestamp) &&
+             (!('additionalAssistanceRequested' in data) || data.additionalAssistanceRequested is bool) &&
+             isOptionalNullableString(data, 'additionalAssistanceNote', 1000) &&
+             isOptionalNullableString(data, 'resolutionCategory', 100) &&
+             isOptionalNullableString(data, 'resolutionWorkPerformed', 1500) &&
+             isOptionalNullableString(data, 'resolutionActionTaken', 1500) &&
+             isOptionalNullableString(data, 'resolutionNotes', 2000) &&
+             isOptionalNullableString(data, 'resolutionSubmittedBy', 128) &&
+             (!('resolutionSubmittedAt' in data) || data.resolutionSubmittedAt == null || data.resolutionSubmittedAt is timestamp) &&
+             (!('resolutionApprovalStatus' in data) || data.resolutionApprovalStatus == null || data.resolutionApprovalStatus in ['PENDING', 'APPROVED', 'REJECTED']) &&
+             isOptionalNullableString(data, 'resolutionReviewedBy', 128) &&
+             (!('resolutionReviewedAt' in data) || data.resolutionReviewedAt == null || data.resolutionReviewedAt is timestamp) &&
+             isOptionalNullableString(data, 'resolutionReviewNotes', 1000) &&
+             (!('closedAt' in data) || data.closedAt == null || data.closedAt is timestamp) &&
+             isOptionalNullableString(data, 'closedBy', 128);
+    }
+
+    function isValidEmergencyReport(data, reportId) {
+      return hasRequiredFields(data, [
+               'reportId', 'incidentId', 'citizenId', 'incidentType',
+               'description', 'latitude', 'longitude', 'submittedAt',
+               'verificationStatus'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'reportId', 'incidentId', 'citizenId', 'incidentType',
+               'description', 'imageReferences', 'latitude', 'longitude',
+               'address', 'submittedAt', 'verificationStatus',
+               'linkedAt', 'linkedBy',
+               'priority', 'incidentStatus', 'statusUpdatedAt', 'responseSummary',
+               'locationAccuracyMeters', 'locationSource', 'incidentOccurredAt',
+               'reporterName', 'reporterEmail', 'reporterPhone',
+               'additionalDetails', 'idempotencyKey', 'storageProvider',
+               'duplicateMatchStatus', 'duplicateConfidence', 'duplicateScore',
+               'duplicateReasons', 'candidateIncidentIds', 'candidateMatches',
+               'reviewedBy', 'reviewedAt', 'reviewDecision', 'reviewNotes'
+             ]) &&
+             data.reportId == reportId &&
+             (data.incidentId == null || (data.incidentId is string && data.incidentId.size() >= 1 && data.incidentId.size() <= 64)) &&
+             data.citizenId is string && data.citizenId.size() >= 1 && data.citizenId.size() <= 128 &&
+             data.incidentType in [
+               'Road Accident', 'Medical Emergency', 'Fire Emergency',
+               'Flood / Waterlogging', 'Road Blockage', 'Vehicle Breakdown',
+               'Dangerous Driving / Road Rage', 'Other Emergency',
+               'Ambulance Required',
+               'Fire Hazard', 'Multi-Vehicle Collision', 'Signal Failure Hazard',
+               'Hazardous Spill', 'Public Safety Emergency', 'Other'
+             ] &&
+             data.description is string && data.description.size() >= 10 && data.description.size() <= 1500 &&
+             (!('imageReferences' in data) || (data.imageReferences is list && data.imageReferences.size() <= 10)) &&
+             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             data.submittedAt is timestamp &&
+             data.verificationStatus in ['PENDING', 'LINKED', 'VERIFIED', 'REJECTED'] &&
+             (!('priority' in data) || data.priority in ['critical', 'high', 'medium', 'low']) &&
+             (!('incidentStatus' in data) || data.incidentStatus in [
+               'REPORTED', 'UNDER_REVIEW', 'VERIFIED', 'PENDING_ASSIGNMENT',
+               'ASSIGNED', 'ACCEPTED', 'RESPONDING', 'ON_SCENE',
+               'RESOLVED', 'CLOSED', 'CANCELLED'
+             ]) &&
+             (!('locationSource' in data) || data.locationSource in ['gps', 'manual']) &&
+             (!('duplicateMatchStatus' in data) || data.duplicateMatchStatus in [
+               'UNIQUE', 'AUTO_LINKED', 'POSSIBLE_DUPLICATE', 'CONFIRMED_MATCH',
+               'REJECTED_MATCH', 'MANUAL_LINKED', 'SEPARATE_INCIDENT'
+             ]) &&
+             (!('duplicateConfidence' in data) || data.duplicateConfidence in ['HIGH', 'MEDIUM', 'LOW', 'NONE']) &&
+             (!('duplicateScore' in data) || data.duplicateScore == null || (data.duplicateScore is number && data.duplicateScore >= 0 && data.duplicateScore <= 1)) &&
+             (!('reviewDecision' in data) || data.reviewDecision == null || data.reviewDecision in ['CONFIRM_MATCH', 'REJECT_MATCH', 'LINK_EXISTING', 'KEEP_SEPARATE']);
+    }
+
+    function isMatchingCitizenLinkedReport(reportData, incidentId) {
+      return reportData.citizenId == request.auth.uid &&
+             reportData.incidentId == incidentId &&
+             reportData.verificationStatus == 'LINKED';
+    }
+
+    function isMatchingCitizenLinkedIncident(incidentData, reportId) {
+      return incidentData.status == 'REPORTED' &&
+             incidentData.totalReports == 1 &&
+             reportId in incidentData.linkedReportIds;
+    }
+
+    function isValidEmergencyAssignment(data, assignmentId) {
+      return hasRequiredFields(data, [
+               'assignmentId', 'incidentId', 'officerId', 'assignedRole',
+               'assignedBy', 'status', 'offeredAt', 'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'assignmentId', 'incidentId', 'officerId', 'officerName',
+               'officerEmployeeId', 'officerDesignation', 'officerDepartment',
+               'officerZone', 'assignedRole', 'isLeadRole', 'assignedBy',
+               'assignedByName', 'status', 'offeredAt', 'respondedAt',
+               'acceptedAt', 'rejectedAt', 'rejectionReason',
+               'overrideWorkloadLimit', 'overrideReason', 'idempotencyKey',
+               'history', 'incidentType', 'incidentPriority', 'incidentTitle',
+               'incidentAddress', 'incidentDescription', 'incidentTotalReports',
+               'respondingAt', 'onSceneAt', 'handlingStartedAt',
+               'additionalAssistanceRequested', 'additionalAssistanceNote',
+               'resolutionSubmittedAt', 'completedAt',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.assignmentId == assignmentId &&
+             data.incidentId is string && data.incidentId.size() >= 1 && data.incidentId.size() <= 64 &&
+             data.officerId is string && data.officerId.size() >= 1 && data.officerId.size() <= 128 &&
+             data.assignedRole in [
+               'Lead Traffic Officer', 'Supporting Traffic Officer',
+               'Senior Supervisor', 'Additional Response Personnel'
+             ] &&
+             data.assignedBy is string && data.assignedBy.size() >= 1 && data.assignedBy.size() <= 128 &&
+             data.status in [
+               'PENDING', 'OFFERED', 'ACCEPTED', 'REJECTED',
+               'CANCELLED', 'REASSIGNMENT_REQUIRED', 'COMPLETED'
+             ] &&
+             data.offeredAt is timestamp &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 500)) &&
+             (!('history' in data) || (data.history is list && data.history.size() <= 40)) &&
+             (!('respondingAt' in data) || data.respondingAt == null || data.respondingAt is timestamp) &&
+             (!('onSceneAt' in data) || data.onSceneAt == null || data.onSceneAt is timestamp) &&
+             (!('handlingStartedAt' in data) || data.handlingStartedAt == null || data.handlingStartedAt is timestamp) &&
+             (!('additionalAssistanceRequested' in data) || data.additionalAssistanceRequested is bool) &&
+             isOptionalNullableString(data, 'additionalAssistanceNote', 1000) &&
+             (!('resolutionSubmittedAt' in data) || data.resolutionSubmittedAt == null || data.resolutionSubmittedAt is timestamp) &&
+             (!('completedAt' in data) || data.completedAt == null || data.completedAt is timestamp);
+    }
+
+    function isValidOfficerOperationalLocation(data, officerId) {
+      return hasRequiredFields(data, ['officerId', 'sharingEnabled']) &&
+             hasOnlyAllowedFields(data, [
+               'officerId', 'sharingEnabled', 'activeIncidentId',
+               'activeAssignmentId', 'lat', 'lng', 'accuracyMeters',
+               'updatedAt', 'expiresAt', 'shareApproximateWithCitizen'
+             ]) &&
+             isNonEmptyString(data.officerId, 1, 128) &&
+             data.officerId == officerId &&
+             data.sharingEnabled is bool &&
+             isOptionalNullableString(data, 'activeIncidentId', 64) &&
+             isOptionalNullableString(data, 'activeAssignmentId', 64) &&
+             (!('lat' in data) || data.lat == null || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+             (!('lng' in data) || data.lng == null || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
+             (!('accuracyMeters' in data) || data.accuracyMeters == null || (data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 100000)) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+             (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp) &&
+             (!('shareApproximateWithCitizen' in data) || data.shareApproximateWithCitizen is bool);
+    }
+
+    function isValidEmergencyAuditLog(data, logId) {
+      return hasRequiredFields(data, [
+               'logId', 'incidentId', 'action', 'performedBy',
+               'performedByRole', 'previousValue', 'newValue', 'timestamp'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'logId', 'incidentId', 'action', 'performedBy',
+               'performedByRole', 'previousValue', 'newValue', 'timestamp'
+             ]) &&
+             isNonEmptyString(data.logId, 1, 64) &&
+             data.logId == logId &&
+             isNullableString(data.incidentId, 1, 64) &&
+             isNonEmptyString(data.action, 2, 80) &&
+             isNonEmptyString(data.performedBy, 1, 128) &&
+             data.performedByRole is string && data.performedByRole in ['admin', 'office', 'citizen'] &&
+             isBoundedString(data.previousValue, 500) &&
+             isBoundedString(data.newValue, 500) &&
+             data.timestamp is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules (roleIndex + 3-Role Nested Hierarchy)
     // ===============================================================
@@ -988,6 +1539,8 @@ service cloud.firestore {
                        profileDocId.size() <= 40 &&
                        request.resource.data.docId == profileDocId &&
                        request.resource.data.role == 'office' &&
+                       (!('staffRole' in request.resource.data) ||
+                        request.resource.data.staffRole in [null, 'department_manager', 'senior_officer', 'traffic_police_officer']) &&
                        request.resource.data.accountStatus == 'active' &&
                        request.resource.data.name is string &&
                        request.resource.data.name.size() >= 2 &&
@@ -1001,36 +1554,43 @@ service cloud.firestore {
 
       allow delete: if false;
 
-      allow update: if (isAdmin() &&
-                        resource.data.role == 'office' &&
-                        isValidUser(request.resource.data, profileDocId) &&
-                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                          'assignedZone', 'badgeNumber', 'shift', 'accountStatus', 'updatedAt'
-                        ]) &&
-                        request.resource.data.role == 'office' &&
-                        request.resource.data.role == resource.data.role &&
-                        request.resource.data.uid == resource.data.uid &&
-                        request.resource.data.email == resource.data.email &&
-                        (!('docId' in resource.data) || request.resource.data.docId == resource.data.docId) &&
-                        (!('emailVerified' in resource.data) || request.resource.data.emailVerified == resource.data.emailVerified) &&
-                        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
-                        request.resource.data.updatedAt is timestamp) ||
-                       (isOffice() &&
-                        resource.data.uid == request.auth.uid &&
-                        resource.data.role == 'office' &&
-                        isValidUser(request.resource.data, profileDocId) &&
-                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                          'phone', 'address', 'updatedAt'
-                        ]) &&
-                        request.resource.data.role == 'office' &&
-                        request.resource.data.role == resource.data.role &&
-                        request.resource.data.uid == resource.data.uid &&
-                        request.resource.data.accountStatus == resource.data.accountStatus &&
-                        request.resource.data.email == resource.data.email &&
-                        (!('docId' in resource.data) || request.resource.data.docId == resource.data.docId) &&
-                        (!('emailVerified' in resource.data) || request.resource.data.emailVerified == resource.data.emailVerified) &&
-                        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
-                        request.resource.data.updatedAt is timestamp);
+      allow update: if resource.data.role == 'office' &&
+                       request.resource.data.role == 'office' &&
+                       request.resource.data.uid == resource.data.uid &&
+                       request.resource.data.email == resource.data.email &&
+                       (!('docId' in resource.data) || request.resource.data.docId == resource.data.docId) &&
+                       (!('emailVerified' in resource.data) || request.resource.data.emailVerified == resource.data.emailVerified) &&
+                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+                       request.resource.data.updatedAt is timestamp &&
+                       isValidUser(request.resource.data, profileDocId) &&
+                       (
+                         (isAdmin() &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                            'assignedZone', 'badgeNumber', 'shift', 'accountStatus',
+                            'staffRole', 'employeeId', 'designation', 'department',
+                            'joiningDate', 'attendanceStatus', 'dutySummary',
+                            'availabilityStatus', 'availabilityUpdatedAt', 'availabilityNote',
+                            'activeEmergencyCount', 'maxEmergencyWorkload',
+                            'statusReason', 'removedAt', 'updatedAt'
+                          ]) &&
+                          (!('staffRole' in request.resource.data) ||
+                           request.resource.data.staffRole in [null, 'department_manager', 'senior_officer', 'traffic_police_officer'])) ||
+                         (isOffice() &&
+                          resource.data.uid == request.auth.uid &&
+                          request.resource.data.accountStatus == resource.data.accountStatus &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                            'phone', 'address', 'attendanceStatus',
+                            'availabilityStatus', 'availabilityUpdatedAt', 'availabilityNote',
+                            'currentLatitude', 'currentLongitude', 'updatedAt'
+                          ])) ||
+                         (isDepartmentManager() &&
+                          request.resource.data.accountStatus == resource.data.accountStatus &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                            'assignedZone', 'shift', 'attendanceStatus', 'dutySummary',
+                            'availabilityStatus', 'availabilityUpdatedAt', 'availabilityNote',
+                            'activeEmergencyCount', 'maxEmergencyWorkload', 'updatedAt'
+                          ]))
+                       );
     }
 
     // 2c. Nested Citizen user profiles (contains PII; human-readable profileDocId)
@@ -1068,23 +1628,40 @@ service cloud.firestore {
                        getAfter(roleIndexPath(request.auth.uid)).data.role == 'citizen' &&
                        getAfter(roleIndexPath(request.auth.uid)).data.profileDocId == profileDocId;
 
-      // Active citizen owner may update only safe profile fields
-      allow update: if isCitizen() &&
-                       resource.data.uid == request.auth.uid &&
-                       isValidUser(request.resource.data, profileDocId) &&
-                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                         'name', 'phone', 'address', 'updatedAt'
-                       ]) &&
-                       request.resource.data.role == 'citizen' &&
-                       request.resource.data.role == resource.data.role &&
-                       request.resource.data.uid == resource.data.uid &&
-                       request.resource.data.accountStatus == resource.data.accountStatus &&
-                       request.resource.data.email == resource.data.email &&
-                       (!('docId' in resource.data) || request.resource.data.docId == resource.data.docId) &&
-                       (!('assignedZone' in resource.data) || request.resource.data.assignedZone == resource.data.assignedZone) &&
-                       (!('emailVerified' in resource.data) || request.resource.data.emailVerified == resource.data.emailVerified) &&
-                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
-                       request.resource.data.updatedAt is timestamp;
+      // Active citizen owner may update only safe profile fields; Admin may update accountStatus & statusReason
+      allow update: if (isCitizen() &&
+                        resource.data.uid == request.auth.uid &&
+                        isValidUser(request.resource.data, profileDocId) &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'name', 'phone', 'address', 'updatedAt'
+                        ]) &&
+                        request.resource.data.role == 'citizen' &&
+                        request.resource.data.role == resource.data.role &&
+                        request.resource.data.uid == resource.data.uid &&
+                        request.resource.data.accountStatus == resource.data.accountStatus &&
+                        request.resource.data.email == resource.data.email &&
+                        (!('docId' in resource.data) || request.resource.data.docId == resource.data.docId) &&
+                        (!('assignedZone' in resource.data) || request.resource.data.assignedZone == resource.data.assignedZone) &&
+                        (!('emailVerified' in resource.data) || request.resource.data.emailVerified == resource.data.emailVerified) &&
+                        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+                        request.resource.data.updatedAt is timestamp) ||
+                       (isAdmin() &&
+                        resource.data.role == 'citizen' &&
+                        isValidUser(request.resource.data, profileDocId) &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'accountStatus', 'statusReason', 'updatedAt'
+                        ]) &&
+                        request.resource.data.role == 'citizen' &&
+                        request.resource.data.role == resource.data.role &&
+                        request.resource.data.accountStatus in ['active', 'suspended', 'inactive'] &&
+                        request.resource.data.uid == resource.data.uid &&
+                        request.resource.data.email == resource.data.email &&
+                        request.resource.data.name == resource.data.name &&
+                        (!('docId' in resource.data) || request.resource.data.docId == resource.data.docId) &&
+                        (!('assignedZone' in resource.data) || request.resource.data.assignedZone == resource.data.assignedZone) &&
+                        (!('emailVerified' in resource.data) || request.resource.data.emailVerified == resource.data.emailVerified) &&
+                        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+                        request.resource.data.updatedAt is timestamp);
 
       allow delete: if false;
     }
@@ -1407,16 +1984,29 @@ service cloud.firestore {
 
     // 5c. Per-user notifications (under users/citizen)
     match /users/citizen/notifications/{notificationId} {
-      allow read: if isAdmin() || (isActiveUser() && resource.data.userId == request.auth.uid);
+      allow read: if isActiveUser() && resource.data.userId == request.auth.uid;
 
       allow create: if isActiveUser() &&
                        isValidNotification(request.resource.data, notificationId) &&
                        request.resource.data.read == false;
 
-      allow update: if (isAdmin() || (isActiveUser() && resource.data.userId == request.auth.uid)) &&
+      allow update: if isActiveUser() &&
+                       resource.data.userId == request.auth.uid &&
                        isValidNotification(request.resource.data, notificationId) &&
-                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
-                       request.resource.data.read == true;
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'read', 'acknowledged', 'acknowledgedAt', 'acknowledgedBy'
+                       ]);
+
+      allow delete: if false;
+    }
+
+    // 5d. Escalation policies (under users/admin)
+    match /users/admin/escalationPolicies/{policyId} {
+      allow read: if isAdmin() || isOffice();
+
+      allow create, update: if (isAdmin() || isSeniorOfficer()) &&
+                               isValidEscalationPolicy(request.resource.data, policyId) &&
+                               request.resource.data.updatedBy == request.auth.uid;
 
       allow delete: if false;
     }
@@ -1569,6 +2159,344 @@ service cloud.firestore {
                        areImmutableFieldsUnchanged(['noticeId', 'sourceIncidentId']);
 
       allow delete: if false;
+    }
+
+    // 8a. Citizen complaints & grievances (under users/citizen)
+    match /users/citizen/grievances/{grievanceId} {
+      allow read: if isAdmin() ||
+                     (isCitizen() && resource.data.ownerId == request.auth.uid) ||
+                     (isOffice() && resource.data.assignedOfficerId == request.auth.uid);
+
+      allow create: if isCitizen() &&
+                       isValidGrievance(request.resource.data, grievanceId) &&
+                       request.resource.data.ownerId == request.auth.uid &&
+                       request.resource.data.status == 'Submitted' &&
+                       request.resource.data.assignedOfficerId == null &&
+                       request.resource.data.reviewedBy == null &&
+                       request.resource.data.reviewedAt == null &&
+                       request.resource.data.adminNotes == '';
+
+      allow update: if (isAdmin() &&
+                        isValidGrievance(request.resource.data, grievanceId) &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'priority', 'status', 'assignedOfficerId',
+                          'adminNotes', 'reviewedBy', 'reviewedAt', 'updatedAt'
+                        ]) &&
+                        areImmutableFieldsUnchanged([
+                          'grievanceId', 'ownerId', 'ownerName', 'type',
+                          'category', 'subject', 'description',
+                          'relatedRecordId', 'createdAt'
+                        ]) &&
+                        (request.resource.data.assignedOfficerId == resource.data.assignedOfficerId ||
+                         request.resource.data.assignedOfficerId == null ||
+                         adminHasRoleForUid(request.resource.data.assignedOfficerId, 'office'))) ||
+                       (isOffice() &&
+                        isValidGrievance(request.resource.data, grievanceId) &&
+                        resource.data.assignedOfficerId == request.auth.uid &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'status', 'adminNotes', 'updatedAt'
+                        ]) &&
+                        request.resource.data.status in [
+                          'Under Review', 'Assigned', 'Resolved', 'Closed', 'Rejected'
+                        ] &&
+                        areImmutableFieldsUnchanged([
+                          'grievanceId', 'ownerId', 'ownerName', 'type',
+                          'category', 'subject', 'description',
+                          'relatedRecordId', 'priority', 'assignedOfficerId',
+                          'reviewedBy', 'reviewedAt', 'createdAt'
+                        ]));
+
+      allow delete: if false;
+    }
+
+    // 8b. Official departments catalog (under users/admin)
+    match /users/admin/departments/{deptId} {
+      allow read: if isAdmin() || isOffice();
+
+      allow create: if isAdmin() &&
+                       isValidDepartment(request.resource.data, deptId);
+
+      allow update: if isAdmin() &&
+                       isValidDepartment(request.resource.data, deptId) &&
+                       areImmutableFieldsUnchanged(['deptId', 'createdAt']);
+
+      allow delete: if false;
+    }
+
+    // 8c. Official designations & default staff role mapping (under users/admin)
+    match /users/admin/designations/{designationId} {
+      allow read: if isAdmin() || isOffice();
+
+      allow create: if isAdmin() &&
+                       isValidDesignation(request.resource.data, designationId);
+
+      allow update: if isAdmin() &&
+                       isValidDesignation(request.resource.data, designationId) &&
+                       areImmutableFieldsUnchanged(['designationId', 'createdAt']);
+
+      allow delete: if false;
+    }
+
+    // 8d. Official staff duty roster assignments (under users/office)
+    match /users/office/staffDuties/{dutyId} {
+      allow read: if isAdmin() ||
+                     isDepartmentManager() ||
+                     (isOffice() && resource.data.officerUid == request.auth.uid);
+
+      allow create: if (isAdmin() || isDepartmentManager()) &&
+                       isValidStaffDuty(request.resource.data, dutyId) &&
+                       request.resource.data.assignedBy == request.auth.uid;
+
+      allow update: if ((isAdmin() || isDepartmentManager()) &&
+                        isValidStaffDuty(request.resource.data, dutyId) &&
+                        areImmutableFieldsUnchanged(['dutyId', 'assignedBy', 'createdAt'])) ||
+                       (isOffice() &&
+                        isValidStaffDuty(request.resource.data, dutyId) &&
+                        resource.data.officerUid == request.auth.uid &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'status', 'notes', 'updatedAt'
+                        ]) &&
+                        request.resource.data.status in ['Active', 'Completed'] &&
+                        areImmutableFieldsUnchanged([
+                          'dutyId', 'officerUid', 'officerName', 'employeeId',
+                          'department', 'assignedZone', 'junctionId', 'junctionName',
+                          'dutyType', 'dutyDate', 'shift', 'assignedBy', 'createdAt'
+                        ]));
+
+      allow delete: if false;
+    }
+
+    // 8e. Official attendance & duty logs (under users/office)
+    match /users/office/attendance/{attendanceId} {
+      allow read: if isAdmin() ||
+                     isDepartmentManager() ||
+                     (isOffice() && resource.data.officerUid == request.auth.uid);
+
+      allow create: if isValidAttendance(request.resource.data, attendanceId) &&
+                       (((isAdmin() || isDepartmentManager()) &&
+                         request.resource.data.recordedBy == request.auth.uid) ||
+                        (isOffice() &&
+                         request.resource.data.officerUid == request.auth.uid &&
+                         request.resource.data.status in ['On Duty', 'Present', 'Off Duty'] &&
+                         request.resource.data.recordedBy == request.auth.uid));
+
+      allow update: if isValidAttendance(request.resource.data, attendanceId) &&
+                       areImmutableFieldsUnchanged(['attendanceId', 'officerUid', 'createdAt']) &&
+                       ((isAdmin() || isDepartmentManager()) ||
+                        (isOffice() &&
+                         resource.data.officerUid == request.auth.uid &&
+                         request.resource.data.officerUid == request.auth.uid &&
+                         request.resource.data.status in ['On Duty', 'Present', 'Off Duty'] &&
+                         request.resource.data.recordedBy == request.auth.uid &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                           'status', 'checkInTime', 'notes', 'recordedBy', 'updatedAt'
+                         ])));
+
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // 9. Emergency Management System (Root Collections — Step 2)
+    // ===============================================================
+
+    // 9a. Master Emergency Incidents
+    match /emergencyIncidents/{incidentId} {
+      allow read: if isAdmin() ||
+                     isDepartmentManager() ||
+                     (isOffice() && (
+                       request.auth.uid in resource.data.assignedOfficers ||
+                       ('offeredOfficerIds' in resource.data && request.auth.uid in resource.data.offeredOfficerIds)
+                     ));
+
+      allow create: if isValidEmergencyIncident(request.resource.data, incidentId) &&
+                       ((isAdmin() &&
+                         request.resource.data.status in ['REPORTED', 'UNDER_REVIEW', 'VERIFIED', 'PENDING_ASSIGNMENT']) ||
+                        (isCitizen() &&
+                         request.resource.data.status == 'REPORTED' &&
+                         request.resource.data.totalReports == 1 &&
+                         request.resource.data.linkedReportIds is list &&
+                         request.resource.data.linkedReportIds.size() == 1 &&
+                         request.resource.data.assignedOfficers.size() == 0 &&
+                         request.resource.data.assignedTeams.size() == 0 &&
+                         request.resource.data.verifiedBy == null &&
+                         request.resource.data.resolutionDetails == '' &&
+                         !exists(/databases/$(database)/documents/emergencyReports/$(request.resource.data.linkedReportIds[0])) &&
+                         existsAfter(/databases/$(database)/documents/emergencyReports/$(request.resource.data.linkedReportIds[0])) &&
+                         isMatchingCitizenLinkedReport(
+                           getAfter(/databases/$(database)/documents/emergencyReports/$(request.resource.data.linkedReportIds[0])).data,
+                           incidentId
+                         )));
+
+      allow update: if isValidEmergencyIncident(request.resource.data, incidentId) &&
+                       ((isAdmin() &&
+                         areImmutableFieldsUnchanged(['incidentId', 'createdAt']) &&
+                         (request.resource.data.status == resource.data.status ||
+                          isAllowedEmergencyStatusTransition(resource.data.status, request.resource.data.status))) ||
+                        (isOffice() &&
+                         ((request.auth.uid in resource.data.assignedOfficers &&
+                           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                             'status', 'resolutionDetails', 'reassignmentRequired', 'updatedAt',
+                             'respondingAt', 'onSceneAt', 'handlingStartedAt',
+                             'additionalAssistanceRequested', 'additionalAssistanceNote',
+                             'resolutionCategory', 'resolutionWorkPerformed',
+                             'resolutionActionTaken', 'resolutionNotes',
+                             'resolutionSubmittedBy', 'resolutionSubmittedAt',
+                             'resolutionApprovalStatus'
+                           ]) &&
+                           (request.resource.data.status == resource.data.status ||
+                            (request.resource.data.status in ['ACCEPTED', 'RESPONDING', 'ON_SCENE', 'RESOLVED'] &&
+                             isAllowedEmergencyStatusTransition(resource.data.status, request.resource.data.status))) &&
+                           (!('resolutionApprovalStatus' in request.resource.data) ||
+                            request.resource.data.resolutionApprovalStatus == null ||
+                            request.resource.data.resolutionApprovalStatus == 'PENDING' ||
+                            (('resolutionApprovalStatus' in resource.data) &&
+                             request.resource.data.resolutionApprovalStatus == resource.data.resolutionApprovalStatus))) ||
+                          ('offeredOfficerIds' in resource.data &&
+                           request.auth.uid in resource.data.offeredOfficerIds &&
+                           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                             'status', 'assignedOfficers', 'assignedTeams', 'leadOfficerId',
+                             'leadAssignmentId', 'activeAssignmentIds', 'offeredOfficerIds',
+                             'reassignmentRequired', 'updatedAt'
+                           ]) &&
+                           request.resource.data.status in ['VERIFIED', 'PENDING_ASSIGNMENT', 'ASSIGNED', 'ACCEPTED', 'RESPONDING', 'ON_SCENE'] &&
+                           (!('leadOfficerId' in resource.data) ||
+                            resource.data.leadOfficerId == null ||
+                            request.resource.data.leadOfficerId == resource.data.leadOfficerId)) ||
+                          (areImmutableFieldsUnchanged(['incidentId', 'createdAt']) &&
+                           (request.resource.data.status == resource.data.status ||
+                            isAllowedEmergencyStatusTransition(resource.data.status, request.resource.data.status)) &&
+                           ('staffRole' in getCallerProfileData()) &&
+                           (getCallerProfileData().staffRole == 'department_manager' ||
+                            (getCallerProfileData().staffRole == 'senior_officer' &&
+                             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                               'status', 'resolutionApprovalStatus', 'resolutionReviewedBy',
+                               'resolutionReviewedAt', 'resolutionReviewNotes',
+                               'closedAt', 'closedBy', 'resolutionDetails', 'updatedAt'
+                             ])))))));
+
+      allow delete: if false;
+    }
+
+    // 9b. Individual Citizen Emergency Reports (1-to-Many linkable to Master Incidents)
+    match /emergencyReports/{reportId} {
+      allow read: if isAdmin() ||
+                     (isCitizen() && resource.data.citizenId == request.auth.uid) ||
+                     (isOffice() &&
+                      resource.data.incidentId != null &&
+                      exists(/databases/$(database)/documents/emergencyIncidents/$(resource.data.incidentId)) &&
+                      request.auth.uid in get(/databases/$(database)/documents/emergencyIncidents/$(resource.data.incidentId)).data.assignedOfficers);
+
+      allow create: if isCitizen() &&
+                       isValidEmergencyReport(request.resource.data, reportId) &&
+                       request.resource.data.citizenId == request.auth.uid &&
+                       (
+                         (request.resource.data.incidentId == null &&
+                          request.resource.data.verificationStatus == 'PENDING' &&
+                          (!('linkedAt' in request.resource.data) || request.resource.data.linkedAt == null) &&
+                          (!('linkedBy' in request.resource.data) || request.resource.data.linkedBy == null)) ||
+                         (request.resource.data.incidentId is string &&
+                          request.resource.data.incidentId.size() >= 1 &&
+                          request.resource.data.verificationStatus == 'LINKED' &&
+                          (!('incidentStatus' in request.resource.data) || request.resource.data.incidentStatus == 'REPORTED') &&
+                          (!('responseSummary' in request.resource.data) || request.resource.data.responseSummary == '') &&
+                          !exists(/databases/$(database)/documents/emergencyIncidents/$(request.resource.data.incidentId)) &&
+                          existsAfter(/databases/$(database)/documents/emergencyIncidents/$(request.resource.data.incidentId)) &&
+                          isMatchingCitizenLinkedIncident(
+                            getAfter(/databases/$(database)/documents/emergencyIncidents/$(request.resource.data.incidentId)).data,
+                            reportId
+                          ))
+                       );
+
+      allow update: if isValidEmergencyReport(request.resource.data, reportId) &&
+                       ((isAdmin() &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                           'incidentId', 'verificationStatus', 'linkedAt', 'linkedBy',
+                           'incidentStatus', 'statusUpdatedAt', 'responseSummary',
+                           'duplicateMatchStatus', 'duplicateConfidence', 'duplicateScore',
+                           'duplicateReasons', 'candidateIncidentIds', 'candidateMatches',
+                           'reviewedBy', 'reviewedAt', 'reviewDecision', 'reviewNotes'
+                         ]) &&
+                         areImmutableFieldsUnchanged([
+                           'reportId', 'citizenId', 'incidentType', 'description',
+                           'imageReferences', 'latitude', 'longitude', 'address', 'submittedAt'
+                         ])) ||
+                        (isOffice() &&
+                         resource.data.incidentId != null &&
+                         exists(/databases/$(database)/documents/emergencyIncidents/$(resource.data.incidentId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/emergencyIncidents/$(resource.data.incidentId)).data.assignedOfficers &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                           'incidentStatus', 'statusUpdatedAt', 'responseSummary'
+                         ])));
+
+      allow delete: if false;
+    }
+
+    // 9c. Emergency Audit Logs (strictly append-only; no client update or delete)
+    match /emergencyAuditLogs/{logId} {
+      allow read: if isAdmin() ||
+                     isDepartmentManager() ||
+                     (isOffice() &&
+                      resource.data.incidentId != null &&
+                      exists(/databases/$(database)/documents/emergencyIncidents/$(resource.data.incidentId)) &&
+                      request.auth.uid in get(/databases/$(database)/documents/emergencyIncidents/$(resource.data.incidentId)).data.assignedOfficers);
+
+      allow create: if isValidEmergencyAuditLog(request.resource.data, logId) &&
+                       request.resource.data.performedBy == request.auth.uid &&
+                       hasRole(request.resource.data.performedByRole);
+
+      allow update, delete: if false;
+    }
+
+    // 9d. Emergency Officer Assignments (Step 5: Dispatch, Acceptance, Rejection & History)
+    match /emergencyAssignments/{assignmentId} {
+      allow read: if isAdmin() ||
+                     isDepartmentManager() ||
+                     (isOffice() && resource.data.officerId == request.auth.uid);
+
+      allow create: if (isAdmin() || isDepartmentManager()) &&
+                       isValidEmergencyAssignment(request.resource.data, assignmentId) &&
+                       request.resource.data.assignedBy == request.auth.uid &&
+                       request.resource.data.status in ['PENDING', 'OFFERED'];
+
+      allow update: if isValidEmergencyAssignment(request.resource.data, assignmentId) &&
+                       areImmutableFieldsUnchanged(['assignmentId', 'incidentId', 'officerId', 'assignedBy', 'offeredAt', 'createdAt']) &&
+                       ((isAdmin() || isDepartmentManager()) ||
+                        (isOffice() &&
+                         resource.data.officerId == request.auth.uid &&
+                         resource.data.status in ['PENDING', 'OFFERED'] &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                           'status', 'acceptedAt', 'rejectedAt', 'respondedAt',
+                           'rejectionReason', 'history', 'updatedAt'
+                         ]) &&
+                         (request.resource.data.status == 'ACCEPTED' ||
+                          (request.resource.data.status == 'REJECTED' &&
+                           request.resource.data.rejectionReason is string &&
+                           request.resource.data.rejectionReason.size() >= 5))) ||
+                        (isOffice() &&
+                         resource.data.officerId == request.auth.uid &&
+                         resource.data.status == 'ACCEPTED' &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                           'status', 'respondingAt', 'onSceneAt', 'handlingStartedAt',
+                           'additionalAssistanceRequested', 'additionalAssistanceNote',
+                           'resolutionSubmittedAt', 'completedAt', 'history', 'updatedAt'
+                         ]) &&
+                         request.resource.data.status in ['ACCEPTED', 'COMPLETED']));
+
+      allow delete: if false;
+    }
+
+    // 9e. Officer Operational Locations (Step 7: Private Live Location Sharing)
+    match /officerOperationalLocations/{officerId} {
+      allow read: if isActiveUser() &&
+                     (request.auth.uid == officerId || isAdmin() || isOffice());
+
+      allow create, update: if isActiveUser() &&
+                               isOffice() &&
+                               request.auth.uid == officerId &&
+                               isValidOfficerOperationalLocation(request.resource.data, officerId);
+
+      allow delete: if isActiveUser() &&
+                       (request.auth.uid == officerId || isAdmin());
     }
 
     // Default deny fallback

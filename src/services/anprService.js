@@ -1,23 +1,86 @@
 /**
  * Modular ANPR (Automatic Number Plate Recognition) Service Adapter.
- * Connects to an external OCR / ANPR inference endpoint ONLY when `VITE_ANPR_API_URL`
- * is explicitly configured. Never fabricates plate strings or camera feeds.
+ * Uses the Vercel Serverless Function proxy (`/api/anpr-scan` by default, or
+ * optional `VITE_ANPR_API_URL`) backed by Plate Recognizer Snapshot Cloud API.
+ * Never embeds or exposes `PLATE_RECOGNIZER_API_TOKEN` in client bundles and
+ * never fabricates license plate strings or automatically issues challans.
  */
 
-const ANPR_ENDPOINT = (import.meta.env?.VITE_ANPR_API_URL || '').trim()
+const EXPLICIT_ANPR_ENDPOINT = (import.meta.env?.VITE_ANPR_API_URL || '').trim()
+const DEFAULT_PROXY_ENDPOINT = '/api/anpr-scan'
+const MAX_UPLOAD_BYTES = 3 * 1024 * 1024
+const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+
+let proxyConfiguredState = Boolean(EXPLICIT_ANPR_ENDPOINT)
+let proxyStatusChecked = false
+
+function resolveEndpoint() {
+  if (EXPLICIT_ANPR_ENDPOINT) return EXPLICIT_ANPR_ENDPOINT
+  if (
+    typeof window !== 'undefined' &&
+    /^https?:/i.test(window.location?.protocol || '')
+  ) {
+    return DEFAULT_PROXY_ENDPOINT
+  }
+  return ''
+}
 
 export const anprService = {
   isConfigured() {
-    return Boolean(ANPR_ENDPOINT)
+    return Boolean(EXPLICIT_ANPR_ENDPOINT || proxyConfiguredState)
+  },
+
+  isStatusChecked() {
+    return Boolean(EXPLICIT_ANPR_ENDPOINT || proxyStatusChecked)
   },
 
   getStatusSummary() {
-    return ANPR_ENDPOINT
-      ? `ANPR OCR endpoint configured (${ANPR_ENDPOINT})`
-      : 'No ANPR OCR engine configured (VITE_ANPR_API_URL unset). Manual plate entry + registry lookup remains active.'
+    if (EXPLICIT_ANPR_ENDPOINT) {
+      return `Plate Recognizer / ANPR endpoint configured (${EXPLICIT_ANPR_ENDPOINT}).`
+    }
+    if (proxyConfiguredState) {
+      return 'Plate Recognizer Snapshot Cloud API active via secure serverless proxy (/api/anpr-scan). API token stays server-side.'
+    }
+    return 'ANPR serverless proxy awaiting PLATE_RECOGNIZER_API_TOKEN on server. Manual plate entry + registry lookup remains active.'
   },
 
-  async recognizePlate(imageFile) {
+  async checkStatus() {
+    if (EXPLICIT_ANPR_ENDPOINT) {
+      proxyConfiguredState = true
+      proxyStatusChecked = true
+      return { configured: true, provider: 'Configured Endpoint' }
+    }
+    const endpoint = resolveEndpoint()
+    if (!endpoint) {
+      proxyConfiguredState = false
+      proxyStatusChecked = true
+      return { configured: false }
+    }
+    try {
+      const response = await fetch(endpoint, {
+        method: 'GET',
+        signal: AbortSignal.timeout(6000),
+      })
+      if (!response.ok) {
+        proxyConfiguredState = false
+        proxyStatusChecked = true
+        return { configured: false }
+      }
+      const data = await response.json()
+      proxyConfiguredState = Boolean(data?.configured)
+      proxyStatusChecked = true
+      return {
+        configured: proxyConfiguredState,
+        provider: data?.provider || 'Plate Recognizer Snapshot Cloud API',
+      }
+    } catch {
+      proxyConfiguredState = false
+      proxyStatusChecked = true
+      return { configured: false }
+    }
+  },
+
+  async recognizePlate(imageFile, { regions = '' } = {}) {
     if (!imageFile) {
       return {
         success: false,
@@ -26,52 +89,103 @@ export const anprService = {
       }
     }
 
-    if (!ANPR_ENDPOINT) {
+    const endpoint = resolveEndpoint()
+    if (!endpoint) {
       return {
         success: false,
         available: false,
         error:
-          'ANPR OCR service is not connected (VITE_ANPR_API_URL is unset). Enter the registration plate manually below to search the vehicle registry.',
+          'ANPR OCR service is not connected (VITE_ANPR_API_URL is unset and browser proxy is unavailable). Enter the registration plate manually below to search the vehicle registry.',
+      }
+    }
+
+    if (imageFile.size && imageFile.size > MAX_UPLOAD_BYTES) {
+      return {
+        success: false,
+        available: this.isConfigured(),
+        error: 'Selected image exceeds the 3 MB snapshot upload limit. Choose a smaller image.',
+      }
+    }
+
+    if (
+      imageFile.type &&
+      !ALLOWED_MIME_TYPES.has(String(imageFile.type).toLowerCase())
+    ) {
+      return {
+        success: false,
+        available: this.isConfigured(),
+        error: 'Unsupported image format. Please upload a JPG, PNG, or WEBP vehicle image.',
       }
     }
 
     try {
       const formData = new FormData()
-      formData.append('image', imageFile)
-      const response = await fetch(ANPR_ENDPOINT, {
+      formData.append('upload', imageFile)
+      if (regions && String(regions).trim() && regions !== 'auto') {
+        formData.append('regions', String(regions).trim().toLowerCase())
+      }
+
+      const response = await fetch(endpoint, {
         method: 'POST',
         body: formData,
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(16000),
       })
+
+      let data = null
+      try {
+        data = await response.json()
+      } catch {
+        data = null
+      }
+
       if (!response.ok) {
+        const isNotConfigured =
+          response.status === 503 || data?.code === 'ANPR_NOT_CONFIGURED'
+        if (isNotConfigured) {
+          proxyConfiguredState = false
+        }
         return {
           success: false,
-          available: true,
-          error: `ANPR service returned HTTP ${response.status}. Verify plate manually.`,
+          available: !isNotConfigured,
+          error:
+            data?.error ||
+            `ANPR service returned HTTP ${response.status}. Enter plate manually.`,
         }
       }
-      const data = await response.json()
+
+      proxyConfiguredState = true
       const plate = String(data?.plate || data?.registrationNumber || '')
         .toUpperCase()
         .replace(/[^A-Z0-9-]/g, '')
-      if (!plate) {
+
+      if (!data?.success || !plate) {
         return {
           success: false,
           available: true,
-          error: 'ANPR OCR did not return a recognizable plate. Enter manually.',
+          error:
+            data?.error ||
+            'Plate Recognizer did not detect a legible license plate. Enter the plate manually.',
         }
       }
+
       return {
         success: true,
         available: true,
         plate,
         confidence:
           typeof data?.confidence === 'number' ? data.confidence : null,
+        detectionScore:
+          typeof data?.detectionScore === 'number' ? data.detectionScore : null,
+        region: data?.region || null,
+        vehicle: data?.vehicle || null,
+        candidates: Array.isArray(data?.candidates) ? data.candidates : [],
+        processingTimeMs:
+          typeof data?.processingTimeMs === 'number' ? data.processingTimeMs : null,
       }
     } catch (error) {
       return {
         success: false,
-        available: true,
+        available: this.isConfigured(),
         error: `ANPR OCR request failed (${error?.message || 'network error'}). Enter plate manually.`,
       }
     }

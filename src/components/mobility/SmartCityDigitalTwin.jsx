@@ -32,7 +32,7 @@ import { PageHeader } from '../ui/PageHeader'
 
 const CAMERA_PRESETS = {
   overview: { label: 'City Overview', pos: [34, 28, 36], target: [0, 0, 0] },
-  intersection: { label: 'Central Intersection', pos: [14, 13, 15], target: [0, 0, 0] },
+  intersection: { label: 'Central Intersection', pos: [18, 16, 20], target: [0, 0, 0] },
   corridor: { label: 'Corridor Flyover', pos: [0, 18, 44], target: [0, 0, -6] },
   street: { label: 'Street Level', pos: [11, 5.5, 12], target: [0, 1.5, 0] },
 }
@@ -155,7 +155,7 @@ export function SmartCityDigitalTwin({
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
         renderer.setSize(width, height)
         renderer.shadowMap.enabled = true
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap
+        renderer.shadowMap.type = THREE.PCFShadowMap
         container.innerHTML = ''
         container.appendChild(renderer.domElement)
 
@@ -660,8 +660,8 @@ export function SmartCityDigitalTwin({
             </span>
             <span className="text-slate-400">•</span>
             <span>Mode: <strong>{signalState.mode}</strong></span>
-            <span className="text-slate-400">•</span>
-            <span>Drag to orbit • Scroll to zoom • Click junction beacon</span>
+            <span className="hidden sm:inline text-slate-400">•</span>
+            <span className="hidden sm:inline">Drag to orbit • Scroll to zoom • Click junction beacon</span>
           </div>
 
           {!webglAvailable || initError ? (

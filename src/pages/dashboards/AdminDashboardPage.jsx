@@ -29,12 +29,12 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Siren,
   TrafficCone,
   UserCheck,
   Users,
   XCircle,
 } from 'lucide-react'
-import { AdminOfficerModals } from '../../components/admin/AdminOfficerModals'
 import { AdminOverviewSection } from '../../components/admin/AdminOverviewSection'
 import { AuditLogsPanel } from '../../components/admin/AuditLogsPanel'
 import { AnalyticsDrillDownModal } from '../../components/analytics/AnalyticsDrillDownModal'
@@ -59,8 +59,15 @@ import { AdaptiveSignalSimulator } from '../../components/mobility/AdaptiveSigna
 import { EmergencyCorridorPanel } from '../../components/mobility/EmergencyCorridorPanel'
 import { IncidentManagementPanel } from '../../components/mobility/IncidentManagementPanel'
 import { JunctionManagementPanel } from '../../components/mobility/JunctionManagementPanel'
-import { LiveTrafficMap } from '../../components/mobility/LiveTrafficMap'
+import EscalationCenterPanel from '../../components/mobility/EscalationCenterPanel'
+import PersistentNotificationCenter from '../../components/notifications/PersistentNotificationCenter'
 import { SectionErrorBoundary } from '../../components/common/SectionErrorBoundary'
+
+const LiveTrafficMap = lazy(() =>
+  import('../../components/mobility/LiveTrafficMap').then((m) => ({
+    default: m.LiveTrafficMap,
+  }))
+)
 import { useToast } from '../../context/useToast'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
@@ -102,27 +109,47 @@ const ReportStudioPanel = lazy(() =>
   }))
 )
 
+const CitizenManagementModule = lazy(() =>
+  import('../../components/admin/CitizenManagementModule').then((m) => ({
+    default: m.CitizenManagementModule,
+  }))
+)
+
+const OfficialManagementModule = lazy(() =>
+  import('../../components/admin/OfficialManagementModule').then((m) => ({
+    default: m.OfficialManagementModule,
+  }))
+)
+
+const EmergencyCommandCenter = lazy(() =>
+  import('../../components/emergency/EmergencyCommandCenter').then((m) => ({
+    default: m.EmergencyCommandCenter,
+  }))
+)
+
 const ADMIN_NAV_ITEMS = [
-  { label: 'Command Center', to: '/dashboard/admin', end: true, icon: LayoutDashboard },
-  { label: '3D Digital Twin', to: '/dashboard/admin/digital-twin', icon: Box },
-  { label: 'Live Traffic Map', to: '/dashboard/admin/traffic-map', icon: MapIcon },
-  { label: 'Junction Management', to: '/dashboard/admin/junctions', icon: TrafficCone },
-  { label: 'Signal Simulator', to: '/dashboard/admin/signal-simulator', icon: Activity },
-  { label: 'Emergency Ops', to: '/dashboard/admin/emergency', icon: Ambulance },
-  { label: 'Incident Management', to: '/dashboard/admin/incidents', icon: AlertTriangle },
-  { label: 'User Management', to: '/dashboard/admin/users', icon: Users },
-  { label: 'Officer Management', to: '/dashboard/admin/officers', icon: ShieldCheck },
-  { label: 'Vehicle Registry', to: '/dashboard/admin/vehicles', icon: Car },
-  { label: 'Violation Management', to: '/dashboard/admin/violations', icon: ShieldAlert },
-  { label: 'Violation Categories', to: '/dashboard/admin/violation-types', icon: ListChecks },
-  { label: 'Evidence Vault', to: '/dashboard/admin/evidence', icon: FileCheck2 },
-  { label: 'E-Challan Management', to: '/dashboard/admin/challans', icon: FileText },
-  { label: 'Challan Appeals', to: '/dashboard/admin/appeals', icon: Gavel },
-  { label: 'Payment Records', to: '/dashboard/admin/payments', icon: CreditCard },
-  { label: 'Analytics & Reports', to: '/dashboard/admin/analytics', icon: BarChart3 },
-  { label: 'Report Studio', to: '/dashboard/admin/reports', icon: Download },
-  { label: 'Audit Logs', to: '/dashboard/admin/audit-logs', icon: FileText },
-  { label: 'Settings', to: '/dashboard/admin/settings', icon: Settings },
+  { sectionGroup: 'Command & Mobility', label: 'Command Center', to: '/dashboard/admin', end: true, icon: LayoutDashboard },
+  { sectionGroup: 'Command & Mobility', label: '3D Digital Twin', to: '/dashboard/admin/digital-twin', icon: Box },
+  { sectionGroup: 'Command & Mobility', label: 'Live Traffic Map', to: '/dashboard/admin/traffic-map', icon: MapIcon },
+  { sectionGroup: 'Command & Mobility', label: 'Junction Management', to: '/dashboard/admin/junctions', icon: TrafficCone },
+  { sectionGroup: 'Command & Mobility', label: 'Signal Simulator', to: '/dashboard/admin/signal-simulator', icon: Activity },
+  { sectionGroup: 'Command & Mobility', label: 'Emergency Ops', to: '/dashboard/admin/emergency', icon: Ambulance },
+  { sectionGroup: 'A. Citizen Management', label: 'Citizen Management', to: '/dashboard/admin/citizens', icon: Users },
+  { sectionGroup: 'A. Citizen Management', label: 'Vehicle Registry', to: '/dashboard/admin/vehicles', icon: Car },
+  { sectionGroup: 'A. Citizen Management', label: 'Violation Management', to: '/dashboard/admin/violations', icon: ShieldAlert },
+  { sectionGroup: 'A. Citizen Management', label: 'E-Challan Management', to: '/dashboard/admin/challans', icon: FileText },
+  { sectionGroup: 'A. Citizen Management', label: 'Challan Appeals', to: '/dashboard/admin/appeals', icon: Gavel },
+  { sectionGroup: 'A. Citizen Management', label: 'Payment Records', to: '/dashboard/admin/payments', icon: CreditCard },
+  { sectionGroup: 'B. Official Management', label: 'Official Management', to: '/dashboard/admin/officials', icon: ShieldCheck },
+  { sectionGroup: 'B. Official Management', label: 'All Directory Users', to: '/dashboard/admin/users', icon: UserCheck },
+  { sectionGroup: 'C. Emergency Management', label: 'Emergency Command Center', to: '/dashboard/admin/emergency-management', icon: Siren },
+  { sectionGroup: 'Operations & Intelligence', label: 'Incident Management', to: '/dashboard/admin/incidents', icon: AlertTriangle },
+  { sectionGroup: 'Operations & Intelligence', label: 'Evidence Vault', to: '/dashboard/admin/evidence', icon: FileCheck2 },
+  { sectionGroup: 'Operations & Intelligence', label: 'Violation Categories', to: '/dashboard/admin/violation-types', icon: ListChecks },
+  { sectionGroup: 'Operations & Intelligence', label: 'Analytics & Reports', to: '/dashboard/admin/analytics', icon: BarChart3 },
+  { sectionGroup: 'Operations & Intelligence', label: 'Report Studio', to: '/dashboard/admin/reports', icon: Download },
+  { sectionGroup: 'Operations & Intelligence', label: 'Audit Logs', to: '/dashboard/admin/audit-logs', icon: FileText },
+  { sectionGroup: 'Operations & Intelligence', label: 'Settings', to: '/dashboard/admin/settings', icon: Settings },
 ]
 
 const SECTION_TITLES = {
@@ -132,9 +159,12 @@ const SECTION_TITLES = {
   junctions: 'Junction Management',
   'signal-simulator': 'Signal Simulator',
   emergency: 'Emergency Operations',
+  'emergency-management': 'Emergency Command Center',
   incidents: 'Incident Management',
+  citizens: 'Citizen Management',
+  officials: 'Official Management',
   users: 'User Management',
-  officers: 'Officer Management',
+  officers: 'Official Management',
   vehicles: 'Vehicle Registry',
   violations: 'Violation Management',
   'violation-types': 'Violation Categories',
@@ -167,7 +197,7 @@ const DEFAULT_ANALYTICS_FILTERS = {
  * previews, mock registry views, and clearly labeled Phase 3 placeholders.
  */
 export function AdminDashboardPage() {
-  const { section = 'overview' } = useParams()
+  const { section = 'overview', subSection = '' } = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
   const { pushToast } = useToast()
@@ -183,17 +213,10 @@ export function AdminDashboardPage() {
   const [userStatusFilter, setUserStatusFilter] = useState('all')
   const [usersList, setUsersList] = useState([])
 
-  // Officer Management filters + Admin Official provisioning state
-  const [officerSearch, setOfficerSearch] = useState('')
-  const [officerZoneFilter, setOfficerZoneFilter] = useState('all')
+  // Officer search filter passed to violation/incident components
+  const [officerSearch] = useState('')
+  const [officerZoneFilter] = useState('all')
   const [officersList, setOfficersList] = useState([])
-  const [showAddOfficerPreview, setShowAddOfficerPreview] = useState(false)
-  const [isCreatingOfficial, setIsCreatingOfficial] = useState(false)
-  const [officialCreateError, setOfficialCreateError] = useState('')
-  const [officialCreateFieldErrors, setOfficialCreateFieldErrors] = useState({})
-  const [createdOfficialRecord, setCreatedOfficialRecord] = useState(null)
-  const [managedOfficerPreview, setManagedOfficerPreview] = useState(null)
-  const [previewBanner, setPreviewBanner] = useState('')
 
   // Vehicle / Violation / Challan / Payment state
   const [vehicleSearch, setVehicleSearch] = useState('')
@@ -521,151 +544,6 @@ export function AdminDashboardPage() {
             key: 'registrationDate',
             label: 'Registration Date',
             render: (u) => <span className="font-mono text-xs">{u.registrationDate || '—'}</span>,
-          },
-        ]}
-      />
-    </div>
-  )
-
-  const handleCreateOfficial = async (formValues) => {
-    setIsCreatingOfficial(true)
-    setOfficialCreateError('')
-    setOfficialCreateFieldErrors({})
-
-    const result = await dashboardDataService.createOfficialAccount(formValues, user)
-    setIsCreatingOfficial(false)
-
-    if (!result.success) {
-      setOfficialCreateError(result.error || 'Unable to create Official account.')
-      if (result.fieldErrors) setOfficialCreateFieldErrors(result.fieldErrors)
-      return
-    }
-
-    setCreatedOfficialRecord(result.data)
-    setPreviewBanner(result.message)
-    setRefreshTick((t) => t + 1)
-  }
-
-  const renderOfficersSection = () => (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-[#101B2D]">Officer Management</h1>
-          <p className="text-sm text-slate-600">
-            Provision Traffic Official login credentials, manage zone assignments, and monitor workloads.
-          </p>
-        </div>
-        <Button
-          variant="primary"
-          size="md"
-          onClick={() => {
-            setOfficialCreateError('')
-            setOfficialCreateFieldErrors({})
-            setCreatedOfficialRecord(null)
-            setShowAddOfficerPreview(true)
-          }}
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Add Official
-        </Button>
-      </div>
-
-      <Alert variant="info" title="Admin-Controlled Official Provisioning">
-        Only active Administrators can create Traffic Official accounts. New Officials are saved
-        under <span className="font-mono">users/office/users</span> and indexed in{' '}
-        <span className="font-mono">roleIndex</span> with their assigned Login ID and Password.
-      </Alert>
-
-      {previewBanner && (
-        <Alert variant="success" title="Official Provisioned">
-          {previewBanner}
-        </Alert>
-      )}
-
-      <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-12">
-        <div className="sm:col-span-7">
-          <InputField
-            id="admin-officer-search"
-            placeholder="Search by Officer Name, ID, or Badge..."
-            leftIcon={Search}
-            value={officerSearch}
-            onChange={(e) => setOfficerSearch(e.target.value)}
-          />
-        </div>
-        <div className="sm:col-span-5">
-          <select
-            id="admin-officer-zone-filter"
-            name="officerZoneFilter"
-            aria-label="Filter by zone"
-            value={officerZoneFilter}
-            onChange={(e) => setOfficerZoneFilter(e.target.value)}
-            className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-[#101B2D] focus:outline-none"
-          >
-            <option value="all">All Enforcement Zones</option>
-            <option value="Zone A — MG Road & Central Corridor">
-              Zone A — MG Road &amp; Central Corridor
-            </option>
-            <option value="Zone B — East Ring & Sector 14">
-              Zone B — East Ring &amp; Sector 14
-            </option>
-            <option value="Zone C — Airport Expressway">
-              Zone C — Airport Expressway
-            </option>
-          </select>
-        </div>
-      </div>
-
-      <DataTable
-        loading={loading}
-        error={error}
-        onRetry={loadSectionData}
-        rows={officersList}
-        columns={[
-          {
-            key: 'name',
-            label: 'Officer Name',
-            render: (o) => (
-              <div>
-                <p className="font-semibold text-[#101B2D]">{o.name}</p>
-                <p className="text-xs text-slate-500">{o.badgeNumber}</p>
-              </div>
-            ),
-          },
-          {
-            key: 'id',
-            label: 'Officer ID',
-            render: (o) => <span className="font-mono text-xs font-semibold">{o.id}</span>,
-          },
-          { key: 'assignedZone', label: 'Assigned Zone' },
-          {
-            key: 'status',
-            label: 'Account Status',
-            render: (o) => <StatusBadge status={o.status} />,
-          },
-          {
-            key: 'assignedCases',
-            label: 'Assigned Cases',
-            render: (o) => (
-              <span className="font-semibold text-[#101B2D]">
-                {o.assignedCases}{' '}
-                <span className="text-xs font-normal text-slate-500">
-                  ({o.pendingCases} pending)
-                </span>
-              </span>
-            ),
-          },
-          {
-            key: 'actions',
-            label: 'Manage',
-            render: (o) => (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setManagedOfficerPreview(o)}
-              >
-                Manage Officer
-              </Button>
-            ),
           },
         ]}
       />
@@ -2580,6 +2458,8 @@ export function AdminDashboardPage() {
         {/* Road Safety Hotspots */}
         <HotspotsPanel
           hotspots={analyticsData?.hotspots}
+          incidents={incidentsList}
+          junctions={junctionsList}
           onSelectLocation={(locName) =>
             openViolationsDrillDown(
               `Location: ${locName}`,
@@ -2772,14 +2652,22 @@ export function AdminDashboardPage() {
           </Suspense>
         )}
         {activeSection === 'traffic-map' && (
-          <LiveTrafficMap
-            junctions={junctionsList}
-            incidents={incidentsList}
-            emergencies={emergenciesList}
-            violations={allViolationsList}
-            onOpenJunctions={() => navigate('/dashboard/admin/junctions')}
-            onOpenIncidents={() => navigate('/dashboard/admin/incidents')}
-          />
+          <Suspense
+            fallback={
+              <div className="clay-card p-10 text-center text-xs text-slate-500">
+                Loading Interactive Live Traffic Map...
+              </div>
+            }
+          >
+            <LiveTrafficMap
+              junctions={junctionsList}
+              incidents={incidentsList}
+              emergencies={emergenciesList}
+              violations={allViolationsList}
+              onOpenJunctions={() => navigate('/dashboard/admin/junctions')}
+              onOpenIncidents={() => navigate('/dashboard/admin/incidents')}
+            />
+          </Suspense>
         )}
         {activeSection === 'junctions' && (
           <JunctionManagementPanel
@@ -2824,8 +2712,89 @@ export function AdminDashboardPage() {
             onNotify={pushToast}
           />
         )}
+        {activeSection === 'citizens' && (
+          <Suspense
+            fallback={
+              <div className="rounded-xl border border-[#DDE5F0] bg-white p-8 text-center text-sm text-slate-500">
+                Loading Citizen Management Module...
+              </div>
+            }
+          >
+            <CitizenManagementModule
+              activeTab={subSection || 'directory'}
+              onSelectTab={(tab) => navigate(`/dashboard/admin/citizens/${tab}`)}
+              currentUser={user}
+              vehicles={allVehiclesList}
+              violations={allViolationsList}
+              challans={challansList}
+              payments={paymentsList}
+              incidents={incidentsList}
+              appeals={appealsList}
+              officers={officersList}
+              onInspectViolation={setSelectedViolationDetails}
+              onInspectChallan={setSelectedChallanDetails}
+              onInspectReceipt={(p) =>
+                handleOpenDemoReceipt(p.paymentId || p.challanId)
+              }
+              onOpenAppealTab={() => navigate('/dashboard/admin/appeals')}
+              onDataChanged={loadSectionData}
+              onNotify={pushToast}
+            />
+          </Suspense>
+        )}
+        {(activeSection === 'officials' || activeSection === 'officers') && (
+          <Suspense
+            fallback={
+              <div className="rounded-xl border border-[#DDE5F0] bg-white p-8 text-center text-sm text-slate-500">
+                Loading Official Management Module...
+              </div>
+            }
+          >
+            <OfficialManagementModule
+              activeTab={subSection || 'directory'}
+              onSelectTab={(tab) => navigate(`/dashboard/admin/officials/${tab}`)}
+              currentUser={user}
+              violations={allViolationsList}
+              junctions={junctionsList}
+              onDataChanged={loadSectionData}
+              onNotify={pushToast}
+            />
+          </Suspense>
+        )}
+        {activeSection === 'emergency-management' && (
+          <div className="space-y-6">
+            <Suspense
+              fallback={
+                <div className="rounded-xl border border-[#DDE5F0] bg-white p-8 text-center text-sm text-slate-500">
+                  Loading Emergency Command Center...
+                </div>
+              }
+            >
+              <EmergencyCommandCenter
+                activeTab={subSection || 'overview'}
+                onSelectTab={(tab) =>
+                  navigate(`/dashboard/admin/emergency-management/${tab}`)
+                }
+                currentUser={user}
+                onNotify={pushToast}
+              />
+            </Suspense>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+              <PersistentNotificationCenter
+                userId={user?.uid}
+                role="admin"
+                enableSoundControls={true}
+                onNavigate={(path) => navigate(path)}
+              />
+              <EscalationCenterPanel
+                incidents={adminData?.incidents || []}
+                currentUser={user}
+                canEditPolicy={true}
+              />
+            </div>
+          </div>
+        )}
         {activeSection === 'users' && renderUsersSection()}
-        {activeSection === 'officers' && renderOfficersSection()}
         {activeSection === 'vehicles' && renderVehiclesSection()}
         {activeSection === 'violations' && renderViolationsSection()}
         {activeSection === 'violation-types' && renderViolationTypesSection()}
@@ -3006,23 +2975,6 @@ export function AdminDashboardPage() {
         isSubmitting={isVehicleMutating}
         onClose={() => setConfirmVehicleAction(null)}
         onConfirm={handleConfirmVehicleAction}
-      />
-
-      <AdminOfficerModals
-        showAddOfficerPreview={showAddOfficerPreview}
-        onCloseAddPreview={() => setShowAddOfficerPreview(false)}
-        onCreateOfficial={handleCreateOfficial}
-        isSubmitting={isCreatingOfficial}
-        serverError={officialCreateError}
-        serverFieldErrors={officialCreateFieldErrors}
-        createdOfficial={createdOfficialRecord}
-        onResetCreatedOfficial={() => {
-          setCreatedOfficialRecord(null)
-          setOfficialCreateError('')
-          setOfficialCreateFieldErrors({})
-        }}
-        managedOfficerPreview={managedOfficerPreview}
-        onCloseManagedPreview={() => setManagedOfficerPreview(null)}
       />
     </DashboardLayout>
   )

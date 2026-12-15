@@ -8,9 +8,18 @@ import { AuthProvider } from './context/AuthContext'
 import { LanguageProvider } from './context/LanguageContext'
 import { ToastProvider } from './context/ToastContext'
 import { LandingPage } from './pages/LandingPage'
-import { LoginPage } from './pages/LoginPage'
-import { NotFoundPage } from './pages/NotFoundPage'
-import { UnauthorizedPage } from './pages/UnauthorizedPage'
+
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
+)
+const NotFoundPage = lazy(() =>
+  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
+)
+const UnauthorizedPage = lazy(() =>
+  import('./pages/UnauthorizedPage').then((m) => ({
+    default: m.UnauthorizedPage,
+  }))
+)
 
 const PlatformInfoPage = lazy(() =>
   import('./pages/PlatformInfoPage').then((m) => ({ default: m.PlatformInfoPage }))
@@ -97,6 +106,14 @@ function App() {
                 />
                 <Route
                   path="/dashboard/admin/:section"
+                  element={
+                    <ProtectedRoute allowedRoles={['admin']}>
+                      <AdminDashboardPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/dashboard/admin/:section/:subSection"
                   element={
                     <ProtectedRoute allowedRoles={['admin']}>
                       <AdminDashboardPage />

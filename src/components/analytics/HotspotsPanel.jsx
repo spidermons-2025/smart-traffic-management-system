@@ -1,7 +1,12 @@
+import { lazy, Suspense } from 'react'
 import { Compass, MapPin } from 'lucide-react'
 import { Alert } from '../ui/Alert'
 import { Badge } from '../ui/Badge'
 import { UpcomingModulePlaceholder } from '../dashboard/UpcomingModulePlaceholder'
+
+const MapplsHotspotMap = lazy(() =>
+  import('./MapplsHotspotMap').then((m) => ({ default: m.MapplsHotspotMap }))
+)
 
 function formatInr(amount) {
   return `₹${Number(amount || 0).toLocaleString('en-IN')}`
@@ -12,7 +17,12 @@ function formatInr(amount) {
  * Uses only recorded location names and authentic latitude/longitude coordinates
  * when present. Never invents coordinates or equates violations with accident black spots.
  */
-export function HotspotsPanel({ hotspots, onSelectLocation }) {
+export function HotspotsPanel({
+  hotspots,
+  incidents = [],
+  junctions = [],
+  onSelectLocation,
+}) {
   const locations = hotspots?.locations || []
   const coordPoints = hotspots?.coordinatePoints || []
 
@@ -53,91 +63,108 @@ export function HotspotsPanel({ hotspots, onSelectLocation }) {
         placement and enforcement patrol focus influence recorded violation counts.
       </Alert>
 
-      {locations.length === 0 ? (
+      {locations.length === 0 && incidents.length === 0 ? (
         <div className="rounded-md border border-dashed border-slate-200 bg-[#F5F7FA] p-8 text-center text-xs text-slate-500">
           No valid location records available for the active filters.
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          {/* Coordinate Plot (ONLY when actual lat/lng exist) */}
-          <div className="xl:col-span-5 rounded-lg border border-slate-200 bg-[#F5F7FA] p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#101B2D]">
-                <Compass className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
-                Recorded Coordinate Plot
-              </p>
-              <span className="font-mono text-[11px] text-slate-500">
-                {coordPoints.length} geocoded • {hotspots?.unmappedLocationsCount || 0}{' '}
-                without coords
-              </span>
-            </div>
+          {/* Interactive Mappls Maps SDK v3.0 Spatial View with Coordinate Plot Fallback */}
+          <div className="xl:col-span-7 space-y-3">
+            <Suspense
+              fallback={
+                <div className="flex h-[320px] items-center justify-center rounded-xl border border-slate-200 bg-[#F5F7FA] text-xs text-slate-500">
+                  Initializing Mappls Hotspot Map...
+                </div>
+              }
+            >
+              <MapplsHotspotMap
+                incidents={incidents}
+                hotspotPoints={coordPoints}
+                junctions={junctions}
+                onSelectLocation={onSelectLocation}
+                fallbackVisual={
+                  <div className="rounded-lg border border-slate-200 bg-[#F5F7FA] p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#101B2D]">
+                        <Compass className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
+                        Recorded Coordinate Plot (Fallback)
+                      </p>
+                      <span className="font-mono text-[11px] text-slate-500">
+                        {coordPoints.length} geocoded • {hotspots?.unmappedLocationsCount || 0}{' '}
+                        without coords
+                      </span>
+                    </div>
 
-            {coordPoints.length === 0 ? (
-              <div className="flex h-48 items-center justify-center rounded border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500">
-                No records in the active filter set contain latitude/longitude
-                coordinates. Coordinates are never fabricated.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <svg
-                  viewBox="0 0 320 200"
-                  role="img"
-                  aria-label="Scatter plot of recorded violation coordinates"
-                  className="w-full h-48 rounded border border-slate-200 bg-white"
-                >
-                  {/* Subtle grid */}
-                  <line x1="20" y1="50" x2="300" y2="50" stroke="#e2e8f0" strokeDasharray="3 3" />
-                  <line x1="20" y1="100" x2="300" y2="100" stroke="#e2e8f0" strokeDasharray="3 3" />
-                  <line x1="20" y1="150" x2="300" y2="150" stroke="#e2e8f0" strokeDasharray="3 3" />
-                  <line x1="80" y1="20" x2="80" y2="180" stroke="#e2e8f0" strokeDasharray="3 3" />
-                  <line x1="160" y1="20" x2="160" y2="180" stroke="#e2e8f0" strokeDasharray="3 3" />
-                  <line x1="240" y1="20" x2="240" y2="180" stroke="#e2e8f0" strokeDasharray="3 3" />
-
-                  {coordPoints.map((pt) => {
-                    const x = 35 + ((pt.longitude - minLng) / lngSpan) * 250
-                    const y = 165 - ((pt.latitude - minLat) / latSpan) * 130
-                    const r = Math.min(14, 6 + pt.totalViolations * 2)
-                    return (
-                      <g
-                        key={pt.location}
-                        onClick={() => onSelectLocation?.(pt.location)}
-                        className="cursor-pointer"
-                      >
-                        <circle
-                          cx={x}
-                          cy={y}
-                          r={r}
-                          fill="#F5A623"
-                          fillOpacity="0.85"
-                          stroke="#101B2D"
-                          strokeWidth="1.5"
-                        />
-                        <text
-                          x={x}
-                          y={y - r - 4}
-                          textAnchor="middle"
-                          fontSize="9"
-                          fill="#101B2D"
-                          fontWeight="600"
+                    {coordPoints.length === 0 ? (
+                      <div className="flex h-48 items-center justify-center rounded border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500">
+                        No records in the active filter set contain latitude/longitude
+                        coordinates. Coordinates are never fabricated.
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <svg
+                          viewBox="0 0 320 200"
+                          role="img"
+                          aria-label="Scatter plot of recorded violation coordinates"
+                          className="w-full h-48 rounded border border-slate-200 bg-white"
                         >
-                          {pt.location.split(' ').slice(0, 2).join(' ')}
-                        </text>
-                      </g>
-                    )
-                  })}
-                </svg>
-                <p className="text-[11px] text-slate-500">
-                  Plotted exclusively from records with valid numeric{' '}
-                  <span className="font-mono">latitude</span> and{' '}
-                  <span className="font-mono">longitude</span>. Locations missing
-                  coordinates appear only in the ranked table.
-                </p>
-              </div>
-            )}
+                          <line x1="20" y1="50" x2="300" y2="50" stroke="#e2e8f0" strokeDasharray="3 3" />
+                          <line x1="20" y1="100" x2="300" y2="100" stroke="#e2e8f0" strokeDasharray="3 3" />
+                          <line x1="20" y1="150" x2="300" y2="150" stroke="#e2e8f0" strokeDasharray="3 3" />
+                          <line x1="80" y1="20" x2="80" y2="180" stroke="#e2e8f0" strokeDasharray="3 3" />
+                          <line x1="160" y1="20" x2="160" y2="180" stroke="#e2e8f0" strokeDasharray="3 3" />
+                          <line x1="240" y1="20" x2="240" y2="180" stroke="#e2e8f0" strokeDasharray="3 3" />
+
+                          {coordPoints.map((pt) => {
+                            const x = 35 + ((pt.longitude - minLng) / lngSpan) * 250
+                            const y = 165 - ((pt.latitude - minLat) / latSpan) * 130
+                            const r = Math.min(14, 6 + pt.totalViolations * 2)
+                            return (
+                              <g
+                                key={pt.location}
+                                onClick={() => onSelectLocation?.(pt.location)}
+                                className="cursor-pointer"
+                              >
+                                <circle
+                                  cx={x}
+                                  cy={y}
+                                  r={r}
+                                  fill="#F5A623"
+                                  fillOpacity="0.85"
+                                  stroke="#101B2D"
+                                  strokeWidth="1.5"
+                                />
+                                <text
+                                  x={x}
+                                  y={y - r - 4}
+                                  textAnchor="middle"
+                                  fontSize="9"
+                                  fill="#101B2D"
+                                  fontWeight="600"
+                                >
+                                  {pt.location.split(' ').slice(0, 2).join(' ')}
+                                </text>
+                              </g>
+                            )
+                          })}
+                        </svg>
+                        <p className="text-[11px] text-slate-500">
+                          Plotted exclusively from records with valid numeric{' '}
+                          <span className="font-mono">latitude</span> and{' '}
+                          <span className="font-mono">longitude</span>. Locations missing
+                          coordinates appear only in the ranked table.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                }
+              />
+            </Suspense>
           </div>
 
           {/* Ranked Location Table */}
-          <div className="xl:col-span-7 overflow-x-auto rounded-lg border border-slate-200">
+          <div className="xl:col-span-5 overflow-x-auto rounded-lg border border-slate-200 self-start">
             <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
               <thead className="bg-[#F5F7FA] text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                 <tr>

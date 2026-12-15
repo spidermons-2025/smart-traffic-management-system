@@ -22,11 +22,15 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Siren,
   Trash2,
   UserCircle,
   XCircle,
 } from 'lucide-react'
 import { CitizenOverviewSection } from '../../components/citizen/CitizenOverviewSection'
+import { CitizenEmergencyReportForm } from '../../components/emergency/CitizenEmergencyReportForm'
+import { CitizenMyEmergencyReports } from '../../components/emergency/CitizenMyEmergencyReports'
+import { CitizenEmergencyTrackingPanel } from '../../components/emergency/CitizenEmergencyTrackingPanel'
 import { ChallanAppealsPanel } from '../../components/challans/ChallanAppealsPanel'
 import { DemoPaymentCheckout } from '../../components/challans/DemoPaymentCheckout'
 import { DemoReceiptModal } from '../../components/challans/DemoReceiptModal'
@@ -37,6 +41,7 @@ import { EvidenceModal } from '../../components/dashboard/EvidenceModal'
 import { StatCard } from '../../components/dashboard/StatCard'
 import { StatusBadge } from '../../components/dashboard/StatusBadge'
 import { IncidentManagementPanel } from '../../components/mobility/IncidentManagementPanel'
+import PersistentNotificationCenter from '../../components/notifications/PersistentNotificationCenter'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SectionErrorBoundary } from '../../components/common/SectionErrorBoundary'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -53,19 +58,28 @@ import { useAuth } from '../../context/useAuth'
 import { DashboardLayout } from '../../layouts/DashboardLayout'
 import { CHALLAN_STATUSES, PAYMENT_STATUSES } from '../../constants/challanConstants'
 import { VIOLATION_WORKFLOW_STATUSES } from '../../constants/violationConstants'
+import {
+  GRIEVANCE_CATEGORIES,
+  GRIEVANCE_TYPES,
+} from '../../constants/rbacConstants'
 import { analyticsService } from '../../services/analyticsService'
 import { dashboardDataService } from '../../services/dashboardDataService'
+import { adminGovernanceService } from '../../services/providers/firebase/adminGovernanceService'
+import { emergencyDataService } from '../../services/providers/firebase/emergencyDataService'
 import { formatAppErrorMessage } from '../../utils/errorMessages'
 import { formatInr } from '../../utils/formatters'
 
 const SECTION_TITLES = {
   overview: 'Overview',
+  'emergency-sos': 'Emergency SOS',
+  'my-emergencies': 'My Emergency Reports',
   vehicles: 'My Vehicles',
   violations: 'Violation History',
   challans: 'My Challans',
   appeals: 'Challan Appeals',
   payments: 'Payments & Receipts',
   incidents: 'Report Incident',
+  grievances: 'Complaints & Grievances',
   'road-alerts': 'Road Alerts',
   insights: 'Personal Insights',
   notifications: 'Notifications',
@@ -107,7 +121,19 @@ export function CitizenDashboardPage() {
   const [insightsTimeRange, setInsightsTimeRange] = useState('all')
   const [personalInsights, setPersonalInsights] = useState(null)
   const [citizenIncidents, setCitizenIncidents] = useState([])
+  const [citizenEmergencyReports, setCitizenEmergencyReports] = useState([])
   const [citizenAppeals, setCitizenAppeals] = useState([])
+  const [citizenGrievances, setCitizenGrievances] = useState([])
+  const [grievanceForm, setGrievanceForm] = useState({
+    type: 'Complaint',
+    category: GRIEVANCE_CATEGORIES[0],
+    subject: '',
+    relatedRecordId: '',
+    priority: 'Medium',
+    description: '',
+  })
+  const [grievanceFeedback, setGrievanceFeedback] = useState(null)
+  const [grievanceSubmitting, setGrievanceSubmitting] = useState(false)
   const [roadAlerts, setRoadAlerts] = useState([])
   const [qrBadgeTarget, setQrBadgeTarget] = useState(null)
   const [refreshTick, setRefreshTick] = useState(0)
@@ -136,15 +162,19 @@ export function CitizenDashboardPage() {
         timeRange: insightsTimeRange,
       }),
       dashboardDataService.getIncidents(user).catch(() => []),
+      emergencyDataService.getCitizenOwnReports(user).catch(() => []),
       dashboardDataService.getAppeals(user).catch(() => []),
+      adminGovernanceService.getGrievances(user).catch(() => []),
       dashboardDataService.getPublicTransparencyData().catch(() => ({ notices: [] })),
     ])
-      .then(([data, insights, incList, aplList, pubData]) => {
+      .then(([data, insights, incList, emgReports, aplList, grvList, pubData]) => {
         if (!active) return
         setCitizenData(data)
         setPersonalInsights(insights)
         setCitizenIncidents(incList)
+        setCitizenEmergencyReports(emgReports)
         setCitizenAppeals(aplList)
+        setCitizenGrievances(grvList)
         setRoadAlerts(pubData?.notices || [])
         setError('')
         setLoading(false)
@@ -165,12 +195,20 @@ export function CitizenDashboardPage() {
 
   const navItems = [
     { label: 'Overview', to: '/dashboard/citizen', end: true, icon: LayoutDashboard },
+    { label: 'Emergency SOS', to: '/dashboard/citizen/emergency-sos', icon: Siren },
+    {
+      label: 'My Emergency Reports',
+      to: '/dashboard/citizen/my-emergencies',
+      icon: ShieldAlert,
+      badge: citizenEmergencyReports.length || undefined,
+    },
     { label: 'My Vehicles', to: '/dashboard/citizen/vehicles', icon: Car },
     { label: 'Violation History', to: '/dashboard/citizen/violations', icon: ShieldAlert },
     { label: 'My Challans', to: '/dashboard/citizen/challans', icon: FileText },
     { label: 'Challan Appeals', to: '/dashboard/citizen/appeals', icon: Gavel },
     { label: 'Payments & Receipts', to: '/dashboard/citizen/payments', icon: CreditCard },
     { label: 'Incident Reporting', to: '/dashboard/citizen/incidents', icon: AlertTriangle },
+    { label: 'Complaints & Grievances', to: '/dashboard/citizen/grievances', icon: ShieldAlert },
     { label: 'Road Alerts', to: '/dashboard/citizen/road-alerts', icon: Radio },
     { label: 'Personal Insights', to: '/dashboard/citizen/insights', icon: BarChart3 },
     {
@@ -1537,6 +1575,33 @@ export function CitizenDashboardPage() {
         onReturnOverview={() => navigate('/dashboard/citizen')}
       >
         {activeSection === 'overview' && renderOverview()}
+        {activeSection === 'emergency-sos' && (
+          <CitizenEmergencyReportForm
+            user={user}
+            onSubmitted={() => {
+              setRefreshTick((t) => t + 1)
+              pushToast({
+                type: 'success',
+                title: 'Emergency Report Recorded',
+                message: 'Your SOS report has been saved to Firestore.',
+              })
+            }}
+            onViewMyReports={() => navigate('/dashboard/citizen/my-emergencies')}
+            onBackToOverview={() => navigate('/dashboard/citizen')}
+          />
+        )}
+        {activeSection === 'my-emergencies' && (
+          <div className="space-y-6">
+            <CitizenEmergencyTrackingPanel currentUser={user} />
+            <CitizenMyEmergencyReports
+              reports={citizenEmergencyReports}
+              loading={loading}
+              error={error}
+              onRetry={loadCitizenData}
+              onOpenSosForm={() => navigate('/dashboard/citizen/emergency-sos')}
+            />
+          </div>
+        )}
         {activeSection === 'vehicles' && renderVehiclesSection()}
         {activeSection === 'violations' && renderViolationsSection()}
         {activeSection === 'challans' && renderChallansSection()}
@@ -1563,6 +1628,135 @@ export function CitizenDashboardPage() {
             onChanged={loadCitizenData}
             onNotify={pushToast}
           />
+        )}
+        {activeSection === 'grievances' && (
+          <div className="space-y-6">
+            <PageHeader
+              eyebrow="Citizen Support & Grievances"
+              title="Complaints & Grievances"
+              description="Submit road safety complaints, payment disputes, or grievance inquiries directly to Traffic Administration and track status updates."
+            />
+
+            {grievanceFeedback && (
+              <Alert variant={grievanceFeedback.type} title={grievanceFeedback.title}>
+                {grievanceFeedback.message}
+              </Alert>
+            )}
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault()
+                setGrievanceSubmitting(true)
+                setGrievanceFeedback(null)
+                const res = await adminGovernanceService.createGrievance(grievanceForm, user)
+                setGrievanceSubmitting(false)
+                if (!res.success) {
+                  setGrievanceFeedback({ type: 'error', title: 'Submission Failed', message: res.error })
+                  return
+                }
+                setGrievanceForm({
+                  type: 'Complaint',
+                  category: GRIEVANCE_CATEGORIES[0],
+                  subject: '',
+                  relatedRecordId: '',
+                  priority: 'Medium',
+                  description: '',
+                })
+                setGrievanceFeedback({ type: 'success', title: 'Submitted to Firestore', message: res.message })
+                setRefreshTick((t) => t + 1)
+              }}
+              className="rounded-xl border border-slate-200 bg-white p-5 space-y-4"
+            >
+              <h2 className="text-sm font-bold text-[#101B2D]">Submit New Complaint / Grievance</h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <select
+                  aria-label="Submission Type"
+                  value={grievanceForm.type}
+                  onChange={(e) => setGrievanceForm((p) => ({ ...p, type: e.target.value }))}
+                  className="h-10 rounded-lg border border-slate-300 px-3 text-xs"
+                >
+                  {GRIEVANCE_TYPES.map((gt) => (
+                    <option key={gt} value={gt}>
+                      {gt}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Category"
+                  value={grievanceForm.category}
+                  onChange={(e) => setGrievanceForm((p) => ({ ...p, category: e.target.value }))}
+                  className="h-10 rounded-lg border border-slate-300 px-3 text-xs"
+                >
+                  {GRIEVANCE_CATEGORIES.map((gc) => (
+                    <option key={gc} value={gc}>
+                      {gc}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Priority"
+                  value={grievanceForm.priority}
+                  onChange={(e) => setGrievanceForm((p) => ({ ...p, priority: e.target.value }))}
+                  className="h-10 rounded-lg border border-slate-300 px-3 text-xs"
+                >
+                  <option value="Low">Low Priority</option>
+                  <option value="Medium">Medium Priority</option>
+                  <option value="High">High Priority</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <InputField
+                  id="citizen-grievance-subject"
+                  label="Subject *"
+                  placeholder="Brief summary of complaint or grievance"
+                  value={grievanceForm.subject}
+                  onChange={(e) => setGrievanceForm((p) => ({ ...p, subject: e.target.value }))}
+                  required
+                />
+                <InputField
+                  id="citizen-grievance-ref"
+                  label="Related Challan / Violation ID (Optional)"
+                  placeholder="e.g., STMS-2026-000001"
+                  value={grievanceForm.relatedRecordId}
+                  onChange={(e) => setGrievanceForm((p) => ({ ...p, relatedRecordId: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label htmlFor="citizen-grievance-desc" className="block text-xs font-semibold text-[#17243A] mb-1">
+                  Detailed Statement *
+                </label>
+                <textarea
+                  id="citizen-grievance-desc"
+                  rows={3}
+                  required
+                  minLength={15}
+                  value={grievanceForm.description}
+                  onChange={(e) => setGrievanceForm((p) => ({ ...p, description: e.target.value }))}
+                  placeholder="Describe the issue clearly (minimum 15 characters)..."
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <Button variant="primary" size="sm" type="submit" disabled={grievanceSubmitting}>
+                {grievanceSubmitting ? 'Submitting...' : 'Submit Complaint / Grievance'}
+              </Button>
+            </form>
+
+            <DataTable
+              loading={loading}
+              rows={citizenGrievances}
+              rowKey="grievanceId"
+              emptyTitle="No complaints or grievances filed"
+              emptyDescription="Your submitted complaints and administrative responses will appear here."
+              columns={[
+                { key: 'grievanceId', label: 'Reference', render: (g) => <span className="font-mono text-xs font-semibold">{g.grievanceId}</span> },
+                { key: 'type', label: 'Type' },
+                { key: 'category', label: 'Category' },
+                { key: 'subject', label: 'Subject' },
+                { key: 'status', label: 'Status', render: (g) => <StatusBadge status={g.status} /> },
+                { key: 'adminNotes', label: 'Admin Response', render: (g) => <span className="text-xs text-slate-600">{g.adminNotes || 'Pending review'}</span> },
+              ]}
+            />
+          </div>
         )}
         {activeSection === 'road-alerts' && (
           <div className="space-y-5">
@@ -1594,7 +1788,17 @@ export function CitizenDashboardPage() {
           </div>
         )}
         {activeSection === 'insights' && renderPersonalInsightsSection()}
-        {activeSection === 'notifications' && renderNotificationsSection()}
+        {activeSection === 'notifications' && (
+          <div className="space-y-6">
+            <PersistentNotificationCenter
+              userId={user?.uid}
+              role="citizen"
+              enableSoundControls={false}
+              onNavigate={(path) => navigate(path)}
+            />
+            {renderNotificationsSection()}
+          </div>
+        )}
         {activeSection === 'profile' && renderProfileSection()}
       </SectionErrorBoundary>
 

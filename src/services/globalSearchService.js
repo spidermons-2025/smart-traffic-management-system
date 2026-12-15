@@ -1,4 +1,5 @@
 import { dashboardDataService } from './dashboardDataService.js'
+import { registerSessionCacheClearer } from './sessionCacheRegistry.js'
 
 /**
  * Role-scoped, permission-aware Global Search Service for SmartTraffic 3.0.
@@ -26,6 +27,8 @@ function getCacheKey(user) {
 export function clearGlobalSearchCache() {
   searchCache.clear()
 }
+
+registerSessionCacheClearer(clearGlobalSearchCache)
 
 export function getAuthorizedQuickActions(roleKey) {
   if (roleKey === 'admin') {

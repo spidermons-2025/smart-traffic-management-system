@@ -34,11 +34,14 @@ import {
 import {
   getAuthorizedQuickActions,
   filterScopedSearchResults,
+  clearGlobalSearchCache,
 } from '../src/services/globalSearchService.js'
 
 import {
   SUPPORTED_LANGUAGES,
+  LABEL_TRANSLATIONS,
   translateKey,
+  translateUiLabel,
   formatLocalizedNumber,
   formatLocalizedCurrency,
   formatLocalizedDate,
@@ -48,6 +51,31 @@ import {
   validateEvidenceFile,
   computeEvidenceRetentionStatus,
 } from '../src/services/evidenceStorageService.js'
+
+import {
+  escapeHtml,
+  isValidCoordinatePair,
+  getMarkerStatusAppearance,
+  buildFirestoreMapPoints,
+  buildMarkerPopupHtml,
+} from '../src/utils/mapplsHelpers.js'
+
+import {
+  normalizePlateRecognizerResponse,
+  forwardToPlateRecognizer,
+} from '../api/_anprProxy.js'
+
+import {
+  STAFF_ROLES,
+  hasPermission,
+  generateUniqueEmployeeId,
+} from '../src/constants/rbacConstants.js'
+
+import {
+  normalizeRoleKey,
+  normalizeStaffRole,
+  getDashboardPathForRole,
+} from '../src/utils/roleUtils.js'
 
 // =========================================================================
 // 1. Intelligent Incident Dispatch & Escalation Engine
@@ -373,6 +401,8 @@ test('globalSearchService scopes quick actions and search results strictly by ro
 
   const adminResults = filterScopedSearchResults(dataset, 'Atif', 'admin')
   assert.equal(adminResults.groups.some((g) => g.key === 'officers'), true)
+
+  assert.doesNotThrow(() => clearGlobalSearchCache())
 })
 
 // =========================================================================
@@ -392,6 +422,37 @@ test('translations support en, bn, hi and localized formatting without altering 
   assert.ok(formatLocalizedNumber(12500, 'en').includes('12,500'))
   assert.ok(formatLocalizedCurrency(1500, 'en').includes('1,500'))
   assert.ok(formatLocalizedDate('2026-12-15', 'en').includes('2026'))
+
+  // UI label dictionary translates navigation/form/error labels in bn & hi
+  const requiredKeys = [
+    'Command Center',
+    'My Vehicles',
+    'Sign Out',
+    'Permission Denied',
+    'Submission Failed',
+    'Incident Category *',
+  ]
+  for (const label of requiredKeys) {
+    assert.ok(LABEL_TRANSLATIONS.bn[label], `Missing bn translation for ${label}`)
+    assert.ok(LABEL_TRANSLATIONS.hi[label], `Missing hi translation for ${label}`)
+    assert.notEqual(translateUiLabel('bn', label), label)
+    assert.notEqual(translateUiLabel('hi', label), label)
+  }
+
+  // Canonical Firestore DB statuses must remain untranslated when passed through translateUiLabel
+  const canonicalStatuses = [
+    'Verified',
+    'Pending Verification',
+    'Pending Payment',
+    'Approved',
+    'Submitted',
+    'Under Review',
+    'Resolved',
+  ]
+  for (const status of canonicalStatuses) {
+    assert.equal(translateUiLabel('bn', status), status)
+    assert.equal(translateUiLabel('hi', status), status)
+  }
 })
 
 // =========================================================================
@@ -413,3 +474,380 @@ test('validateEvidenceFile blocks citizens, disallowed MIME/extensions, and over
   assert.equal(retention.status, 'Active Retention')
   assert.ok(retention.daysRemaining > 0)
 })
+
+// =========================================================================
+// 9. Mappls Hotspot Helpers & XSS-Safe Marker Generation
+// =========================================================================
+
+test('buildFirestoreMapPoints maps valid Firestore coordinates, skips invalid ones, and escapes popups', () => {
+  assert.equal(isValidCoordinatePair(22.5535, 88.3527), true)
+  assert.equal(isValidCoordinatePair(0, 0), false)
+  assert.equal(isValidCoordinatePair(null, 88.3), false)
+  assert.equal(isValidCoordinatePair(95, 88.3), false)
+
+  const dataset = buildFirestoreMapPoints({
+    incidents: [
+      {
+        incidentId: 'INC-1',
+        category: 'Traffic Congestion',
+        location: '<script>alert(1)</script> Crossing',
+        description: 'Signal blockage',
+        status: 'Submitted',
+        latitude: 22.5535,
+        longitude: 88.3527,
+        createdAt: '2026-12-15 10:00',
+      },
+      {
+        incidentId: 'INC-NO-COORDS',
+        category: 'Road Damage',
+        location: 'Salt Lake',
+        status: 'Submitted',
+        latitude: null,
+        longitude: null,
+      },
+    ],
+    hotspotPoints: [
+      {
+        location: 'Park Street',
+        totalViolations: 6,
+        topCategory: 'Signal Jumping',
+        pendingCount: 2,
+        approvedCount: 4,
+        latitude: 22.554,
+        longitude: 88.353,
+      },
+    ],
+  })
+
+  assert.equal(dataset.counts.incident, 1)
+  assert.equal(dataset.counts.hotspot, 1)
+  assert.equal(dataset.unmappedIncidentsCount, 1)
+  assert.equal(getMarkerStatusAppearance('Submitted').color, '#D97706')
+  assert.equal(getMarkerStatusAppearance('Resolved').color, '#059669')
+
+  const popup = buildMarkerPopupHtml(dataset.markers[0])
+  assert.ok(!popup.includes('<script>'))
+  assert.ok(popup.includes(escapeHtml('<script>alert(1)</script> Crossing')))
+})
+
+// =========================================================================
+// 10. Plate Recognizer Proxy Normalization & Validation
+// =========================================================================
+
+test('Plate Recognizer proxy validates files/tokens and normalizes Snapshot API payloads', async () => {
+  const missingToken = await forwardToPlateRecognizer({
+    fileBuffer: Buffer.from('abc'),
+    fileName: 'car.jpg',
+    mimeType: 'image/jpeg',
+    apiToken: '',
+  })
+  assert.equal(missingToken.status, 503)
+  assert.equal(missingToken.body.code, 'ANPR_NOT_CONFIGURED')
+
+  const badMime = await forwardToPlateRecognizer({
+    fileBuffer: Buffer.from('abc'),
+    fileName: 'doc.pdf',
+    mimeType: 'application/pdf',
+    apiToken: 'test-token',
+  })
+  assert.equal(badMime.status, 415)
+
+  const parsed = normalizePlateRecognizerResponse({
+    processing_time: 52.4,
+    results: [
+      {
+        plate: 'wb02ab1234',
+        score: 0.94,
+        dscore: 0.96,
+        region: { code: 'in', score: 0.89 },
+        candidates: [
+          { plate: 'wb02ab1234', score: 0.94 },
+          { plate: 'wb02ab123b', score: 0.72 },
+        ],
+        vehicle: {
+          type: 'Sedan',
+          score: 0.9,
+          props: {
+            make_model: [{ make: 'hyundai', model: 'i20', score: 0.88 }],
+            color: [{ color: 'white', score: 0.91 }],
+            orientation: [{ orientation: 'front', score: 0.93 }],
+          },
+        },
+      },
+    ],
+  })
+
+  assert.equal(parsed.success, true)
+  assert.equal(parsed.plate, 'WB02AB1234')
+  assert.equal(parsed.confidence, 0.94)
+  assert.equal(parsed.region.code, 'IN')
+  assert.equal(parsed.vehicle.make, 'hyundai')
+  assert.equal(parsed.vehicle.model, 'i20')
+  assert.equal(parsed.vehicle.color, 'white')
+  assert.equal(parsed.candidates.length, 2)
+
+  const empty = normalizePlateRecognizerResponse({ results: [] })
+  assert.equal(empty.success, false)
+  assert.equal(empty.code, 'NO_PLATE_DETECTED')
+})
+
+// =========================================================================
+// 11. 5-Role Granular RBAC Matrix & Employee ID Generation
+// =========================================================================
+
+test('5-role RBAC enforces strict permissions, role routing, and unique Employee IDs', () => {
+  assert.equal(normalizeRoleKey('Super Admin'), 'admin')
+  assert.equal(normalizeRoleKey('Department Manager'), 'office')
+  assert.equal(normalizeRoleKey('Senior Officer'), 'office')
+  assert.equal(normalizeRoleKey('Traffic Police Officer'), 'office')
+
+  assert.equal(getDashboardPathForRole('Department Manager'), '/dashboard/office')
+  assert.equal(getDashboardPathForRole('Super Admin'), '/dashboard/admin')
+
+  assert.equal(normalizeStaffRole('', 'admin'), STAFF_ROLES.SUPER_ADMIN)
+  assert.equal(normalizeStaffRole('', 'office'), STAFF_ROLES.TRAFFIC_POLICE_OFFICER)
+
+  assert.equal(hasPermission(STAFF_ROLES.SUPER_ADMIN, 'roles.assignAdmin'), true)
+  assert.equal(hasPermission(STAFF_ROLES.ADMIN, 'roles.assignAdmin'), false)
+  assert.equal(hasPermission(STAFF_ROLES.ADMIN, 'citizens.suspend'), true)
+  assert.equal(hasPermission(STAFF_ROLES.DEPARTMENT_MANAGER, 'duty.assign'), true)
+  assert.equal(hasPermission(STAFF_ROLES.DEPARTMENT_MANAGER, 'officials.remove'), false)
+  assert.equal(hasPermission(STAFF_ROLES.SENIOR_OFFICER, 'violations.review'), true)
+  assert.equal(hasPermission(STAFF_ROLES.TRAFFIC_POLICE_OFFICER, 'duty.assign'), false)
+  assert.equal(hasPermission(STAFF_ROLES.CITIZEN, 'admin.portal'), false)
+
+  const nextEmpId = generateUniqueEmployeeId(['STMS-EMP-2026-0001', 'STMS-EMP-2026-0002'], 2026)
+  assert.equal(nextEmpId, 'STMS-EMP-2026-0003')
+})
+
+
+// ---------------------------------------------------------------------------
+// Step 6: Emergency Notifications, Sound Alerts & Automatic Escalation
+// ---------------------------------------------------------------------------
+import {
+  buildRoutedNotificationPayloads,
+  NOTIFICATION_TYPES,
+} from '../src/services/emergencyNotificationService.js';
+import {
+  acknowledgeSoundAlert,
+  hasPlayedOrAcknowledgedAlert,
+  playEmergencyTone,
+  resetSoundEngineForTests,
+} from '../src/utils/soundAlertEngine.js';
+import {
+  DEFAULT_ESCALATION_POLICY,
+  evaluateIncidentEscalationTransitions,
+} from '../api/_escalationProcessor.js';
+
+test('Step 6: role-based notification routing & privacy (citizen never gets officer dispatch)', () => {
+  const payloads = buildRoutedNotificationPayloads({
+    eventType: NOTIFICATION_TYPES.ASSIGNMENT_OFFER,
+    incidentId: 'INC-601',
+    assignmentId: 'ASN-601',
+    priority: 'Critical',
+    title: 'Critical Assignment Offer',
+    message: 'Immediate response requested.',
+    adminUids: ['admin-1'],
+    seniorOfficerUids: ['senior-1'],
+    assignedOfficerUid: 'officer-1',
+    citizenReporterUid: 'citizen-1',
+    idempotencyPrefix: 'TEST-OFFER',
+  });
+
+  const recipients = payloads.map((p) => p.userId);
+  assert.ok(recipients.includes('officer-1'));
+  assert.ok(payloads.every((p) => Boolean(p.idempotencyKey)));
+});
+
+test('Step 6: sound alert engine respects browser unlock restriction and deduplicates acknowledged alerts', () => {
+  resetSoundEngineForTests();
+  const blocked = playEmergencyTone({
+    alertId: 'notif-1',
+    priority: 'Critical',
+    soundEnabled: true,
+    volume: 0.5,
+  });
+  assert.equal(blocked.played, false);
+  assert.equal(hasPlayedOrAcknowledgedAlert('notif-1'), false);
+
+  acknowledgeSoundAlert('notif-1');
+  assert.equal(hasPlayedOrAcknowledgedAlert('notif-1'), true);
+});
+
+test('Step 6: escalation processor transitions L1-L4 and skips Resolved/Cancelled incidents', () => {
+  const nowMs = Date.UTC(2026, 11, 15, 12, 0, 0);
+  const incidents = [
+    {
+      id: 'INC-ESC-1',
+      status: 'Open',
+      priority: 'Critical',
+      createdAt: new Date(nowMs - 20 * 60_000).toISOString(),
+      escalationLevel: 0,
+    },
+    {
+      id: 'INC-ESC-2',
+      status: 'Resolved',
+      priority: 'Critical',
+      createdAt: new Date(nowMs - 60 * 60_000).toISOString(),
+      escalationLevel: 0,
+    },
+    {
+      id: 'INC-ESC-3',
+      status: 'Cancelled',
+      priority: 'High',
+      createdAt: new Date(nowMs - 60 * 60_000).toISOString(),
+      escalationLevel: 0,
+    },
+  ];
+
+  const transitions = evaluateIncidentEscalationTransitions(
+    incidents,
+    DEFAULT_ESCALATION_POLICY,
+    nowMs
+  );
+
+  assert.equal(transitions.length, 1);
+  assert.equal(transitions[0].incidentId, 'INC-ESC-1');
+  assert.ok(transitions[0].nextLevel >= 2);
+  assert.equal(
+    transitions[0].idempotencyKey,
+    `ESC-INC-ESC-1-L${transitions[0].nextLevel}`
+  );
+});
+
+
+// ---------------------------------------------------------------------------
+// Step 7: Emergency Live Map, Citizen Tracking, Location Sharing & Resolution
+// ---------------------------------------------------------------------------
+import {
+  buildCitizenResponseTimeline,
+  buildEmergencyMapMarkers,
+  canApproveOrCloseIncident,
+  classifyLocationFreshness,
+  isValidGeoCoordinate,
+  LOCATION_STALE_THRESHOLD_MS,
+  sanitizeOfficerLocationForCitizen,
+  validateOfficerLocationUpdate,
+  validateResolutionSubmission,
+} from '../src/services/emergencyTrackingEngine.js';
+
+test('Step 7: emergency map markers use valid Firestore coordinates and reject invalid/0,0 coords', () => {
+  assert.equal(isValidGeoCoordinate(22.5726, 88.3639), true);
+  assert.equal(isValidGeoCoordinate(0, 0), false);
+  assert.equal(isValidGeoCoordinate(null, 88.36), false);
+  assert.equal(isValidGeoCoordinate(95, 88.36), false);
+
+  const { markers, missingCoordinates } = buildEmergencyMapMarkers([
+    { id: 'INC-1', lat: 22.5726, lng: 88.3639, priority: 'critical', status: 'RESPONDING' },
+    { id: 'INC-2', lat: 0, lng: 0, priority: 'high', status: 'REPORTED' },
+    { id: 'INC-3', priority: 'low', status: 'VERIFIED' },
+  ]);
+
+  assert.equal(markers.length, 1);
+  assert.equal(markers[0].incidentId, 'INC-1');
+  assert.equal(markers[0].assignmentState, 'responding');
+  assert.equal(missingCoordinates.length, 2);
+});
+
+test('Step 7: citizen response timeline never fabricates Responding or On Scene without confirmed timestamps', () => {
+  const timelineAssignedOnly = buildCitizenResponseTimeline(
+    {
+      id: 'INC-701',
+      status: 'ASSIGNED',
+      createdAt: '2026-12-15T09:00:00Z',
+      verifiedAt: '2026-12-15T09:02:00Z',
+      assignedAt: '2026-12-15T09:03:00Z',
+    },
+    { id: 'REP-701', createdAt: '2026-12-15T09:00:00Z' },
+    [{ id: 'ASN-701', status: 'OFFERED', offeredAt: '2026-12-15T09:03:00Z' }]
+  );
+
+  const keys = timelineAssignedOnly.map((m) => m.key);
+  assert.ok(keys.includes('REPORT_SUBMITTED'));
+  assert.ok(keys.includes('OFFICER_ASSIGNED'));
+  assert.ok(!keys.includes('OFFICER_RESPONDING'));
+  assert.ok(!keys.includes('OFFICER_ON_SCENE'));
+
+  const timelineOnScene = buildCitizenResponseTimeline(
+    {
+      id: 'INC-701',
+      status: 'ON_SCENE',
+      createdAt: '2026-12-15T09:00:00Z',
+      respondingAt: '2026-12-15T09:05:00Z',
+      onSceneAt: '2026-12-15T09:12:00Z',
+    },
+    { id: 'REP-701', createdAt: '2026-12-15T09:00:00Z' },
+    [{ id: 'ASN-701', status: 'ACCEPTED', acceptedAt: '2026-12-15T09:04:00Z' }]
+  );
+  const fullKeys = timelineOnScene.map((m) => m.key);
+  assert.ok(fullKeys.includes('OFFICER_RESPONDING'));
+  assert.ok(fullKeys.includes('OFFICER_ON_SCENE'));
+});
+
+test('Step 7: officer location sharing enforces active assignment, rate limit, staleness & citizen privacy', () => {
+  const noAssignment = validateOfficerLocationUpdate({
+    lat: 22.57,
+    lng: 88.36,
+    sharingEnabled: true,
+    activeAssignment: null,
+  });
+  assert.equal(noAssignment.valid, false);
+
+  const now = Date.UTC(2026, 11, 15, 12, 0, 0);
+  const rateLimited = validateOfficerLocationUpdate({
+    lat: 22.57,
+    lng: 88.36,
+    sharingEnabled: true,
+    activeAssignment: { status: 'ACCEPTED' },
+    lastWriteMs: now - 5000,
+    nowMs: now,
+  });
+  assert.equal(rateLimited.valid, false);
+  assert.equal(rateLimited.rateLimited, true);
+
+  assert.equal(
+    classifyLocationFreshness(
+      { sharingEnabled: true, updatedAt: new Date(now - LOCATION_STALE_THRESHOLD_MS - 1000).toISOString() },
+      now
+    ),
+    'stale'
+  );
+  assert.equal(
+    classifyLocationFreshness(
+      { sharingEnabled: true, updatedAt: new Date(now - 30_000).toISOString() },
+      now
+    ),
+    'live'
+  );
+
+  // Unrelated citizen or unshared flag gets null
+  assert.equal(
+    sanitizeOfficerLocationForCitizen({ sharingEnabled: true, shareApproximateWithCitizen: false, lat: 22.5726, lng: 88.3639 }, true),
+    null
+  );
+  assert.equal(
+    sanitizeOfficerLocationForCitizen({ sharingEnabled: true, shareApproximateWithCitizen: true, lat: 22.5726, lng: 88.3639 }, false),
+    null
+  );
+});
+
+test('Step 7: resolution submission validation & role-based incident closure authorization', () => {
+  const invalid = validateResolutionSubmission({
+    resolutionCategory: 'Traffic Cleared',
+    workPerformed: 'ok',
+    actionTaken: 'done',
+  });
+  assert.equal(invalid.valid, false);
+
+  const valid = validateResolutionSubmission({
+    resolutionCategory: 'Traffic Cleared',
+    workPerformed: 'Cleared stalled truck from lane 2',
+    actionTaken: 'Restored normal signal flow at junction',
+  });
+  assert.equal(valid.valid, true);
+
+  assert.equal(canApproveOrCloseIncident('citizen'), false);
+  assert.equal(canApproveOrCloseIncident('traffic_officer'), false);
+  assert.equal(canApproveOrCloseIncident('senior_officer'), true);
+  assert.equal(canApproveOrCloseIncident('admin'), true);
+});

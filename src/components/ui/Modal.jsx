@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '../../utils/cn'
+import { useLanguage } from '../../context/useLanguage'
 
 /**
  * Reusable accessible modal shell with Escape-key dismissal, backdrop close,
@@ -19,6 +20,7 @@ export function Modal({
   bodyClassName = 'p-6',
   cardClassName = '',
 }) {
+  const { tLabel } = useLanguage()
   useEffect(() => {
     if (!open || !onClose) return undefined
     const onKeyDown = (event) => {
@@ -57,11 +59,11 @@ export function Modal({
             <div className="min-w-0">
               {subtitle && (
                 <p className="font-mono text-[11px] font-medium text-[#F5A623] truncate">
-                  {subtitle}
+                  {typeof subtitle === 'string' ? tLabel(subtitle) : subtitle}
                 </p>
               )}
               <h2 id={titleId} className="text-base font-semibold truncate">
-                {title}
+                {typeof title === 'string' ? tLabel(title) : title}
               </h2>
             </div>
           </div>
