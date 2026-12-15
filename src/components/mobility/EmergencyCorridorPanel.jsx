@@ -5,6 +5,7 @@ import {
   EMERGENCY_VEHICLE_CATEGORIES,
 } from '../../constants/mobilityConstants'
 import { dashboardDataService } from '../../services/dashboardDataService'
+import { googleServices } from '../../services/googleServices'
 import { DataTable } from '../dashboard/DataTable'
 import { StatusBadge } from '../dashboard/StatusBadge'
 import { Alert } from '../ui/Alert'
@@ -30,6 +31,24 @@ function haversineKm(lat1, lon1, lat2, lon2) {
  * cleanly falls back to deterministic straight-line corridor points if offline/blocked.
  */
 async function computeEmergencyRoute(originLat, originLng, destLat, destLng) {
+  let googleEstimate = null
+  try {
+    const gRes = await googleServices.computeRoutes({
+      origin: { lat: originLat, lng: originLng },
+      destination: { lat: destLat, lng: destLng },
+    })
+    const primary = gRes?.success ? gRes.data?.routes?.[0] : null
+    if (primary) {
+      const secs = Number.parseInt(String(primary.duration || '0').replace(/s$/i, ''), 10)
+      googleEstimate = {
+        distanceKm: Number(((Number(primary.distanceMeters) || 0) / 1000).toFixed(2)),
+        estimatedMinutes: Math.max(1, Math.round((Number.isFinite(secs) ? secs : 60) / 60)),
+      }
+    }
+  } catch {
+    // Graceful fallback to OSRM / straight-line routing when Google Routes is unavailable
+  }
+
   try {
     const url = `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destLng},${destLat}?overview=full&geometries=geojson`
     const resp = await fetch(url, { signal: AbortSignal.timeout(4500) })
@@ -39,18 +58,21 @@ async function computeEmergencyRoute(originLat, originLng, destLat, destLng) {
       if (route?.geometry?.coordinates?.length >= 2) {
         return {
           routeCoordinates: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
-          distanceKm: Number((route.distance / 1000).toFixed(2)),
-          estimatedMinutes: Math.max(1, Math.round(route.duration / 60)),
-          routingSource: 'OSRM Public Road Routing',
+          distanceKm: googleEstimate?.distanceKm ?? Number((route.distance / 1000).toFixed(2)),
+          estimatedMinutes:
+            googleEstimate?.estimatedMinutes ?? Math.max(1, Math.round(route.duration / 60)),
+          routingSource: googleEstimate
+            ? 'Google Routes API + OSRM Geometry'
+            : 'OSRM Public Road Routing',
         }
       }
     }
   } catch {
     // Expected fallback when offline or OSRM rate-limited
   }
-  const distKm = Number(
-    Math.max(0.5, haversineKm(originLat, originLng, destLat, destLng) * 1.25).toFixed(2)
-  )
+  const distKm =
+    googleEstimate?.distanceKm ??
+    Number(Math.max(0.5, haversineKm(originLat, originLng, destLat, destLng) * 1.25).toFixed(2))
   return {
     routeCoordinates: [
       [originLat, originLng],
@@ -58,8 +80,11 @@ async function computeEmergencyRoute(originLat, originLng, destLat, destLng) {
       [destLat, destLng],
     ],
     distanceKm: distKm,
-    estimatedMinutes: Math.max(2, Math.round((distKm / 45) * 60)),
-    routingSource: 'Simulated Straight-Line Corridor Fallback',
+    estimatedMinutes:
+      googleEstimate?.estimatedMinutes ?? Math.max(2, Math.round((distKm / 45) * 60)),
+    routingSource: googleEstimate
+      ? 'Google Routes API (Straight-Line Fallback)'
+      : 'Simulated Straight-Line Corridor Fallback',
   }
 }
 

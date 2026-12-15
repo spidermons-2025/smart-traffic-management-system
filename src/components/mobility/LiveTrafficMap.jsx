@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css'
 import {
   Activity,
   Ambulance,
+  CloudRain,
   Layers,
   Maximize2,
   Minimize2,
@@ -26,6 +27,7 @@ import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { InputField } from '../ui/InputField'
 import { PageHeader } from '../ui/PageHeader'
+import { googleServices } from '../../services/googleServices'
 
 const DENSITY_LEGEND = [
   { key: 'Low', color: '#37D6A0', label: 'Low Density' },
@@ -58,6 +60,25 @@ export function LiveTrafficMap({
   const [tileOffline, setTileOffline] = useState(
     () => typeof navigator !== 'undefined' && navigator.onLine === false
   )
+  const [cityWeather, setCityWeather] = useState(null)
+  const [weatherNotice, setWeatherNotice] = useState('')
+  const [weatherLoading, setWeatherLoading] = useState(false)
+
+  const handleCheckCityWeather = async () => {
+    setWeatherLoading(true)
+    setWeatherNotice('')
+    const res = await googleServices.fetchCurrentWeather({
+      lat: DEFAULT_CITY_CENTER.lat,
+      lng: DEFAULT_CITY_CENTER.lng,
+    })
+    setWeatherLoading(false)
+    if (!res.success) {
+      setCityWeather(null)
+      setWeatherNotice(res.error || 'Weather API unavailable.')
+      return
+    }
+    setCityWeather(res.data || null)
+  }
 
   const [layers, setLayers] = useState({
     trafficDensity: true,
@@ -450,6 +471,16 @@ export function LiveTrafficMap({
               type="button"
               variant="secondary"
               size="sm"
+              disabled={weatherLoading}
+              onClick={handleCheckCityWeather}
+            >
+              <CloudRain className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+              {weatherLoading ? 'Weather...' : 'Weather'}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
               onClick={handleFullscreenToggle}
             >
               {isFullscreen ? (
@@ -498,6 +529,17 @@ export function LiveTrafficMap({
 
           {/* Traffic Density Legend */}
           <div className="flex flex-wrap items-center gap-3">
+            {weatherNotice && (
+              <span className="text-[11px] font-medium text-amber-700">{weatherNotice}</span>
+            )}
+            {cityWeather && (
+              <span className="text-[11px] font-medium text-sky-800">
+                Weather: {cityWeather.weatherCondition?.description?.text || 'Recorded'}{' '}
+                {cityWeather.temperature?.degrees !== undefined
+                  ? `(${cityWeather.temperature.degrees}°${cityWeather.temperature.unit === 'FAHRENHEIT' ? 'F' : 'C'})`
+                  : ''}
+              </span>
+            )}
             {DENSITY_LEGEND.map((item) => (
               <span key={item.key} className="inline-flex items-center gap-1.5 text-[11px] text-[#74839A]">
                 <span

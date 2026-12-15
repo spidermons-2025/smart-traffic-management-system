@@ -9,6 +9,7 @@ import { Button } from '../ui/Button'
 import { InputField } from '../ui/InputField'
 import { PageHeader } from '../ui/PageHeader'
 import { useLanguage } from '../../context/useLanguage'
+import { GeminiTrafficAssistantCard } from '../common/GeminiTrafficAssistantCard'
 
 /**
  * Advanced Report Studio (Admin Portal).
@@ -329,6 +330,10 @@ export function ReportStudioPanel({
           )}
         </div>
       )}
+
+      <GeminiTrafficAssistantCard
+        contextSummary={`Report Domain: ${report.domain?.label || 'Traffic'}, Matching Rows: ${report.rows?.length || 0}, Scope: ${filterSummary}.`}
+      />
     </div>
   )
 }
