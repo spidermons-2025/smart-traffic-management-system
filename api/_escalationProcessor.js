@@ -21,7 +21,11 @@ export function evaluateIncidentEscalationTransitions(
       : 0.5
 
   for (const inc of incidents) {
-    if (!inc || ['Resolved', 'Rejected', 'Cancelled', 'Closed'].includes(inc.status)) {
+    const normalizedStatus = String(inc?.status || '').toUpperCase()
+    if (
+      !inc ||
+      ['RESOLVED', 'REJECTED', 'CANCELLED', 'CLOSED'].includes(normalizedStatus)
+    ) {
       continue
     }
 
@@ -32,9 +36,15 @@ export function evaluateIncidentEscalationTransitions(
     if (!Number.isFinite(createdMs) || nowMs < createdMs) continue
 
     const elapsedMin = Math.floor((nowMs - createdMs) / 60000)
-    const isCritical = inc.severity === 'Critical'
+    const rawPriority = String(inc.priority || inc.severity || '').toLowerCase()
+    const isCritical = rawPriority === 'critical'
     const factor = isCritical ? multiplier : 1
     const currentLevel = Number(inc.escalationLevel || 0)
+
+    const assignedOfficerId =
+      inc.assignedOfficerId ||
+      (Array.isArray(inc.assignedOfficers) && inc.assignedOfficers[0]) ||
+      null
 
     const l1Min = Math.max(1, Math.round((policy.l1ReminderMinutes || 10) * factor))
     const l2Min = Math.max(2, Math.round((policy.l2SupervisorMinutes || 20) * factor))
@@ -45,7 +55,7 @@ export function evaluateIncidentEscalationTransitions(
     let reason = ''
     let targetRole = 'office'
 
-    if (levels.L4 && elapsedMin >= l4Min && (!inc.assignedOfficerId || inc.status === 'Assigned')) {
+    if (levels.L4 && elapsedMin >= l4Min && (!assignedOfficerId || normalizedStatus === 'ASSIGNED')) {
       targetLevel = 4
       reason = `Reassignment required after ${elapsedMin} min (threshold ${l4Min} min).`
       targetRole = 'admin'
@@ -57,7 +67,7 @@ export function evaluateIncidentEscalationTransitions(
       targetLevel = 2
       reason = `Senior Officer escalation triggered after ${elapsedMin} min (threshold ${l2Min} min).`
       targetRole = 'senior_officer'
-    } else if (levels.L1 && elapsedMin >= l1Min && inc.assignedOfficerId && inc.status === 'Assigned') {
+    } else if (levels.L1 && elapsedMin >= l1Min && assignedOfficerId && normalizedStatus === 'ASSIGNED') {
       targetLevel = 1
       reason = `Assigned Officer reminder after ${elapsedMin} min (threshold ${l1Min} min).`
       targetRole = 'office'
@@ -70,13 +80,13 @@ export function evaluateIncidentEscalationTransitions(
         previousLevel: currentLevel,
         nextLevel: targetLevel,
         reassignmentRequired: targetLevel === 4,
-        priority: inc.severity === 'Critical' ? 'Critical' : 'High',
+        priority: isCritical ? 'Critical' : 'High',
         targetRole,
         reason,
         idempotencyKey: `ESC-${incidentId}-L${targetLevel}`,
-        assignedOfficerId: inc.assignedOfficerId || null,
+        assignedOfficerId,
         supervisorId: inc.supervisorId || null,
-        location: inc.location || 'Reported Corridor',
+        location: inc.address || inc.locationName || inc.location || 'Reported Corridor',
         category: inc.category || 'Traffic Incident',
       })
     }
@@ -102,9 +112,7 @@ export async function processEscalationsWithAdminSdk(adminDb, actorLabel = 'Sche
     : DEFAULT_ESCALATION_POLICY
 
   const incSnap = await adminDb
-    .collection('users')
-    .doc('citizen')
-    .collection('incidents')
+    .collection('emergencyIncidents')
     .limit(150)
     .get()
 
@@ -135,7 +143,7 @@ export async function processEscalationsWithAdminSdk(adminDb, actorLabel = 'Sche
   let skipped = 0
 
   for (const tr of transitions) {
-    const incRef = adminDb.collection('users').doc('citizen').collection('incidents').doc(tr.incidentId)
+    const incRef = adminDb.collection('emergencyIncidents').doc(tr.incidentId)
     const actRef = adminDb.collection('users').doc('admin').collection('activities').doc(tr.idempotencyKey)
 
     const applied = await adminDb.runTransaction(async (tx) => {
@@ -144,7 +152,8 @@ export async function processEscalationsWithAdminSdk(adminDb, actorLabel = 'Sche
         return false
       }
       const incData = latestInc.data() || {}
-      if (['Resolved', 'Rejected', 'Cancelled', 'Closed'].includes(incData.status)) {
+      const latestStatus = String(incData.status || '').toUpperCase()
+      if (['RESOLVED', 'REJECTED', 'CANCELLED', 'CLOSED'].includes(latestStatus)) {
         return false
       }
       if (Number(incData.escalationLevel || 0) >= tr.nextLevel) {

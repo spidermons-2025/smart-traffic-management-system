@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import civicEmblem from '../../assets/civic-emblem.svg'
+import appIcon from '../../assets/app-icon.jpg'
 import { cn } from '../../utils/cn'
 
 /**
@@ -17,9 +17,9 @@ export function BrandLogo({ variant = 'dark', showSubtitle = true, className }) 
       )}
     >
       <img
-        src={civicEmblem}
+        src={appIcon}
         alt="SmartTraffic emblem"
-        className="h-9 w-9 shrink-0 rounded-lg border border-slate-200/20"
+        className="h-9 w-9 shrink-0 rounded-lg border border-slate-200/20 object-cover"
       />
       <div className="leading-tight">
         <span

@@ -13,7 +13,7 @@ import {
   Shield,
   X,
 } from 'lucide-react'
-import civicEmblem from '../assets/civic-emblem.svg'
+import appIcon from '../assets/app-icon.jpg'
 import { GlobalCommandPalette } from '../components/common/GlobalCommandPalette'
 import { LanguageSelector } from '../components/common/LanguageSelector'
 import { Badge } from '../components/ui/Badge'
@@ -180,7 +180,7 @@ export function DashboardLayout({
         <div className="flex h-16 items-center justify-between border-b border-white/10 bg-[#0B1423]/40 px-4">
           <Link to="/" className="flex items-center gap-2.5 overflow-hidden">
             <img
-              src={civicEmblem}
+              src={appIcon}
               alt="SmartTraffic"
               className="h-8 w-8 shrink-0 rounded-lg"
             />
@@ -222,7 +222,7 @@ export function DashboardLayout({
           <aside className="relative z-10 flex w-72 max-w-[82vw] flex-col bg-[#101B2D] text-white shadow-xl">
             <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
               <div className="flex items-center gap-2.5">
-                <img src={civicEmblem} alt="SmartTraffic" className="h-8 w-8 rounded-md" />
+                <img src={appIcon} alt="SmartTraffic" className="h-8 w-8 rounded-md" />
                 <div className="leading-tight">
                   <p className="text-sm font-semibold text-white">{tLabel('SmartTraffic')}</p>
                   <p className="text-[11px] text-slate-400">{tLabel(portalLabel)}</p>
