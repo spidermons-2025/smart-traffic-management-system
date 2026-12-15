@@ -1,3 +1,5 @@
+import { getFirebaseAuth } from '../firebase/firebaseAuth.js'
+
 /**
  * Modular ANPR (Automatic Number Plate Recognition) Service Adapter.
  * Uses the Vercel Serverless Function proxy (`/api/anpr-scan` by default, or
@@ -125,8 +127,19 @@ export const anprService = {
         formData.append('regions', String(regions).trim().toLowerCase())
       }
 
+      const auth = getFirebaseAuth()
+      const currentUser = auth?.currentUser
+      if (!currentUser) {
+        return {
+          success: false,
+          available: this.isConfigured(),
+          error: 'Please sign in with an authorized traffic officer or administrator account before using ANPR.',
+        }
+      }
+      const idToken = await currentUser.getIdToken()
       const response = await fetch(endpoint, {
         method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}` },
         body: formData,
         signal: AbortSignal.timeout(16000),
       })
