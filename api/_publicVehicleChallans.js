@@ -10,6 +10,7 @@ import {
 const PUBLIC_CHALLAN_APP_NAME = 'stms-public-challan-admin'
 const RATE_LIMIT_WINDOW_MS = 60 * 1000
 const RATE_LIMIT_MAX_REQUESTS = 15
+const RATE_LIMIT_MAX_KEYS = 10_000
 const rateLimitStore = new Map()
 
 export function resetPublicChallanRateLimitForTests() {
@@ -17,15 +18,23 @@ export function resetPublicChallanRateLimitForTests() {
 }
 
 function getClientIp(req) {
-  const forwarded = String(req.headers?.['x-forwarded-for'] || '')
-    .split(',')[0]
-    .trim()
-  return forwarded || req.socket?.remoteAddress || 'unknown'
+  // Prefer the platform-provided single-client header. Do not trust a client-supplied
+  // x-forwarded-for chain as the rate-limit identity.
+  const platformIp = String(req.headers?.['x-real-ip'] || '').trim()
+  return platformIp || req.socket?.remoteAddress || 'unknown'
 }
 
 function checkRateLimit(clientIp, nowMs = Date.now()) {
   const entry = rateLimitStore.get(clientIp)
   if (!entry || nowMs - entry.windowStart >= RATE_LIMIT_WINDOW_MS) {
+    if (rateLimitStore.size >= RATE_LIMIT_MAX_KEYS) {
+      for (const [key, value] of rateLimitStore) {
+        if (nowMs - value.windowStart >= RATE_LIMIT_WINDOW_MS) rateLimitStore.delete(key)
+      }
+    }
+    if (!rateLimitStore.has(clientIp) && rateLimitStore.size >= RATE_LIMIT_MAX_KEYS) {
+      return { allowed: false, retryAfterSeconds: 60 }
+    }
     rateLimitStore.set(clientIp, { windowStart: nowMs, count: 1 })
     return { allowed: true, remaining: RATE_LIMIT_MAX_REQUESTS - 1 }
   }
@@ -92,6 +101,7 @@ export async function handlePublicVehicleChallansRequest(
   deps = {}
 ) {
   if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET')
     return sendJson(res, 405, {
       success: false,
       error: 'Method not allowed. Use GET.',
@@ -124,13 +134,17 @@ export async function handlePublicVehicleChallansRequest(
     })
   }
 
-  const db = deps.db || getAdminDbFromEnv(env)
+  let db
+  try {
+    db = deps.db || getAdminDbFromEnv(env)
+  } catch {
+    db = null
+  }
   if (!db) {
     return sendJson(res, 503, {
       success: false,
       code: 'ADMIN_SDK_NOT_CONFIGURED',
-      error:
-        'Public vehicle challan lookup is temporarily unavailable because server Firebase Admin credentials are not configured.',
+      error: 'Public vehicle challan lookup is temporarily unavailable.',
     })
   }
 
@@ -209,11 +223,11 @@ export async function handlePublicVehicleChallansRequest(
       disclaimer:
         'Information is retrieved from available SmartTraffic records. This service does not guarantee that all government traffic challans are included.',
     })
-  } catch (err) {
+  } catch {
     return sendJson(res, 500, {
       success: false,
       code: 'LOOKUP_FAILED',
-      error: `Unable to retrieve challan records: ${err?.message || 'Unexpected server error'}`,
+      error: 'Unable to retrieve challan records. Please try again.',
     })
   }
 }

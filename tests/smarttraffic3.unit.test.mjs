@@ -1035,7 +1035,7 @@ test('Public Challan Search API: handles 400, 405, 503, 200 sanitized data, empt
 
   const res200 = makeRes();
   await handlePublicVehicleChallansRequest(
-    { method: 'GET', url: '/api/public-vehicle-challans?registrationNumber=WB06AB1234', headers: { 'x-forwarded-for': '10.0.0.1' } },
+    { method: 'GET', url: '/api/public-vehicle-challans?registrationNumber=WB06AB1234', headers: { 'x-real-ip': '10.0.0.1' } },
     res200,
     {},
     { db: mockDb }
@@ -1052,7 +1052,7 @@ test('Public Challan Search API: handles 400, 405, 503, 200 sanitized data, empt
   for (let i = 0; i < 15; i += 1) {
     const r = makeRes();
     await handlePublicVehicleChallansRequest(
-      { method: 'GET', url: '/api/public-vehicle-challans?registrationNumber=WB06AB1234', headers: { 'x-forwarded-for': '10.0.0.2' } },
+      { method: 'GET', url: '/api/public-vehicle-challans?registrationNumber=WB06AB1234', headers: { 'x-real-ip': '10.0.0.2' } },
       r,
       {},
       { db: mockDb, nowMs: 100000 }
@@ -1061,7 +1061,7 @@ test('Public Challan Search API: handles 400, 405, 503, 200 sanitized data, empt
   }
   const r429 = makeRes();
   await handlePublicVehicleChallansRequest(
-    { method: 'GET', url: '/api/public-vehicle-challans?registrationNumber=WB06AB1234', headers: { 'x-forwarded-for': '10.0.0.2' } },
+    { method: 'GET', url: '/api/public-vehicle-challans?registrationNumber=WB06AB1234', headers: { 'x-real-ip': '10.0.0.2' } },
     r429,
     {},
     { db: mockDb, nowMs: 100000 }
@@ -1271,7 +1271,22 @@ test('Mobility Expansion: appointment booking API prevents double booking (409 S
   };
 
   const fullLockDb = {
-    collection: () => ({ doc: () => ({}) }),
+    collection(name) {
+      if (name === 'roleIndex') {
+        return { doc: () => ({ get: async () => ({ exists: true, data: () => ({ role: 'citizen', profileDocId: 'profile-1' }) }) }) };
+      }
+      if (name === 'users') {
+        return {
+          doc: () => ({
+            collection: () => ({
+              doc: () => ({ get: async () => ({ exists: true, data: () => ({ uid: 'cit-1', accountStatus: 'active' }) }) }),
+            }),
+          }),
+        };
+      }
+      if (name === 'officeAppointments') return { doc: () => ({ id: 'appt-test' }) };
+      return { doc: () => ({}) };
+    },
     async runTransaction(fn) {
       await fn({
         async get() {
