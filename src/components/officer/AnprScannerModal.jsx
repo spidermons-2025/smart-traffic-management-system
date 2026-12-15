@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Camera, CheckCircle2, FilePlus2, ScanLine, Search, ShieldAlert } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Camera, Car, CheckCircle2, FilePlus2, Globe, ScanLine, Search, ShieldAlert } from 'lucide-react'
 import { anprService } from '../../services/anprService'
 import { dashboardDataService } from '../../services/dashboardDataService'
 import { computeFileSha256 } from '../../utils/cryptoHash'
@@ -21,9 +21,36 @@ export function AnprScannerModal({ open, onClose, onSelectVerifiedVehicle }) {
   const [previewUrl, setPreviewUrl] = useState('')
   const [fileHash, setFileHash] = useState('')
   const [plateInput, setPlateInput] = useState('')
-  const [ocrState, setOcrState] = useState({ running: false, confidence: null, notice: '', error: '' })
+  const [regionHint, setRegionHint] = useState('auto')
+  const [proxyStatus, setProxyStatus] = useState({
+    checked: anprService.isStatusChecked(),
+    configured: anprService.isConfigured(),
+  })
+  const [ocrState, setOcrState] = useState({
+    running: false,
+    confidence: null,
+    detectionScore: null,
+    region: null,
+    vehicle: null,
+    candidates: [],
+    processingTimeMs: null,
+    notice: '',
+    error: '',
+  })
   const [lookupResult, setLookupResult] = useState(null)
   const [lookupLoading, setLookupLoading] = useState(false)
+
+  useEffect(() => {
+    if (!open) return undefined
+    let active = true
+    anprService.checkStatus().then((status) => {
+      if (!active) return
+      setProxyStatus({ checked: true, configured: Boolean(status.configured) })
+    })
+    return () => {
+      active = false
+    }
+  }, [open])
 
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0]
@@ -39,20 +66,41 @@ export function AnprScannerModal({ open, onClose, onSelectVerifiedVehicle }) {
       setFileHash('')
     }
 
-    setOcrState({ running: true, confidence: null, notice: '', error: '' })
-    const res = await anprService.recognizePlate(file)
+    setOcrState({
+      running: true,
+      confidence: null,
+      detectionScore: null,
+      region: null,
+      vehicle: null,
+      candidates: [],
+      processingTimeMs: null,
+      notice: '',
+      error: '',
+    })
+    const res = await anprService.recognizePlate(file, { regions: regionHint })
+    setProxyStatus({ checked: true, configured: Boolean(res.available) })
     if (res.success) {
       setPlateInput(res.plate)
       setOcrState({
         running: false,
         confidence: res.confidence,
-        notice: 'ANPR candidate extracted. Verify and correct plate manually before enforcement.',
+        detectionScore: res.detectionScore ?? null,
+        region: res.region || null,
+        vehicle: res.vehicle || null,
+        candidates: res.candidates || [],
+        processingTimeMs: res.processingTimeMs ?? null,
+        notice: 'Plate Recognizer Snapshot candidate extracted. Human verification required — no challan is auto-issued.',
         error: '',
       })
     } else {
       setOcrState({
         running: false,
         confidence: null,
+        detectionScore: null,
+        region: null,
+        vehicle: null,
+        candidates: [],
+        processingTimeMs: null,
         notice: '',
         error: res.error,
       })
@@ -75,27 +123,55 @@ export function AnprScannerModal({ open, onClose, onSelectVerifiedVehicle }) {
     <Modal open={open} onClose={onClose} title="Modular ANPR & Plate Verification" size="lg">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Badge variant={anprService.isConfigured() ? 'green' : 'amber'}>
+          <Badge variant={proxyStatus.configured ? 'green' : 'amber'}>
             <ScanLine className="h-3 w-3" aria-hidden="true" />
-            {anprService.isConfigured() ? 'External ANPR Endpoint Active' : 'Manual Plate Fallback Mode'}
+            {proxyStatus.configured
+              ? 'Plate Recognizer Cloud Proxy Active'
+              : proxyStatus.checked
+                ? 'Manual Plate Fallback Mode'
+                : 'Checking ANPR Proxy...'}
           </Badge>
           <span className="text-xs text-[#74839A]">
-            Human verification required before enforcement actions
+            Verification assistant only — never auto-issues E-Challans
           </span>
         </div>
 
         <p className="text-xs text-[#74839A]">{anprService.getStatusSummary()}</p>
 
-        <div className="rounded-lg border border-dashed border-slate-300 bg-[#F5F7FB] p-4 space-y-2">
-          <label
-            htmlFor="anpr-file-input"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-[#17243A] cursor-pointer"
-          >
-            <Camera className="h-4 w-4 text-[#20C6D7]" aria-hidden="true" />
-            Select Vehicle / Plate Image (JPG, PNG, WEBP)
-          </label>
+        <div className="rounded-lg border border-dashed border-slate-300 bg-[#F5F7FB] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label
+              htmlFor="anpr-file-input"
+              className="inline-flex items-center gap-2 text-xs font-semibold text-[#17243A] cursor-pointer"
+            >
+              <Camera className="h-4 w-4 text-[#20C6D7]" aria-hidden="true" />
+              Select Vehicle / Plate Image (JPG, PNG, WEBP, max 3 MB)
+            </label>
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="anpr-region-hint"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600"
+              >
+                <Globe className="h-3 w-3 text-[#20C6D7]" aria-hidden="true" />
+                Region:
+              </label>
+              <select
+                id="anpr-region-hint"
+                name="anprRegionHint"
+                value={regionHint}
+                onChange={(e) => setRegionHint(e.target.value)}
+                className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-[#17243A]"
+              >
+                <option value="auto">Auto-Detect (Global)</option>
+                <option value="in">India (in)</option>
+                <option value="us">United States (us)</option>
+                <option value="gb">United Kingdom (gb)</option>
+              </select>
+            </div>
+          </div>
           <input
             id="anpr-file-input"
+            name="anprUploadFile"
             type="file"
             accept="image/jpeg,image/png,image/webp"
             onChange={handleFileChange}
@@ -131,10 +207,69 @@ export function AnprScannerModal({ open, onClose, onSelectVerifiedVehicle }) {
           </Alert>
         )}
         {ocrState.notice && (
-          <Alert variant="success" title="OCR Candidate Ready">
-            {ocrState.notice}{' '}
-            {ocrState.confidence != null && `(Confidence: ${(ocrState.confidence * 100).toFixed(1)}%)`}
-          </Alert>
+          <div className="space-y-3">
+            <Alert variant="success" title="Plate Recognizer Result Ready (Manual Verification Required)">
+              <div className="space-y-1">
+                <p>{ocrState.notice}</p>
+                <div className="flex flex-wrap gap-3 pt-1 font-mono text-xs text-emerald-950">
+                  {ocrState.confidence != null && (
+                    <span>Plate Confidence: {(ocrState.confidence * 100).toFixed(1)}%</span>
+                  )}
+                  {ocrState.region?.code && (
+                    <span>Region: {ocrState.region.code}</span>
+                  )}
+                  {ocrState.processingTimeMs != null && (
+                    <span>Latency: {ocrState.processingTimeMs.toFixed(0)} ms</span>
+                  )}
+                </div>
+              </div>
+            </Alert>
+
+            {ocrState.vehicle && (
+              <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-[#17243A] space-y-1.5">
+                <p className="flex items-center gap-1.5 font-semibold text-[#101B32]">
+                  <Car className="h-3.5 w-3.5 text-[#20C6D7]" aria-hidden="true" />
+                  Detected Vehicle Metadata
+                </p>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-600">
+                  {ocrState.vehicle.type && (
+                    <span>Type: <strong className="text-[#101B32] capitalize">{ocrState.vehicle.type}</strong></span>
+                  )}
+                  {(ocrState.vehicle.make || ocrState.vehicle.model) && (
+                    <span>
+                      Make / Model:{' '}
+                      <strong className="text-[#101B32] capitalize">
+                        {[ocrState.vehicle.make, ocrState.vehicle.model].filter(Boolean).join(' ')}
+                      </strong>
+                    </span>
+                  )}
+                  {ocrState.vehicle.color && (
+                    <span>Color: <strong className="text-[#101B32] capitalize">{ocrState.vehicle.color}</strong></span>
+                  )}
+                  {ocrState.vehicle.orientation && (
+                    <span>View: <strong className="text-[#101B32] capitalize">{ocrState.vehicle.orientation}</strong></span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {ocrState.candidates?.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                <span className="font-semibold">OCR Candidates:</span>
+                {ocrState.candidates.map((cand) => (
+                  <button
+                    key={cand.plate}
+                    type="button"
+                    onClick={() => setPlateInput(cand.plate)}
+                    className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono font-semibold text-[#101B32] hover:border-[#087BFF] cursor-pointer"
+                  >
+                    {cand.plate}
+                    {cand.score != null ? ` (${Math.round(cand.score * 100)}%)` : ''}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         <form onSubmit={handleRegistryLookup} className="flex flex-wrap items-end gap-3">

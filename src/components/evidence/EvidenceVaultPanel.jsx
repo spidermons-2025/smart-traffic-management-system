@@ -28,6 +28,7 @@ import { Button } from '../ui/Button'
 import { InputField } from '../ui/InputField'
 import { Modal } from '../ui/Modal'
 import { PageHeader } from '../ui/PageHeader'
+import { useLanguage } from '../../context/useLanguage'
 
 /**
  * Professional Digital Evidence Chain & Vault (Admin & Officer Portal).
@@ -47,6 +48,7 @@ export function EvidenceVaultPanel({
   onChanged,
   onNotify,
 }) {
+  const { tLabel } = useLanguage()
   const provider = evidenceStorageService.getActiveStorageProvider()
   const isAdmin = currentUser?.roleKey === 'admin'
 
@@ -222,15 +224,22 @@ export function EvidenceVaultPanel({
             variant="primary"
             size="sm"
             onClick={() => {
+              const hasViolations = violations.length > 0
+              const defaultType = hasViolations ? 'Violation' : 'Incident'
               setFormError('')
               setSelectedFile(null)
               setSha256Hash('')
-              setRelatedId(violations[0]?.violationId || incidents[0]?.incidentId || '')
+              setRelatedType(defaultType)
+              setRelatedId(
+                hasViolations
+                  ? violations[0]?.violationId || ''
+                  : incidents[0]?.incidentId || ''
+              )
               setModalOpen(true)
             }}
           >
             <Plus className="h-4 w-4 text-[#FFB547]" aria-hidden="true" />
-            Register Evidence Hash
+            {tLabel('Register Evidence Hash')}
           </Button>
         }
       />
@@ -338,8 +347,17 @@ export function EvidenceVaultPanel({
               </label>
               <select
                 id="evd-type"
+                name="relatedType"
                 value={relatedType}
-                onChange={(e) => setRelatedType(e.target.value)}
+                onChange={(e) => {
+                  const nextType = e.target.value
+                  setRelatedType(nextType)
+                  setRelatedId(
+                    nextType === 'Violation'
+                      ? violations[0]?.violationId || ''
+                      : incidents[0]?.incidentId || ''
+                  )
+                }}
                 className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm"
               >
                 <option value="Violation">Violation</option>

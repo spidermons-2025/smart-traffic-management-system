@@ -48,6 +48,7 @@ import { InputField } from '../../components/ui/InputField'
 import { VehicleDetailsModal } from '../../components/vehicles/VehicleDetailsModal'
 import { ViolationDetailsModal } from '../../components/violations/ViolationDetailsModal'
 import { useAuth } from '../../context/useAuth'
+import { useLanguage } from '../../context/useLanguage'
 import { DashboardLayout } from '../../layouts/DashboardLayout'
 import { CHALLAN_STATUSES } from '../../constants/challanConstants'
 import { analyticsService } from '../../services/analyticsService'
@@ -90,6 +91,7 @@ export function OfficerDashboardPage() {
   const { section = 'overview' } = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
+  const { tLabel, formatNumber } = useLanguage()
   const { pushToast } = useToast()
   const activeSection = SECTION_TITLES[section] ? section : 'overview'
 
@@ -667,7 +669,7 @@ export function OfficerDashboardPage() {
                 onClick={() => navigate('/dashboard/office/report-violation')}
               >
                 <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-                Report Violation
+                {tLabel('Report Violation')}
               </Button>
               <Button
                 variant="primary"
@@ -675,7 +677,7 @@ export function OfficerDashboardPage() {
                 onClick={() => navigate('/dashboard/office/pending')}
               >
                 <ClipboardCheck className="h-4 w-4 text-[#F5A623]" aria-hidden="true" />
-                Evidence Review Desk ({metrics.pendingReviews})
+                {tLabel('Pending Reviews')} ({formatNumber(metrics.pendingReviews)})
               </Button>
             </div>
           }
@@ -720,10 +722,10 @@ export function OfficerDashboardPage() {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-semibold text-[#101B2D]">
-                Recently Processed Cases
+                {tLabel('Recently Processed Cases')}
               </h2>
               <p className="text-xs text-[#64748B]">
-                Click any row to open the full inspection drawer
+                {tLabel('Click any row to open the full inspection drawer')}
               </p>
             </div>
             <Button
@@ -731,7 +733,7 @@ export function OfficerDashboardPage() {
               size="sm"
               onClick={() => navigate('/dashboard/office/assigned')}
             >
-              View All Assigned
+              {tLabel('View All Assigned')}
             </Button>
           </div>
 

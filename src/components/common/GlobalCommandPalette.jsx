@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { globalSearchService } from '../../services/globalSearchService'
+import { useLanguage } from '../../context/useLanguage'
 import { Badge } from '../ui/Badge'
 
 const RECENT_LIMIT = 5
@@ -74,6 +75,7 @@ function getCategoryIcon(category) {
 
 function CommandPaletteDialog({ onClose, user }) {
   const navigate = useNavigate()
+  const { tLabel } = useLanguage()
   const inputRef = useRef(null)
 
   const [query, setQuery] = useState('')
@@ -240,7 +242,7 @@ function CommandPaletteDialog({ onClose, user }) {
               setQuery(e.target.value)
               setActiveIndex(0)
             }}
-            placeholder="Search vehicles, challans, incidents, junctions, or jump to a command..."
+            placeholder={tLabel('Search vehicles, challans, incidents, junctions, or jump to a command...')}
             aria-label="Search SmartTraffic records and commands"
             className="flex-1 bg-transparent text-sm text-[#101B32] placeholder:text-slate-400 focus:outline-none"
           />
@@ -268,10 +270,10 @@ function CommandPaletteDialog({ onClose, user }) {
           {indexedGroups.length === 0 && !isSearching ? (
             <div className="py-10 px-4 text-center space-y-1.5">
               <p className="text-sm font-semibold text-[#17243A]">
-                No authorized records or commands match &ldquo;{query}&rdquo;
+                {tLabel('No authorized records or commands match')} &ldquo;{query}&rdquo;
               </p>
               <p className="text-xs text-slate-500">
-                Search results are strictly scoped to your {user?.role || 'account'} role permissions.
+                {tLabel('Search results are strictly scoped to your account role permissions.')}
               </p>
             </div>
           ) : (
@@ -279,7 +281,7 @@ function CommandPaletteDialog({ onClose, user }) {
               <div key={group.key} className="space-y-1">
                 <div className="flex items-center justify-between px-3 py-1">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    {group.label}
+                    {tLabel(group.label)}
                   </span>
                   {group.key === 'recent' && (
                     <button
@@ -287,7 +289,7 @@ function CommandPaletteDialog({ onClose, user }) {
                       onClick={handleClearRecent}
                       className="text-[11px] font-medium text-slate-400 hover:text-[#101B2D] cursor-pointer"
                     >
-                      Clear recent
+                      {tLabel('Clear recent')}
                     </button>
                   )}
                 </div>
@@ -320,7 +322,7 @@ function CommandPaletteDialog({ onClose, user }) {
                           </span>
                           <div className="min-w-0">
                             <p className="truncate text-xs font-semibold">
-                              {item.label}
+                              {tLabel(item.label)}
                             </p>
                             {item.subtitle && (
                               <p
@@ -356,11 +358,11 @@ function CommandPaletteDialog({ onClose, user }) {
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1">
               <kbd className="rounded border border-slate-300 bg-white px-1 font-mono text-[10px]">↑↓</kbd>
-              Navigate
+              {tLabel('Navigate')}
             </span>
             <span className="inline-flex items-center gap-1">
               <kbd className="rounded border border-slate-300 bg-white px-1 font-mono text-[10px]">↵</kbd>
-              Open
+              {tLabel('Open')}
             </span>
             <span className="inline-flex items-center gap-1">
               <Command className="h-3 w-3" aria-hidden="true" />K / Ctrl+K
@@ -368,7 +370,7 @@ function CommandPaletteDialog({ onClose, user }) {
           </div>
           <span className="inline-flex items-center gap-1 text-slate-400">
             <Clock className="h-3 w-3" aria-hidden="true" />
-            Permission-Scoped ({user?.role || 'User'})
+            {tLabel('Permission-Scoped')} ({user?.role || 'User'})
           </span>
         </div>
       </div>

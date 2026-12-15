@@ -7,15 +7,6 @@ import {
   signInWithPopup,
   signOut,
 } from 'firebase/auth'
-import {
-  getDoc,
-  getDocs,
-  limit,
-  query,
-  serverTimestamp,
-  where,
-  writeBatch,
-} from 'firebase/firestore'
 import { assertFirebaseConfigured } from '../../../firebase/firebaseApp.js'
 import {
   applyAuthPersistence,
@@ -24,29 +15,34 @@ import {
   mapFirebaseAuthError,
 } from '../../../firebase/firebaseAuth.js'
 import {
-  getFirebaseDb,
-  mapFirestoreError,
-  timestampToIsoDate,
-} from '../../../firebase/firebaseFirestore.js'
-import {
-  buildReadableUserDocId,
-  getRoleIndexDocRef,
-  getUserDocRef,
-  getUsersCollection,
-  ROLE_DIRECTORIES,
-} from '../../../firebase/firebasePaths.js'
-import {
   formatRoleLabel,
   getDashboardPathForRole,
   normalizeRoleKey,
 } from '../../../utils/roleUtils.js'
+import { clearRegisteredSessionCaches } from '../../sessionCacheRegistry.js'
 
 const VALID_ROLES = new Set(['admin', 'office', 'citizen'])
 
 let currentFirebaseSession = null
 let isProvisioningAuthFlow = false
+let fsDepsPromise = null
 
-function buildSessionUser(fbUser, profileDoc, profileDocId = '') {
+async function loadFsDeps() {
+  if (!fsDepsPromise) {
+    fsDepsPromise = Promise.all([
+      import('firebase/firestore'),
+      import('../../../firebase/firebaseFirestore.js'),
+      import('../../../firebase/firebasePaths.js'),
+    ]).then(([firestoreSdk, firestoreHelpers, paths]) => ({
+      ...firestoreSdk,
+      ...firestoreHelpers,
+      ...paths,
+    }))
+  }
+  return fsDepsPromise
+}
+
+function buildSessionUser(fbUser, profileDoc, profileDocId = '', timestampToIsoDateFn) {
   const roleKey = normalizeRoleKey(profileDoc.role)
   return {
     id: fbUser.uid,
@@ -73,11 +69,14 @@ function buildSessionUser(fbUser, profileDoc, profileDocId = '') {
         ? 'Active'
         : profileDoc.accountStatus || 'Inactive',
     emailVerified: Boolean(fbUser.emailVerified),
-    registrationDate: timestampToIsoDate(profileDoc.createdAt),
+    registrationDate: timestampToIsoDateFn
+      ? timestampToIsoDateFn(profileDoc.createdAt)
+      : '',
   }
 }
 
-async function resolveAvailableCitizenDocId(db, name, email, uid) {
+async function resolveAvailableCitizenDocId(db, name, email, uid, fs) {
+  const { buildReadableUserDocId, getDoc, getUserDocRef } = fs
   const baseSlug = buildReadableUserDocId(name, email, uid)
   try {
     const existing = await getDoc(getUserDocRef(db, 'citizen', baseSlug))
@@ -91,12 +90,14 @@ async function resolveAvailableCitizenDocId(db, name, email, uid) {
   return `${baseSlug.slice(0, 27)}-${suffix}`
 }
 
-async function provisionCitizenProfileDocs(db, fbUser, { fullName, email, phone }) {
+async function provisionCitizenProfileDocs(db, fbUser, { fullName, email, phone }, fs) {
+  const { getRoleIndexDocRef, getUserDocRef, serverTimestamp, writeBatch } = fs
   const profileDocId = await resolveAvailableCitizenDocId(
     db,
     fullName,
     email,
-    fbUser.uid
+    fbUser.uid,
+    fs
   )
   const batch = writeBatch(db)
   batch.set(getUserDocRef(db, 'citizen', profileDocId), {
@@ -123,7 +124,18 @@ async function provisionCitizenProfileDocs(db, fbUser, { fullName, email, phone 
   return profileDocId
 }
 
-async function findExistingProfileSnap(db, uid) {
+async function findExistingProfileSnap(db, uid, fs) {
+  const {
+    getDoc,
+    getDocs,
+    getRoleIndexDocRef,
+    getUserDocRef,
+    getUsersCollection,
+    limit,
+    query,
+    ROLE_DIRECTORIES,
+    where,
+  } = fs
   let diag = `UID ${uid}: `
   try {
     const indexSnap = await getDoc(getRoleIndexDocRef(db, uid))
@@ -178,12 +190,13 @@ async function findExistingProfileSnap(db, uid) {
 }
 
 async function fetchAndValidateFirestoreProfile(fbUser) {
-  const db = getFirebaseDb()
+  const fs = await loadFsDeps()
+  const db = fs.getFirebaseDb()
   if (!db) {
     throw new Error('Cloud Firestore is not initialized. Check Firebase environment variables.')
   }
 
-  const found = await findExistingProfileSnap(db, fbUser.uid)
+  const found = await findExistingProfileSnap(db, fbUser.uid, fs)
 
   if (!found || found.notFound) {
     return {
@@ -213,7 +226,7 @@ async function fetchAndValidateFirestoreProfile(fbUser) {
   return {
     ok: true,
     session: {
-      user: buildSessionUser(fbUser, data, found.snap.id),
+      user: buildSessionUser(fbUser, data, found.snap.id, fs.timestampToIsoDate),
       issuedAt: new Date().toISOString(),
       mode: 'Firebase Auth + Firestore (Spark)',
     },
@@ -230,7 +243,8 @@ export const firebaseAuthProvider = {
     try {
       assertFirebaseConfigured()
       const auth = getFirebaseAuth()
-      const db = getFirebaseDb()
+      const fs = await loadFsDeps()
+      const db = fs.getFirebaseDb()
       if (!auth || !db) {
         return {
           success: false,
@@ -247,11 +261,16 @@ export const firebaseAuthProvider = {
       const fbUser = credential.user
 
       // Always create users/citizen/users/{readableDocId} + roleIndex/{uid} with strict role: 'citizen'
-      const profileDocId = await provisionCitizenProfileDocs(db, fbUser, {
-        fullName: fullName.trim(),
-        email: normalizedEmail,
-        phone: phone.trim(),
-      })
+      const profileDocId = await provisionCitizenProfileDocs(
+        db,
+        fbUser,
+        {
+          fullName: fullName.trim(),
+          email: normalizedEmail,
+          phone: phone.trim(),
+        },
+        fs
+      )
 
       let verificationSent = false
       try {
@@ -283,6 +302,7 @@ export const firebaseAuthProvider = {
         isSimulation: false,
       }
     } catch (error) {
+      const { mapFirestoreError } = await loadFsDeps()
       return {
         success: false,
         error: error?.code?.startsWith('auth/')
@@ -335,6 +355,7 @@ export const firebaseAuthProvider = {
         isSimulation: false,
       }
     } catch (error) {
+      const { mapFirestoreError } = await loadFsDeps()
       return {
         success: false,
         error: error?.code?.startsWith('auth/')
@@ -355,7 +376,8 @@ export const firebaseAuthProvider = {
     try {
       assertFirebaseConfigured()
       const auth = getFirebaseAuth()
-      const db = getFirebaseDb()
+      const fs = await loadFsDeps()
+      const db = fs.getFirebaseDb()
       if (!auth || !db) {
         return {
           success: false,
@@ -367,7 +389,7 @@ export const firebaseAuthProvider = {
       const credential = await signInWithPopup(auth, googleAuthProvider)
       const fbUser = credential.user
 
-      const existingFound = await findExistingProfileSnap(db, fbUser.uid)
+      const existingFound = await findExistingProfileSnap(db, fbUser.uid, fs)
 
       if (!existingFound || existingFound.notFound) {
         const normalizedEmail = (fbUser.email || '').trim().toLowerCase()
@@ -386,11 +408,16 @@ export const firebaseAuthProvider = {
           normalizedEmail.split('@')[0].slice(0, 80) ||
           'Citizen User'
 
-        await provisionCitizenProfileDocs(db, fbUser, {
-          fullName: fallbackName.slice(0, 100),
-          email: normalizedEmail,
-          phone: (fbUser.phoneNumber || '').trim().slice(0, 30),
-        })
+        await provisionCitizenProfileDocs(
+          db,
+          fbUser,
+          {
+            fullName: fallbackName.slice(0, 100),
+            email: normalizedEmail,
+            phone: (fbUser.phoneNumber || '').trim().slice(0, 30),
+          },
+          fs
+        )
       }
 
       const profileCheck = await fetchAndValidateFirestoreProfile(fbUser)
@@ -413,6 +440,7 @@ export const firebaseAuthProvider = {
         isSimulation: false,
       }
     } catch (error) {
+      const { mapFirestoreError } = await loadFsDeps()
       return {
         success: false,
         error: error?.code?.startsWith('auth/')
@@ -476,6 +504,7 @@ export const firebaseAuthProvider = {
       }
       if (!fbUser) {
         currentFirebaseSession = null
+        clearRegisteredSessionCaches()
         callback(null, null)
         return
       }
@@ -485,6 +514,7 @@ export const firebaseAuthProvider = {
         if (!profileCheck.ok) {
           await signOut(auth)
           currentFirebaseSession = null
+          clearRegisteredSessionCaches()
           callback(null, profileCheck.error)
           return
         }
@@ -492,6 +522,7 @@ export const firebaseAuthProvider = {
         callback(profileCheck.session, null)
       } catch (error) {
         currentFirebaseSession = null
+        const { mapFirestoreError } = await loadFsDeps()
         callback(null, mapFirestoreError(error, 'Unable to load user profile from Firestore.'))
       }
     })
@@ -503,6 +534,7 @@ export const firebaseAuthProvider = {
       await signOut(auth)
     }
     currentFirebaseSession = null
+    clearRegisteredSessionCaches()
     return { success: true, isSimulation: false }
   },
 }

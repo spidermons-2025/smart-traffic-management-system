@@ -6,6 +6,7 @@ import {
   formatLocalizedNumber,
   SUPPORTED_LANGUAGES,
   translateKey,
+  translateUiLabel,
 } from '../i18n/translations'
 
 export function useLanguage() {
@@ -16,6 +17,7 @@ export function useLanguage() {
     setLanguage: () => {},
     languages: SUPPORTED_LANGUAGES,
     t: (key, fallback) => translateKey('en', key, fallback),
+    tLabel: (englishLabel) => translateUiLabel('en', englishLabel),
     formatNumber: (n) => formatLocalizedNumber(n, 'en'),
     formatCurrency: (n) => formatLocalizedCurrency(n, 'en'),
     formatDate: (d) => formatLocalizedDate(d, 'en'),

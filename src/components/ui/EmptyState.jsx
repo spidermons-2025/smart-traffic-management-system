@@ -1,5 +1,6 @@
 import { Inbox } from 'lucide-react'
 import { cn } from '../../utils/cn'
+import { useLanguage } from '../../context/useLanguage'
 
 /**
  * Standardized empty state display for tables, feeds, and dashboard modules.
@@ -11,6 +12,7 @@ export function EmptyState({
   action,
   className,
 }) {
+  const { tLabel } = useLanguage()
   return (
     <div
       className={cn(
@@ -21,9 +23,11 @@ export function EmptyState({
       <div className="clay-inset mx-auto flex h-12 w-12 items-center justify-center text-[#64748B]">
         <Icon className="h-5 w-5" aria-hidden="true" />
       </div>
-      <p className="text-sm font-semibold text-[#17243A]">{title}</p>
+      <p className="text-sm font-semibold text-[#17243A]">
+        {typeof title === 'string' ? tLabel(title) : title}
+      </p>
       <p className="mx-auto max-w-md text-xs leading-relaxed text-[#64748B]">
-        {description}
+        {typeof description === 'string' ? tLabel(description) : description}
       </p>
       {action && <div className="pt-2 flex justify-center">{action}</div>}
     </div>

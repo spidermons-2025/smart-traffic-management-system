@@ -59,8 +59,13 @@ import { AdaptiveSignalSimulator } from '../../components/mobility/AdaptiveSigna
 import { EmergencyCorridorPanel } from '../../components/mobility/EmergencyCorridorPanel'
 import { IncidentManagementPanel } from '../../components/mobility/IncidentManagementPanel'
 import { JunctionManagementPanel } from '../../components/mobility/JunctionManagementPanel'
-import { LiveTrafficMap } from '../../components/mobility/LiveTrafficMap'
 import { SectionErrorBoundary } from '../../components/common/SectionErrorBoundary'
+
+const LiveTrafficMap = lazy(() =>
+  import('../../components/mobility/LiveTrafficMap').then((m) => ({
+    default: m.LiveTrafficMap,
+  }))
+)
 import { useToast } from '../../context/useToast'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
@@ -2580,6 +2585,8 @@ export function AdminDashboardPage() {
         {/* Road Safety Hotspots */}
         <HotspotsPanel
           hotspots={analyticsData?.hotspots}
+          incidents={incidentsList}
+          junctions={junctionsList}
           onSelectLocation={(locName) =>
             openViolationsDrillDown(
               `Location: ${locName}`,
@@ -2772,14 +2779,22 @@ export function AdminDashboardPage() {
           </Suspense>
         )}
         {activeSection === 'traffic-map' && (
-          <LiveTrafficMap
-            junctions={junctionsList}
-            incidents={incidentsList}
-            emergencies={emergenciesList}
-            violations={allViolationsList}
-            onOpenJunctions={() => navigate('/dashboard/admin/junctions')}
-            onOpenIncidents={() => navigate('/dashboard/admin/incidents')}
-          />
+          <Suspense
+            fallback={
+              <div className="clay-card p-10 text-center text-xs text-slate-500">
+                Loading Interactive Live Traffic Map...
+              </div>
+            }
+          >
+            <LiveTrafficMap
+              junctions={junctionsList}
+              incidents={incidentsList}
+              emergencies={emergenciesList}
+              violations={allViolationsList}
+              onOpenJunctions={() => navigate('/dashboard/admin/junctions')}
+              onOpenIncidents={() => navigate('/dashboard/admin/incidents')}
+            />
+          </Suspense>
         )}
         {activeSection === 'junctions' && (
           <JunctionManagementPanel

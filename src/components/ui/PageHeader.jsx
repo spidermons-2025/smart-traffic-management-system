@@ -1,4 +1,5 @@
 import { cn } from '../../utils/cn'
+import { useLanguage } from '../../context/useLanguage'
 
 /**
  * Standardized workspace page header with eyebrow badge, clear title hierarchy,
@@ -12,6 +13,7 @@ export function PageHeader({
   actions,
   className,
 }) {
+  const { tLabel } = useLanguage()
   return (
     <div
       className={cn(
@@ -24,18 +26,18 @@ export function PageHeader({
           <div className="flex flex-wrap items-center gap-2">
             {eyebrow && (
               <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                {eyebrow}
+                {typeof eyebrow === 'string' ? tLabel(eyebrow) : eyebrow}
               </span>
             )}
             {badges}
           </div>
         )}
         <h1 className="text-xl font-semibold tracking-tight text-[#101B2D] sm:text-2xl">
-          {title}
+          {typeof title === 'string' ? tLabel(title) : title}
         </h1>
         {description && (
           <p className="max-w-3xl text-xs sm:text-sm leading-relaxed text-[#64748B]">
-            {description}
+            {typeof description === 'string' ? tLabel(description) : description}
           </p>
         )}
       </div>

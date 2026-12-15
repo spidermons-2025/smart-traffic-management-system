@@ -34,11 +34,14 @@ import {
 import {
   getAuthorizedQuickActions,
   filterScopedSearchResults,
+  clearGlobalSearchCache,
 } from '../src/services/globalSearchService.js'
 
 import {
   SUPPORTED_LANGUAGES,
+  LABEL_TRANSLATIONS,
   translateKey,
+  translateUiLabel,
   formatLocalizedNumber,
   formatLocalizedCurrency,
   formatLocalizedDate,
@@ -48,6 +51,19 @@ import {
   validateEvidenceFile,
   computeEvidenceRetentionStatus,
 } from '../src/services/evidenceStorageService.js'
+
+import {
+  escapeHtml,
+  isValidCoordinatePair,
+  getMarkerStatusAppearance,
+  buildFirestoreMapPoints,
+  buildMarkerPopupHtml,
+} from '../src/utils/mapplsHelpers.js'
+
+import {
+  normalizePlateRecognizerResponse,
+  forwardToPlateRecognizer,
+} from '../api/_anprProxy.js'
 
 // =========================================================================
 // 1. Intelligent Incident Dispatch & Escalation Engine
@@ -373,6 +389,8 @@ test('globalSearchService scopes quick actions and search results strictly by ro
 
   const adminResults = filterScopedSearchResults(dataset, 'Atif', 'admin')
   assert.equal(adminResults.groups.some((g) => g.key === 'officers'), true)
+
+  assert.doesNotThrow(() => clearGlobalSearchCache())
 })
 
 // =========================================================================
@@ -392,6 +410,37 @@ test('translations support en, bn, hi and localized formatting without altering 
   assert.ok(formatLocalizedNumber(12500, 'en').includes('12,500'))
   assert.ok(formatLocalizedCurrency(1500, 'en').includes('1,500'))
   assert.ok(formatLocalizedDate('2026-12-15', 'en').includes('2026'))
+
+  // UI label dictionary translates navigation/form/error labels in bn & hi
+  const requiredKeys = [
+    'Command Center',
+    'My Vehicles',
+    'Sign Out',
+    'Permission Denied',
+    'Submission Failed',
+    'Incident Category *',
+  ]
+  for (const label of requiredKeys) {
+    assert.ok(LABEL_TRANSLATIONS.bn[label], `Missing bn translation for ${label}`)
+    assert.ok(LABEL_TRANSLATIONS.hi[label], `Missing hi translation for ${label}`)
+    assert.notEqual(translateUiLabel('bn', label), label)
+    assert.notEqual(translateUiLabel('hi', label), label)
+  }
+
+  // Canonical Firestore DB statuses must remain untranslated when passed through translateUiLabel
+  const canonicalStatuses = [
+    'Verified',
+    'Pending Verification',
+    'Pending Payment',
+    'Approved',
+    'Submitted',
+    'Under Review',
+    'Resolved',
+  ]
+  for (const status of canonicalStatuses) {
+    assert.equal(translateUiLabel('bn', status), status)
+    assert.equal(translateUiLabel('hi', status), status)
+  }
 })
 
 // =========================================================================
@@ -412,4 +461,120 @@ test('validateEvidenceFile blocks citizens, disallowed MIME/extensions, and over
   const retention = computeEvidenceRetentionStatus({ createdAt: '2026-12-15' }, 365)
   assert.equal(retention.status, 'Active Retention')
   assert.ok(retention.daysRemaining > 0)
+})
+
+// =========================================================================
+// 9. Mappls Hotspot Helpers & XSS-Safe Marker Generation
+// =========================================================================
+
+test('buildFirestoreMapPoints maps valid Firestore coordinates, skips invalid ones, and escapes popups', () => {
+  assert.equal(isValidCoordinatePair(22.5535, 88.3527), true)
+  assert.equal(isValidCoordinatePair(0, 0), false)
+  assert.equal(isValidCoordinatePair(null, 88.3), false)
+  assert.equal(isValidCoordinatePair(95, 88.3), false)
+
+  const dataset = buildFirestoreMapPoints({
+    incidents: [
+      {
+        incidentId: 'INC-1',
+        category: 'Traffic Congestion',
+        location: '<script>alert(1)</script> Crossing',
+        description: 'Signal blockage',
+        status: 'Submitted',
+        latitude: 22.5535,
+        longitude: 88.3527,
+        createdAt: '2026-12-15 10:00',
+      },
+      {
+        incidentId: 'INC-NO-COORDS',
+        category: 'Road Damage',
+        location: 'Salt Lake',
+        status: 'Submitted',
+        latitude: null,
+        longitude: null,
+      },
+    ],
+    hotspotPoints: [
+      {
+        location: 'Park Street',
+        totalViolations: 6,
+        topCategory: 'Signal Jumping',
+        pendingCount: 2,
+        approvedCount: 4,
+        latitude: 22.554,
+        longitude: 88.353,
+      },
+    ],
+  })
+
+  assert.equal(dataset.counts.incident, 1)
+  assert.equal(dataset.counts.hotspot, 1)
+  assert.equal(dataset.unmappedIncidentsCount, 1)
+  assert.equal(getMarkerStatusAppearance('Submitted').color, '#D97706')
+  assert.equal(getMarkerStatusAppearance('Resolved').color, '#059669')
+
+  const popup = buildMarkerPopupHtml(dataset.markers[0])
+  assert.ok(!popup.includes('<script>'))
+  assert.ok(popup.includes(escapeHtml('<script>alert(1)</script> Crossing')))
+})
+
+// =========================================================================
+// 10. Plate Recognizer Proxy Normalization & Validation
+// =========================================================================
+
+test('Plate Recognizer proxy validates files/tokens and normalizes Snapshot API payloads', async () => {
+  const missingToken = await forwardToPlateRecognizer({
+    fileBuffer: Buffer.from('abc'),
+    fileName: 'car.jpg',
+    mimeType: 'image/jpeg',
+    apiToken: '',
+  })
+  assert.equal(missingToken.status, 503)
+  assert.equal(missingToken.body.code, 'ANPR_NOT_CONFIGURED')
+
+  const badMime = await forwardToPlateRecognizer({
+    fileBuffer: Buffer.from('abc'),
+    fileName: 'doc.pdf',
+    mimeType: 'application/pdf',
+    apiToken: 'test-token',
+  })
+  assert.equal(badMime.status, 415)
+
+  const parsed = normalizePlateRecognizerResponse({
+    processing_time: 52.4,
+    results: [
+      {
+        plate: 'wb02ab1234',
+        score: 0.94,
+        dscore: 0.96,
+        region: { code: 'in', score: 0.89 },
+        candidates: [
+          { plate: 'wb02ab1234', score: 0.94 },
+          { plate: 'wb02ab123b', score: 0.72 },
+        ],
+        vehicle: {
+          type: 'Sedan',
+          score: 0.9,
+          props: {
+            make_model: [{ make: 'hyundai', model: 'i20', score: 0.88 }],
+            color: [{ color: 'white', score: 0.91 }],
+            orientation: [{ orientation: 'front', score: 0.93 }],
+          },
+        },
+      },
+    ],
+  })
+
+  assert.equal(parsed.success, true)
+  assert.equal(parsed.plate, 'WB02AB1234')
+  assert.equal(parsed.confidence, 0.94)
+  assert.equal(parsed.region.code, 'IN')
+  assert.equal(parsed.vehicle.make, 'hyundai')
+  assert.equal(parsed.vehicle.model, 'i20')
+  assert.equal(parsed.vehicle.color, 'white')
+  assert.equal(parsed.candidates.length, 2)
+
+  const empty = normalizePlateRecognizerResponse({ results: [] })
+  assert.equal(empty.success, false)
+  assert.equal(empty.code, 'NO_PLATE_DETECTED')
 })

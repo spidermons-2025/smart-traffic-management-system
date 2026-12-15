@@ -6,6 +6,7 @@ import {
   IndianRupee,
 } from 'lucide-react'
 import { formatInr } from '../../utils/formatters'
+import { useLanguage } from '../../context/useLanguage'
 import { DataTable } from '../dashboard/DataTable'
 import { StatCard } from '../dashboard/StatCard'
 import { StatusBadge } from '../dashboard/StatusBadge'
@@ -30,6 +31,7 @@ export function CitizenOverviewSection({
   onPayChallan,
   onMarkRead,
 }) {
+  const { tLabel, formatCurrency, formatNumber } = useLanguage()
   if (!citizenData && loading) return <DataTable loading rows={[]} />
   if (error || !citizenData) {
     return (
@@ -203,7 +205,7 @@ export function CitizenOverviewSection({
                       size="sm"
                       onClick={() => onPayChallan(c)}
                     >
-                      Pay Demo
+                      {tLabel('Pay Now')}
                     </Button>
                   ) : (
                     <Button
@@ -211,7 +213,7 @@ export function CitizenOverviewSection({
                       size="sm"
                       onClick={() => onSelectChallan(c)}
                     >
-                      View
+                      {tLabel('View')}
                     </Button>
                   ),
               },
@@ -222,14 +224,14 @@ export function CitizenOverviewSection({
         <div className="xl:col-span-4 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-[#101B2D]">
-              Registered Vehicles
+              {tLabel('Registered Vehicles')}
             </h2>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => onNavigate('/dashboard/citizen/vehicles')}
             >
-              Manage
+              {tLabel('Manage My Vehicles')}
             </Button>
           </div>
 
@@ -262,7 +264,7 @@ export function CitizenOverviewSection({
                     <Badge
                       variant={vehicle.pendingChallans > 0 ? 'amber' : 'emerald'}
                     >
-                      {vehicle.pendingChallans || 0} Pending Challans
+                      {formatNumber(vehicle.pendingChallans || 0)} {tLabel('Pending Challans')}
                     </Badge>
                   </div>
                 </div>
@@ -277,14 +279,14 @@ export function CitizenOverviewSection({
         <div className="lg:col-span-6 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-[#101B2D]">
-              Recent Payment Records
+              {tLabel('Recent Payment Activity')}
             </h2>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => onNavigate('/dashboard/citizen/payments')}
             >
-              Full Ledger
+              {tLabel('Full Ledger')}
             </Button>
           </div>
           <DataTable
@@ -315,7 +317,7 @@ export function CitizenOverviewSection({
               {
                 key: 'amount',
                 label: 'Amount',
-                render: (p) => <span className="font-semibold">{formatInr(p.amount)}</span>,
+                render: (p) => <span className="font-semibold">{formatCurrency(p.amount)}</span>,
               },
               {
                 key: 'paymentStatus',
@@ -329,20 +331,20 @@ export function CitizenOverviewSection({
         <div className="lg:col-span-6 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-[#101B2D]">
-              Recent Activity &amp; Alerts
+              {tLabel('Recent Activity & Alerts')}
             </h2>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => onNavigate('/dashboard/citizen/notifications')}
             >
-              All Alerts
+              {tLabel('All Alerts')}
             </Button>
           </div>
           <div className="rounded-xl border border-[#E2E8F0] bg-white divide-y divide-[#E2E8F0]">
             {notifications.length === 0 ? (
               <p className="p-6 text-center text-xs text-[#64748B]">
-                No notifications for your account.
+                {tLabel('No notifications for this account.')}
               </p>
             ) : (
               notifications.slice(0, 4).map((notif) => (
@@ -364,7 +366,7 @@ export function CitizenOverviewSection({
                       size="sm"
                       onClick={() => onMarkRead(notif.id)}
                     >
-                      Mark Read
+                      {tLabel('Mark Read')}
                     </Button>
                   )}
                 </div>

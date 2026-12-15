@@ -1,5 +1,6 @@
 import { AlertCircle, RefreshCw } from 'lucide-react'
 import { cn } from '../../utils/cn'
+import { useLanguage } from '../../context/useLanguage'
 import { Button } from './Button'
 
 /**
@@ -11,6 +12,7 @@ export function ErrorState({
   onRetry,
   className,
 }) {
+  const { tLabel } = useLanguage()
   return (
     <div
       role="alert"
@@ -23,16 +25,18 @@ export function ErrorState({
         <AlertCircle className="h-5 w-5" aria-hidden="true" />
       </div>
       <div className="space-y-1">
-        <p className="text-sm font-semibold text-red-900">{title}</p>
+        <p className="text-sm font-semibold text-red-900">
+          {typeof title === 'string' ? tLabel(title) : title}
+        </p>
         <p className="mx-auto max-w-lg text-xs leading-relaxed text-red-800">
-          {message}
+          {typeof message === 'string' ? tLabel(message) : message}
         </p>
       </div>
       {onRetry && (
         <div>
           <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Retry
+            {tLabel('Retry')}
           </Button>
         </div>
       )}

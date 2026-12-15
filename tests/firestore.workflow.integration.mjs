@@ -958,6 +958,140 @@ async function runFullWorkflowIntegrationSuite() {
   )
   assert.equal((await fsRequest('GET', `publicNotices/${pubId}`, null)).status, 200)
 
+  // 8b. SmartTraffic 3.0 Incident Conflict-of-Interest & Role-Assignment Guards:
+  // Officer OFF1 reports INC-COI-1 -> Admin CANNOT assign INC-COI-1 back to OFF1 (403)
+  // Admin CANNOT assign to Citizen CIT1 (403), Officer/Citizen CANNOT assign (403),
+  // Admin assigns to independent OFF2 (200), reporter OFF1 CANNOT resolve (403), OFF2 resolves (200)
+  const incCoiId = 'INC-COI-1'
+  assert.equal(
+    (
+      await fsRequest('PATCH', `users/citizen/incidents/${incCoiId}`, tokOff1, {
+        fields: toFsFields({
+          incidentId: incCoiId,
+          reporterId: OFF1,
+          reporterRole: 'office',
+          reporterName: 'Atif',
+          category: 'Road Blockage',
+          severity: 'High',
+          location: 'Esplanade West Corridor',
+          latitude: 22.5675,
+          longitude: 88.3511,
+          description: 'Fallen crane blocking two lanes near central bus terminus.',
+          evidenceHash: '',
+          evidenceFileName: '',
+          status: 'Submitted',
+          assignedOfficerId: null,
+          assignedOfficerName: '',
+          resolutionNotes: '',
+          isPublicAdvisory: false,
+          createdAt: TS,
+          updatedAt: TS,
+        }),
+      })
+    ).status,
+    200
+  )
+  // Reporter self-assignment blocked (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/incidents/${incCoiId}?updateMask.fieldPaths=assignedOfficerId&updateMask.fieldPaths=assignedOfficerName&updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`,
+        tokAdmin,
+        {
+          fields: toFsFields({
+            assignedOfficerId: OFF1,
+            assignedOfficerName: 'Atif',
+            status: 'Assigned',
+            updatedAt: TS,
+          }),
+        }
+      )
+    ).status,
+    403
+  )
+  // Assigning to non-officer Citizen CIT1 blocked (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/incidents/${incCoiId}?updateMask.fieldPaths=assignedOfficerId&updateMask.fieldPaths=assignedOfficerName&updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`,
+        tokAdmin,
+        {
+          fields: toFsFields({
+            assignedOfficerId: CIT1,
+            assignedOfficerName: 'Saad',
+            status: 'Assigned',
+            updatedAt: TS,
+          }),
+        }
+      )
+    ).status,
+    403
+  )
+  // Unauthorized Officer OFF2 cannot assign incidents (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/incidents/${incCoiId}?updateMask.fieldPaths=assignedOfficerId&updateMask.fieldPaths=assignedOfficerName&updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`,
+        tokOff2,
+        {
+          fields: toFsFields({
+            assignedOfficerId: OFF2,
+            assignedOfficerName: 'Prince',
+            status: 'Assigned',
+            updatedAt: TS,
+          }),
+        }
+      )
+    ).status,
+    403
+  )
+  // Admin assigns OFF1's incident to independent OFF2 -> 200
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/incidents/${incCoiId}?updateMask.fieldPaths=assignedOfficerId&updateMask.fieldPaths=assignedOfficerName&updateMask.fieldPaths=status&updateMask.fieldPaths=updatedAt`,
+        tokAdmin,
+        {
+          fields: toFsFields({
+            assignedOfficerId: OFF2,
+            assignedOfficerName: 'Prince',
+            status: 'Assigned',
+            updatedAt: TS,
+          }),
+        }
+      )
+    ).status,
+    200
+  )
+  // Reporter OFF1 cannot resolve INC-COI-1 assigned to OFF2 (403)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/incidents/${incCoiId}?updateMask.fieldPaths=status&updateMask.fieldPaths=resolutionNotes&updateMask.fieldPaths=updatedAt`,
+        tokOff1,
+        { fields: toFsFields({ status: 'Resolved', resolutionNotes: 'Self check', updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+  // Assigned OFF2 resolves cleanly (200)
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/incidents/${incCoiId}?updateMask.fieldPaths=status&updateMask.fieldPaths=resolutionNotes&updateMask.fieldPaths=updatedAt`,
+        tokOff2,
+        { fields: toFsFields({ status: 'Resolved', resolutionNotes: 'Road cleared safely.', updatedAt: TS }) }
+      )
+    ).status,
+    200
+  )
+
   // 9. Stage 4: Digital Evidence Vault (Officer logs SHA-256 -> Citizen denied read)
   const evdId = 'EVD-QA-1'
   const sha256Sample = 'a'.repeat(64)

@@ -1,4 +1,5 @@
 import { cn } from '../../utils/cn'
+import { useLanguage } from '../../context/useLanguage'
 
 const ACCENT_MAP = {
   navy: 'bg-[#101B2D] text-white',
@@ -20,6 +21,7 @@ export function StatCard({
   onClick,
   className,
 }) {
+  const { tLabel } = useLanguage()
   const interactive = typeof onClick === 'function'
   const Component = interactive ? 'button' : 'div'
 
@@ -38,7 +40,7 @@ export function StatCard({
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] leading-snug">
-            {label}
+            {typeof label === 'string' ? tLabel(label) : label}
           </p>
           <p className="text-2xl font-bold tracking-tight text-[#101B2D]">
             {value}
@@ -56,7 +58,9 @@ export function StatCard({
         )}
       </div>
       {subtext && (
-        <p className="mt-2.5 text-xs leading-relaxed text-[#64748B]">{subtext}</p>
+        <p className="mt-2.5 text-xs leading-relaxed text-[#64748B]">
+          {typeof subtext === 'string' ? tLabel(subtext) : subtext}
+        </p>
       )}
     </Component>
   )

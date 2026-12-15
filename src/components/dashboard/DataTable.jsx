@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { cn } from '../../utils/cn'
+import { useLanguage } from '../../context/useLanguage'
 import { EmptyState } from '../ui/EmptyState'
 import { ErrorState } from '../ui/ErrorState'
 import { PaginationControls } from '../ui/PaginationControls'
@@ -43,6 +44,7 @@ export function DataTable({
   onRowClick,
   className,
 }) {
+  const { tLabel } = useLanguage()
   const [page, setPage] = useState(1)
   const [sortState, setSortState] = useState({ key: null, direction: 'asc' })
 
@@ -149,7 +151,9 @@ export function DataTable({
                         onClick={() => handleSortClick(col.key)}
                         className="inline-flex items-center gap-1.5 rounded px-1 -mx-1 py-0.5 hover:text-[#101B2D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#101B2D] cursor-pointer transition-colors"
                       >
-                        <span>{col.label}</span>
+                        <span>
+                          {typeof col.label === 'string' ? tLabel(col.label) : col.label}
+                        </span>
                         {isSorted ? (
                           sortState.direction === 'asc' ? (
                             <ArrowUp className="h-3 w-3 text-[#101B2D]" aria-hidden="true" />
@@ -164,7 +168,7 @@ export function DataTable({
                         )}
                       </button>
                     ) : (
-                      col.label
+                      typeof col.label === 'string' ? tLabel(col.label) : col.label
                     )}
                   </th>
                 )

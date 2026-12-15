@@ -58,6 +58,7 @@ import {
   validateViolationTypeForm,
 } from '../../../utils/validation.js'
 import { evidenceStorageService } from '../../evidenceStorageService.js'
+import { registerSessionCacheClearer } from '../../sessionCacheRegistry.js'
 import { SERVICE_CONFIG } from '../../serviceConfig.js'
 
 const COLS = SERVICE_CONFIG.COLLECTION_NAMES
@@ -80,6 +81,12 @@ function setCached(key, data) {
   sessionCache.set(key, { at: Date.now(), data })
   return data
 }
+
+export function clearDashboardSessionCache() {
+  sessionCache.clear()
+}
+
+registerSessionCacheClearer(clearDashboardSessionCache)
 
 function invalidateCache(prefix = '') {
   if (!prefix) {
