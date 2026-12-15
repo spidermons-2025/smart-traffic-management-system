@@ -1,4 +1,4 @@
-import { Readable } from 'node:stream'
+import { verifyAnprStaffToken } from './_firebaseAdmin.js'
 
 export const PLATE_RECOGNIZER_URL = 'https://api.platerecognizer.com/v1/plate-reader/'
 export const MAX_ANPR_IMAGE_BYTES = 3 * 1024 * 1024 // 3 MB safe limit for Vercel + Snapshot API
@@ -217,52 +217,67 @@ function sendJson(res, statusCode, payload) {
 
 async function readUploadFromRequest(req) {
   const contentType = String(req.headers?.['content-type'] || '').toLowerCase()
+  const isMultipart = contentType.includes('multipart/form-data')
+  const isJson = contentType.includes('application/json')
+  if (!isMultipart && !isJson) {
+    return { error: 'Unsupported Content-Type. Send multipart/form-data with field "upload".' }
+  }
 
-  if (contentType.includes('multipart/form-data')) {
+  // Reject oversized bodies before parsing multipart data into memory.
+  const maxRequestBytes = isMultipart
+    ? MAX_ANPR_IMAGE_BYTES + 256 * 1024
+    : Math.ceil(MAX_ANPR_IMAGE_BYTES * 1.5)
+  const declaredLength = Number(req.headers?.['content-length'] || 0)
+  if (declaredLength > maxRequestBytes) {
+    return { error: 'Upload request exceeds the allowed size limit.', status: 413 }
+  }
+
+  const chunks = []
+  let total = 0
+  for await (const chunk of req) {
+    total += chunk.length
+    if (total > maxRequestBytes) {
+      return { error: 'Upload request exceeds the allowed size limit.', status: 413 }
+    }
+    chunks.push(Buffer.from(chunk))
+  }
+  const rawBody = Buffer.concat(chunks)
+
+  if (isMultipart) {
     const webReq = new Request('http://localhost/api/anpr-scan', {
-      method: req.method,
-      headers: req.headers,
-      body: Readable.toWeb(req),
-      duplex: 'half',
+      method: 'POST',
+      headers: { 'content-type': req.headers['content-type'] },
+      body: rawBody,
     })
     const form = await webReq.formData()
     const file = form.get('upload') || form.get('image')
     if (!file || typeof file.arrayBuffer !== 'function') {
       return { error: 'Missing image file in multipart form field "upload".' }
     }
-    const ab = await file.arrayBuffer()
+    if (file.size > MAX_ANPR_IMAGE_BYTES) {
+      return { error: 'Uploaded image exceeds the 3 MB ANPR snapshot limit.', status: 413 }
+    }
     return {
-      fileBuffer: Buffer.from(ab),
+      fileBuffer: Buffer.from(await file.arrayBuffer()),
       fileName: file.name || 'vehicle-plate.jpg',
       mimeType: file.type || 'image/jpeg',
       regions: String(form.get('regions') || ''),
     }
   }
 
-  if (contentType.includes('application/json')) {
-    const chunks = []
-    let total = 0
-    for await (const chunk of req) {
-      total += chunk.length
-      if (total > MAX_ANPR_IMAGE_BYTES * 1.5) {
-        return { error: 'JSON upload payload too large (max 3 MB binary image).' }
-      }
-      chunks.push(chunk)
-    }
-    const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
-    const rawB64 = String(parsed.imageBase64 || '').replace(/^data:[^;]+;base64,/, '')
-    if (!rawB64) {
-      return { error: 'Missing image payload in request.' }
-    }
-    return {
-      fileBuffer: Buffer.from(rawB64, 'base64'),
-      fileName: parsed.fileName || 'vehicle-plate.jpg',
-      mimeType: parsed.mimeType || 'image/jpeg',
-      regions: parsed.regions || '',
-    }
+  const parsed = JSON.parse(rawBody.toString('utf8') || '{}')
+  const rawB64 = String(parsed.imageBase64 || '').replace(/^data:[^;]+;base64,/, '')
+  if (!rawB64) return { error: 'Missing image payload in request.' }
+  const fileBuffer = Buffer.from(rawB64, 'base64')
+  if (fileBuffer.byteLength > MAX_ANPR_IMAGE_BYTES) {
+    return { error: 'Uploaded image exceeds the 3 MB ANPR snapshot limit.', status: 413 }
   }
-
-  return { error: 'Unsupported Content-Type. Send multipart/form-data with field "upload".' }
+  return {
+    fileBuffer,
+    fileName: parsed.fileName || 'vehicle-plate.jpg',
+    mimeType: parsed.mimeType || 'image/jpeg',
+    regions: parsed.regions || '',
+  }
 }
 
 /**
@@ -283,12 +298,29 @@ export async function handleAnprHttpRequest(req, res, apiToken) {
     })
   }
 
+  const authHeader = String(req.headers?.authorization || '')
+  const bearerToken = authHeader.match(/^Bearer\\s+(.+)$/i)?.[1]?.trim() || ''
+  const authorization = await verifyAnprStaffToken(bearerToken)
+  if (!authorization.authorized) {
+    const status = authorization.status
+    return sendJson(res, status, {
+      success: false,
+      code: status === 503 ? 'AUTH_NOT_CONFIGURED' : 'UNAUTHORIZED',
+      error:
+        status === 503
+          ? 'ANPR authentication is temporarily unavailable. Contact the system administrator.'
+          : status === 403
+            ? 'Only active traffic officers and administrators can use ANPR.'
+            : 'Sign in with an authorized staff account to use ANPR.',
+    })
+  }
+
   try {
     const extracted = await readUploadFromRequest(req)
     if (extracted.error) {
-      return sendJson(res, 400, {
+      return sendJson(res, extracted.status || 400, {
         success: false,
-        code: 'INVALID_REQUEST',
+        code: extracted.status === 413 ? 'FILE_TOO_LARGE' : 'INVALID_REQUEST',
         error: extracted.error,
       })
     }
@@ -302,7 +334,7 @@ export async function handleAnprHttpRequest(req, res, apiToken) {
     return sendJson(res, 500, {
       success: false,
       code: 'ANPR_PROXY_ERROR',
-      error: `ANPR proxy failed cleanly: ${err?.message || 'Unexpected server error'}.`,
+      error: 'ANPR service could not process this request. Please try again.',
     })
   }
 }
