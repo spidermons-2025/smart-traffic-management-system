@@ -25,6 +25,7 @@ import {
   requestBrowserNotificationPermission,
   showForegroundBrowserNotification,
 } from '../../services/browserPushService';
+import { toEpochMs } from '../../services/emergencyTrackingEngine';
 
 const PRIORITY_BADGE_MAP = {
   Critical: 'bg-red-100 text-red-700 border-red-200',
@@ -43,7 +44,7 @@ export default function PersistentNotificationCenter({
   compact = false,
 }) {
   const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(userId));
   const [error, setError] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [priorityFilter, setPriorityFilter] = useState('ALL');
@@ -60,16 +61,31 @@ export default function PersistentNotificationCenter({
 
   const initialLoadRef = useRef(true);
   const seenIdsRef = useRef(new Set());
+  const playbackConfigRef = useRef({
+    enableSoundControls,
+    soundEnabled,
+    soundUnlocked,
+    volume,
+    browserPermission,
+    onNavigate,
+  });
+
+  useEffect(() => {
+    playbackConfigRef.current = {
+      enableSoundControls,
+      soundEnabled,
+      soundUnlocked,
+      volume,
+      browserPermission,
+      onNavigate,
+    };
+  }, [enableSoundControls, soundEnabled, soundUnlocked, volume, browserPermission, onNavigate]);
 
   useEffect(() => {
     if (!userId) {
-      setNotifications([]);
-      setLoading(false);
       return () => {};
     }
 
-    setLoading(true);
-    setError('');
     initialLoadRef.current = true;
     seenIdsRef.current = new Set();
 
@@ -78,6 +94,7 @@ export default function PersistentNotificationCenter({
       (items) => {
         setNotifications(items);
         setLoading(false);
+        setError('');
 
         if (initialLoadRef.current) {
           items.forEach((n) => seenIdsRef.current.add(n.id));
@@ -85,29 +102,31 @@ export default function PersistentNotificationCenter({
           return;
         }
 
+        const cfg = playbackConfigRef.current;
+
         // Handle newly arrived notifications in real time
         items.forEach((item) => {
           if (seenIdsRef.current.has(item.id)) return;
           seenIdsRef.current.add(item.id);
 
           if (!item.read && !item.acknowledged) {
-            if (enableSoundControls && soundEnabled && soundUnlocked) {
+            if (cfg.enableSoundControls && cfg.soundEnabled && cfg.soundUnlocked) {
               playEmergencyTone({
                 alertId: item.id,
                 priority: item.priority || 'Normal',
                 notificationType: item.notificationType || '',
-                soundEnabled,
-                volume,
+                soundEnabled: cfg.soundEnabled,
+                volume: cfg.volume,
               });
             }
 
-            if (browserPermission === 'granted') {
+            if (cfg.browserPermission === 'granted') {
               showForegroundBrowserNotification({
                 notificationId: item.id,
                 title: item.title || 'SmartTraffic Alert',
                 message: item.message || '',
                 targetPath: item.targetPath || '',
-                onNavigate,
+                onNavigate: cfg.onNavigate,
               });
             }
           }
@@ -122,7 +141,7 @@ export default function PersistentNotificationCenter({
     return () => {
       if (typeof unsubscribe === 'function') unsubscribe();
     };
-  }, [userId, enableSoundControls, soundEnabled, soundUnlocked, volume, browserPermission, onNavigate]);
+  }, [userId]);
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
@@ -402,7 +421,12 @@ export default function PersistentNotificationCenter({
                         </span>
                       )}
                       {item.createdAt && (
-                        <span>{new Date(item.createdAt).toLocaleString()}</span>
+                        <span>
+                          {(() => {
+                            const ms = toEpochMs(item.createdAt);
+                            return ms ? new Date(ms).toLocaleString() : 'Just now';
+                          })()}
+                        </span>
                       )}
                     </div>
                   </div>

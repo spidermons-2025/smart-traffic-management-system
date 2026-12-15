@@ -1,26 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore'
+import { DEFAULT_ESCALATION_POLICY } from '../src/constants/emergencyConstants.js'
 
-export const DEFAULT_ESCALATION_POLICY = {
-  policyId: 'default',
-  enabled: true,
-  l1ReminderMinutes: 10,
-  l2SupervisorMinutes: 20,
-  l3AdminMinutes: 35,
-  l4ReassignMinutes: 50,
-  assignmentAcceptanceTimeoutMinutes: 15,
-  criticalMultiplier: 0.5,
-  enabledLevels: {
-    L1: true,
-    L2: true,
-    L3: true,
-    L4: true,
-  },
-  soundPolicy: {
-    criticalEnabled: true,
-    highEnabled: true,
-    assignmentOfferEnabled: true,
-  },
-}
+export { DEFAULT_ESCALATION_POLICY }
 
 /**
  * Pure deterministic escalation evaluator.

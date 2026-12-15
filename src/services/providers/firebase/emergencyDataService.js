@@ -2554,8 +2554,8 @@ export const emergencyDataService = {
     return onSnapshot(
       query(
         getEmergencyReportsCollection(db),
-        where('reporterId', '==', citizenUid),
-        orderBy('createdAt', 'desc'),
+        where('citizenId', '==', citizenUid),
+        orderBy('submittedAt', 'desc'),
         limit(50)
       ),
       async (snap) => {

@@ -11,7 +11,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore'
-import { DEFAULT_ESCALATION_POLICY } from '../../api/_escalationProcessor.js'
+import { DEFAULT_ESCALATION_POLICY } from '../constants/emergencyConstants.js'
 import { hasPermission } from '../constants/rbacConstants.js'
 import { getFirebaseAuth } from '../firebase/firebaseAuth.js'
 import {

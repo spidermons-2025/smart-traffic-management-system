@@ -1,5 +1,6 @@
 import { Component } from 'react'
-import { AlertTriangle, Home, RotateCcw } from 'lucide-react'
+import { AlertTriangle, Home, LogOut, RotateCcw } from 'lucide-react'
+import { authService } from '../../services/authService'
 
 /**
  * Application-level React Error Boundary.
@@ -33,6 +34,17 @@ export class AppErrorBoundary extends Component {
       return
     }
     this.setState({ hasError: false, isChunkError: false })
+  }
+
+  handleSignOut = async () => {
+    try {
+      await authService.logout()
+    } catch {
+      // Ignore sign-out errors during recovery
+    }
+    if (typeof window !== 'undefined') {
+      window.location.href = '/login'
+    }
   }
 
   render() {
@@ -74,6 +86,14 @@ export class AppErrorBoundary extends Component {
                 <Home className="h-4 w-4" aria-hidden="true" />
                 Return to Home
               </a>
+              <button
+                type="button"
+                onClick={this.handleSignOut}
+                className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700 hover:bg-red-100 cursor-pointer transition-colors"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Sign Out
+              </button>
             </div>
           </div>
         </div>

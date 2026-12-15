@@ -33,7 +33,6 @@ export default function EscalationCenterPanel({
 
   useEffect(() => {
     let active = true;
-    setLoadingPolicy(true);
     emergencyNotificationService
       .getEscalationPolicy()
       .then((loaded) => {
