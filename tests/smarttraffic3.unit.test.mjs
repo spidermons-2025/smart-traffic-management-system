@@ -1271,7 +1271,22 @@ test('Mobility Expansion: appointment booking API prevents double booking (409 S
   };
 
   const fullLockDb = {
-    collection: () => ({ doc: () => ({}) }),
+    collection(name) {
+      if (name === 'roleIndex') {
+        return { doc: () => ({ get: async () => ({ exists: true, data: () => ({ role: 'citizen', profileDocId: 'profile-1' }) }) }) };
+      }
+      if (name === 'users') {
+        return {
+          doc: () => ({
+            collection: () => ({
+              doc: () => ({ get: async () => ({ exists: true, data: () => ({ uid: 'cit-1', accountStatus: 'active' }) }) }),
+            }),
+          }),
+        };
+      }
+      if (name === 'officeAppointments') return { doc: () => ({ id: 'appt-test' }) };
+      return { doc: () => ({}) };
+    },
     async runTransaction(fn) {
       await fn({
         async get() {
