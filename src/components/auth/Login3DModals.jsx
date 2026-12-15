@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, Lock, Mail, Phone, User, X } from 'lucide-react'
 import { authService } from '../../services/authService'
 import { validateEmail, validateRegistrationForm } from '../../utils/validation'
+import appIcon from '../../assets/app-icon.jpg'
 
 /**
  * Dark glassmorphic Forgot Password dialog wired to Firebase sendPasswordResetEmail.
@@ -241,13 +242,20 @@ export function CitizenRegister3DModal({ firebaseReady, onClose, onRegistered })
     >
       <div className="clay-dark-card my-auto flex w-full max-w-md flex-col gap-4 !rounded-[24px] p-6 sm:p-8">
         <header className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <h3 id="register-modal-title" className="text-[22px] font-semibold text-white">
-              Create Citizen Account
-            </h3>
-            <p className="text-[13px] leading-[18px] text-[#BBC7DE]">
-              Register your Citizen profile for vehicle verification and E-Challan portal access.
-            </p>
+          <div className="flex items-start gap-3">
+            <img
+              src={appIcon}
+              alt="SmartTraffic App Icon"
+              className="h-11 w-11 shrink-0 rounded-xl border border-[#00E5FF]/40 object-cover shadow-md"
+            />
+            <div className="space-y-1">
+              <h3 id="register-modal-title" className="text-[22px] font-semibold text-white">
+                Create Citizen Account
+              </h3>
+              <p className="text-[13px] leading-[18px] text-[#BBC7DE]">
+                Register your Citizen profile for vehicle verification and E-Challan portal access.
+              </p>
+            </div>
           </div>
           <button
             type="button"
