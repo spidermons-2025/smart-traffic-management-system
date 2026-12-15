@@ -31,6 +31,7 @@ import { CitizenOverviewSection } from '../../components/citizen/CitizenOverview
 import { CitizenEmergencyReportForm } from '../../components/emergency/CitizenEmergencyReportForm'
 import { CitizenMyEmergencyReports } from '../../components/emergency/CitizenMyEmergencyReports'
 import { CitizenEmergencyTrackingPanel } from '../../components/emergency/CitizenEmergencyTrackingPanel'
+import { CitizenMobilityHubPanel } from '../../components/citizen/CitizenMobilityHubPanel'
 import { ChallanAppealsPanel } from '../../components/challans/ChallanAppealsPanel'
 import { DemoPaymentCheckout } from '../../components/challans/DemoPaymentCheckout'
 import { DemoReceiptModal } from '../../components/challans/DemoReceiptModal'
@@ -42,6 +43,8 @@ import { StatCard } from '../../components/dashboard/StatCard'
 import { StatusBadge } from '../../components/dashboard/StatusBadge'
 import { IncidentManagementPanel } from '../../components/mobility/IncidentManagementPanel'
 import PersistentNotificationCenter from '../../components/notifications/PersistentNotificationCenter'
+import { RoadClosureManagerPanel } from '../../components/v4/RoadClosureManagerPanel'
+import { VehicleCompliancePanel } from '../../components/v4/VehicleCompliancePanel'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SectionErrorBoundary } from '../../components/common/SectionErrorBoundary'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -210,6 +213,7 @@ export function CitizenDashboardPage() {
     { label: 'Incident Reporting', to: '/dashboard/citizen/incidents', icon: AlertTriangle },
     { label: 'Complaints & Grievances', to: '/dashboard/citizen/grievances', icon: ShieldAlert },
     { label: 'Road Alerts', to: '/dashboard/citizen/road-alerts', icon: Radio },
+    { label: 'Smart Mobility Hub', to: '/dashboard/citizen/mobility-hub', icon: Car },
     { label: 'Personal Insights', to: '/dashboard/citizen/insights', icon: BarChart3 },
     {
       label: 'Notifications',
@@ -1758,8 +1762,13 @@ export function CitizenDashboardPage() {
             />
           </div>
         )}
+        {activeSection === 'mobility-hub' && (
+          <CitizenMobilityHubPanel currentUser={user} />
+        )}
         {activeSection === 'road-alerts' && (
           <div className="space-y-5">
+            <RoadClosureManagerPanel readOnly={true} />
+            <VehicleCompliancePanel />
             <PageHeader
               eyebrow="Public Safety Feed"
               title="City Road Alerts & Advisories"

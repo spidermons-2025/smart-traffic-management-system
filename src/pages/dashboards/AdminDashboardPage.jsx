@@ -61,6 +61,11 @@ import { IncidentManagementPanel } from '../../components/mobility/IncidentManag
 import { JunctionManagementPanel } from '../../components/mobility/JunctionManagementPanel'
 import EscalationCenterPanel from '../../components/mobility/EscalationCenterPanel'
 import PersistentNotificationCenter from '../../components/notifications/PersistentNotificationCenter'
+import { RoadClosureManagerPanel } from '../../components/v4/RoadClosureManagerPanel'
+import { StolenVehiclePanel } from '../../components/v4/StolenVehiclePanel'
+import { SystemHealthPanel } from '../../components/v4/SystemHealthPanel'
+import { VehicleCompliancePanel } from '../../components/v4/VehicleCompliancePanel'
+import { CityResourcePlannerPanel } from '../../components/v4/CityResourcePlannerPanel'
 import { SectionErrorBoundary } from '../../components/common/SectionErrorBoundary'
 
 const LiveTrafficMap = lazy(() =>
@@ -145,6 +150,7 @@ const ADMIN_NAV_ITEMS = [
   { sectionGroup: 'C. Emergency Management', label: 'Emergency Command Center', to: '/dashboard/admin/emergency-management', icon: Siren },
   { sectionGroup: 'Operations & Intelligence', label: 'Incident Management', to: '/dashboard/admin/incidents', icon: AlertTriangle },
   { sectionGroup: 'Operations & Intelligence', label: 'Evidence Vault', to: '/dashboard/admin/evidence', icon: FileCheck2 },
+  { sectionGroup: 'Operations & Intelligence', label: 'Operations & Health', to: '/dashboard/admin/operations', icon: Activity },
   { sectionGroup: 'Operations & Intelligence', label: 'Violation Categories', to: '/dashboard/admin/violation-types', icon: ListChecks },
   { sectionGroup: 'Operations & Intelligence', label: 'Analytics & Reports', to: '/dashboard/admin/analytics', icon: BarChart3 },
   { sectionGroup: 'Operations & Intelligence', label: 'Report Studio', to: '/dashboard/admin/reports', icon: Download },
@@ -160,6 +166,7 @@ const SECTION_TITLES = {
   'signal-simulator': 'Signal Simulator',
   emergency: 'Emergency Operations',
   'emergency-management': 'Emergency Command Center',
+  operations: 'Operations, Stolen Registry & System Health',
   incidents: 'Incident Management',
   citizens: 'Citizen Management',
   officials: 'Official Management',
@@ -2807,6 +2814,15 @@ export function AdminDashboardPage() {
         {activeSection === 'vehicles' && renderVehiclesSection()}
         {activeSection === 'violations' && renderViolationsSection()}
         {activeSection === 'violation-types' && renderViolationTypesSection()}
+        {activeSection === 'operations' && (
+          <div className="space-y-6">
+            <SystemHealthPanel />
+            <StolenVehiclePanel currentUser={user} />
+            <VehicleCompliancePanel />
+            <RoadClosureManagerPanel currentUser={user} />
+            <CityResourcePlannerPanel />
+          </div>
+        )}
         {activeSection === 'evidence' && (
           <EvidenceVaultPanel
             records={evidenceVaultList}

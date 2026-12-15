@@ -37,6 +37,9 @@ import { AnprScannerModal } from '../../components/officer/AnprScannerModal'
 import { OfflineDraftQueuePanel } from '../../components/officer/OfflineDraftQueuePanel'
 import { OfficerEmergencyAssignmentsPanel } from '../../components/officer/OfficerEmergencyAssignmentsPanel'
 import PersistentNotificationCenter from '../../components/notifications/PersistentNotificationCenter'
+import { RoadClosureManagerPanel } from '../../components/v4/RoadClosureManagerPanel'
+import { StolenVehiclePanel } from '../../components/v4/StolenVehiclePanel'
+import { VehicleCompliancePanel } from '../../components/v4/VehicleCompliancePanel'
 import { OfficerEvidenceWorkspace } from '../../components/officer/OfficerEvidenceWorkspace'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SectionErrorBoundary } from '../../components/common/SectionErrorBoundary'
@@ -85,6 +88,7 @@ const SECTION_TITLES = {
   challans: 'Issued Challans',
   incidents: 'Field Incidents',
   evidence: 'Evidence Vault',
+  operations: 'Field Ops, Stolen Vehicles & Closures',
   'offline-queue': 'Offline Field Queue',
   duties: 'Duties & Attendance',
   analytics: 'Performance Analytics',
@@ -284,6 +288,7 @@ export function OfficerDashboardPage() {
     { label: 'Issued Challans', to: '/dashboard/office/challans', icon: FileText },
     { label: 'Field Incidents', to: '/dashboard/office/incidents', icon: AlertTriangle },
     { label: 'Evidence Vault', to: '/dashboard/office/evidence', icon: FileCheck2 },
+    { label: 'Field Ops & Closures', to: '/dashboard/office/operations', icon: ShieldAlert },
     { label: 'Offline Queue', to: '/dashboard/office/offline-queue', icon: CloudOff },
     { label: canManageDeptOps ? 'Department Ops & Duties' : 'Duties & Attendance', to: '/dashboard/office/duties', icon: Clock },
     { label: 'Performance Analytics', to: '/dashboard/office/analytics', icon: BarChart3 },
@@ -2027,6 +2032,13 @@ export function OfficerDashboardPage() {
             onChanged={loadOfficerData}
             onNotify={pushToast}
           />
+        )}
+        {activeSection === 'operations' && (
+          <div className="space-y-6">
+            <StolenVehiclePanel currentUser={user} />
+            <VehicleCompliancePanel />
+            <RoadClosureManagerPanel currentUser={user} />
+          </div>
         )}
         {activeSection === 'evidence' && (
           <EvidenceVaultPanel

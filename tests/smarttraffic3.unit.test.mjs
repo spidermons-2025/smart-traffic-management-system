@@ -1068,3 +1068,230 @@ test('Public Challan Search API: handles 400, 405, 503, 200 sanitized data, empt
   );
   assert.equal(r429.statusCode, 429);
 });
+
+
+// ---------------------------------------------------------------------------
+// Version 4.0: Stolen Vehicles, Compliance, Road Closures & System Health
+// ---------------------------------------------------------------------------
+import {
+  evaluateVehicleCompliance,
+  matchStolenVehiclePlate,
+  resolveRoadClosureEffectiveStatus,
+  ROAD_CLOSURE_STATUS,
+  STOLEN_VEHICLE_STATUS,
+  validateRoadClosureInput,
+} from '../src/services/v4OperationsEngine.js';
+import { handleSystemHealthRequest } from '../api/_systemHealth.js';
+
+test('v4: stolen vehicle matching only matches ACTIVE verified records', () => {
+  const registry = [
+    { id: 'STV-1', normalizedRegistrationNumber: 'WB06AB1234', status: STOLEN_VEHICLE_STATUS.ACTIVE },
+    { id: 'STV-2', normalizedRegistrationNumber: 'MH12CD5678', status: STOLEN_VEHICLE_STATUS.RECOVERED },
+  ];
+  assert.equal(matchStolenVehiclePlate('wb-06-ab-1234', registry)?.id, 'STV-1');
+  assert.equal(matchStolenVehiclePlate('MH12CD5678', registry), null);
+  assert.equal(matchStolenVehiclePlate('DL01XY9999', registry), null);
+});
+
+test('v4: vehicle compliance marks missing/unverified records as Not Verified', () => {
+  const unverified = evaluateVehicleCompliance(null);
+  assert.equal(unverified.overallStatus, 'Not Verified');
+  assert.equal(unverified.fitness.status, 'Not Verified');
+
+  const now = Date.UTC(2026, 11, 15, 12, 0, 0);
+  const compliant = evaluateVehicleCompliance(
+    {
+      registrationNumber: 'WB06AB1234',
+      complianceVerified: true,
+      fitnessValidUntil: '2027-06-01T00:00:00Z',
+      insuranceValidUntil: '2027-06-01T00:00:00Z',
+      pucValidUntil: '2027-06-01T00:00:00Z',
+    },
+    now
+  );
+  assert.equal(compliant.overallStatus, 'Compliant');
+
+  const expired = evaluateVehicleCompliance(
+    {
+      registrationNumber: 'WB06AB1234',
+      complianceVerified: true,
+      fitnessValidUntil: '2026-01-01T00:00:00Z',
+      insuranceValidUntil: '2027-06-01T00:00:00Z',
+      pucValidUntil: null,
+    },
+    now
+  );
+  assert.equal(expired.overallStatus, 'Attention Required');
+  assert.equal(expired.fitness.status, 'Expired');
+  assert.equal(expired.puc.status, 'Not Verified');
+});
+
+test('v4: road closure validation & automatic expiry status resolution', () => {
+  const bad = validateRoadClosureInput({ title: 'Hi', affectedRoad: '', reason: '', alternativeRoute: '' });
+  assert.equal(bad.valid, false);
+
+  const ok = validateRoadClosureInput({
+    title: 'Flyover Maintenance',
+    affectedRoad: 'AJC Bose Flyover',
+    reason: 'Structural inspection',
+    alternativeRoute: 'Park Circus Ground Road',
+  });
+  assert.equal(ok.valid, true);
+
+  const now = Date.UTC(2026, 11, 15, 12, 0, 0);
+  assert.equal(
+    resolveRoadClosureEffectiveStatus(
+      { status: ROAD_CLOSURE_STATUS.ACTIVE, expectedEndAt: new Date(now - 60_000).toISOString() },
+      now
+    ),
+    ROAD_CLOSURE_STATUS.CLEARED
+  );
+});
+
+test('v4: system health endpoint enforces Admin RBAC & never leaks secrets', async () => {
+  const makeRes = () => {
+    const res = { statusCode: 200, headers: {}, body: '', setHeader(k, v) { this.headers[k] = v; }, end(s) { this.body = s; } };
+    return res;
+  };
+  const r401 = makeRes();
+  await handleSystemHealthRequest(
+    { method: 'GET', headers: {} },
+    r401,
+    {},
+    { admin: { auth: { verifyIdToken: async () => ({}) }, db: {} } }
+  );
+  assert.equal(r401.statusCode, 401);
+
+  const r403 = makeRes();
+  await handleSystemHealthRequest(
+    { method: 'GET', headers: { authorization: 'Bearer tok' } },
+    r403,
+    {},
+    {
+      admin: {
+        auth: { verifyIdToken: async () => ({ uid: 'cit-1' }) },
+        db: { collection: () => ({ doc: () => ({ get: async () => ({ exists: true, data: () => ({ role: 'citizen' }) }) }) }) },
+      },
+    }
+  );
+  assert.equal(r403.statusCode, 403);
+
+  const r200 = makeRes();
+  await handleSystemHealthRequest(
+    { method: 'GET', headers: { authorization: 'Bearer tok' } },
+    r200,
+    { PLATE_RECOGNIZER_API_TOKEN: 'secret-token-never-return' },
+    {
+      admin: {
+        auth: { verifyIdToken: async () => ({ uid: 'adm-1' }) },
+        db: {
+          collection: () => ({
+            doc: () => ({ get: async () => ({ exists: true, data: () => ({ role: 'admin' }) }) }),
+            limit: () => ({ get: async () => ({ docs: [] }) }),
+          }),
+        },
+      },
+    }
+  );
+  assert.equal(r200.statusCode, 200);
+  assert.equal(r200.body.includes('secret-token-never-return'), false);
+});
+
+
+// ---------------------------------------------------------------------------
+// Citizen Experience & Smart Mobility Expansion Tests
+// ---------------------------------------------------------------------------
+import {
+  buildAppointmentSlotKey,
+  classifyDocumentExpiry,
+  computeEcoDrivingMetrics,
+  computeResourceExpenseSummary,
+  detectDuplicateCommunityIssue,
+  evaluateAccessibleRouteSupport,
+  evaluateSafetyQuiz,
+  toggleCommunityUpvote,
+} from '../src/services/citizenMobilityEngine.js';
+import { handleAppointmentsRequest } from '../api/_appointments.js';
+
+test('Mobility Expansion: document expiry classification & reminders', () => {
+  const now = Date.UTC(2026, 11, 15, 12, 0, 0);
+  assert.equal(classifyDocumentExpiry('2026-12-01', now).status, 'Expired');
+  assert.equal(classifyDocumentExpiry('2026-12-25', now).status, 'Expiring Soon');
+  assert.equal(classifyDocumentExpiry('2027-06-01', now).status, 'Valid');
+});
+
+test('Mobility Expansion: community voting prevents duplicate votes & detects duplicate reports', () => {
+  const issue = { id: 'CRI-1', category: 'Pothole', location: 'Park Street', status: 'Reported', upvoterUids: ['u1'] };
+  const toggleOff = toggleCommunityUpvote(issue, 'u1');
+  assert.equal(toggleOff.alreadyVoted, true);
+  assert.equal(toggleOff.upvoteCount, 0);
+
+  const toggleOn = toggleCommunityUpvote(issue, 'u2');
+  assert.equal(toggleOn.alreadyVoted, false);
+  assert.equal(toggleOn.upvoteCount, 2);
+
+  assert.equal(
+    detectDuplicateCommunityIssue({ category: 'Pothole', location: 'park street' }, [issue])?.id,
+    'CRI-1'
+  );
+});
+
+test('Mobility Expansion: eco-driving estimator, safety quiz, accessible route & resource expenses', () => {
+  const eco = computeEcoDrivingMetrics({ distanceKm: 50, fuelType: 'Petrol', avgSpeedKmph: 45 });
+  assert.equal(eco.isEstimate, true);
+  assert.ok(eco.estimatedFuelLiters > 0);
+  assert.ok(eco.estimatedCo2Kg > 0);
+
+  const quiz = evaluateSafetyQuiz({ q1: 1, q2: 1, q3: 0, q4: 1 });
+  assert.equal(quiz.percentage, 100);
+  assert.equal(quiz.badge, 'Road Safety Champion');
+
+  const route = evaluateAccessibleRouteSupport({ verifiedCrossings: 0, verifiedAuditDate: '' });
+  assert.equal(route.accessible, false);
+  assert.equal(route.status, 'Insufficient Verification Data');
+
+  const expenses = computeResourceExpenseSummary([
+    { status: 'Operational', allocatedBudgetInr: 10000, maintenanceExpenseInr: 2500 },
+    { status: 'Repair Needed', allocatedBudgetInr: 5000, maintenanceExpenseInr: 1500 },
+  ]);
+  assert.equal(expenses.totalBudgetAllocated, 15000);
+  assert.equal(expenses.totalMaintenanceSpent, 4000);
+  assert.equal(expenses.repairNeededCount, 1);
+});
+
+test('Mobility Expansion: appointment booking API prevents double booking (409 SLOT_FULL)', async () => {
+  assert.equal(
+    buildAppointmentSlotKey({ officeId: 'hq', date: '2026-12-20', slot: '10:00 AM' }),
+    'HQ_2026-12-20_10:00AM'
+  );
+
+  const makeRes = () => {
+    const res = { statusCode: 200, headers: {}, body: '', setHeader(k, v) { this.headers[k] = v; }, end(s) { this.body = s; } };
+    return res;
+  };
+
+  const fullLockDb = {
+    collection: () => ({ doc: () => ({}) }),
+    async runTransaction(fn) {
+      await fn({
+        async get() {
+          return { exists: true, data: () => ({ maxCapacity: 3, bookedCount: 3 }) };
+        },
+        set() {},
+      });
+    },
+  };
+
+  const r409 = makeRes();
+  await handleAppointmentsRequest(
+    {
+      method: 'POST',
+      headers: { authorization: 'Bearer tok' },
+      body: { officeId: 'HQ', serviceType: 'Hearing', date: '2026-12-20', slot: '10:00 AM' },
+    },
+    r409,
+    {},
+    { admin: { auth: { verifyIdToken: async () => ({ uid: 'cit-1' }) }, db: fullLockDb } }
+  );
+  assert.equal(r409.statusCode, 409);
+});

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { GoogleIcon } from '../components/auth/GoogleIcon'
 import { Login3DBackground } from '../components/auth/Login3DBackground'
+import appIcon from '../assets/app-icon.jpg'
 import {
   CitizenRegister3DModal,
   ForgotPassword3DModal,
@@ -256,40 +257,14 @@ export function LoginPage() {
           <article className="relative flex flex-col gap-3.5 rounded-[26.5px] bg-[rgba(10,25,60,0.88)] p-6 shadow-[inset_0_2px_4px_rgba(244,248,255,0.14),inset_0_-8px_18px_rgba(4,10,28,0.62)] backdrop-blur-xl sm:p-7">
             {/* Compact 3D Branding Header */}
             <header className="flex flex-col items-center gap-2 text-center">
-              {/* Floating Miniature 3D Traffic Signal + Connected Road Emblem */}
-              <div className="animate-float-signal clay-dark-tile flex h-12 w-12 items-center justify-center border border-[#00E5FF]/40 bg-gradient-to-b from-[#0E285E] to-[#061A3A]">
-              <svg
-                width="28"
-                height="28"
-                viewBox="0 0 32 32"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                aria-hidden="true"
-              >
-                <path
-                  d="M4 25L12 18M20 18L28 25M16 20V28"
-                  stroke="#38BDF8"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
+              {/* SmartTraffic App Icon */}
+              <div className="animate-float-signal flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl border border-[#00E5FF]/50 shadow-[0_10px_28px_-6px_rgba(0,229,255,0.45)]">
+                <img
+                  src={appIcon}
+                  alt="SmartTraffic App Icon"
+                  className="h-full w-full object-cover"
                 />
-                <circle cx="4" cy="25" r="1.8" fill="#0F9F91" />
-                <circle cx="28" cy="25" r="1.8" fill="#0F9F91" />
-                <circle cx="16" cy="28" r="1.8" fill="#38BDF8" />
-                <rect
-                  x="10.5"
-                  y="3"
-                  width="11"
-                  height="17"
-                  rx="3.2"
-                  fill="#0B1728"
-                  stroke="#38BDF8"
-                  strokeWidth="1.4"
-                />
-                <circle cx="16" cy="7.2" r="1.6" fill="#DC5252" />
-                <circle cx="16" cy="11.5" r="1.6" fill="#E6A23C" />
-                <circle cx="16" cy="15.8" r="1.6" fill="#16A875" />
-              </svg>
-            </div>
+              </div>
 
             <div className="flex flex-col gap-1">
               <span

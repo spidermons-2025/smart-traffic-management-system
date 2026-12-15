@@ -414,6 +414,193 @@ rules_version = '2';
 //   - createdAt: timestamp (required, immutable)
 //   - updatedAt: timestamp (required)
 //
+// Collection: stolenVehicles (Version 4.0)
+// Document ID: {vehicleId}
+// Fields:
+//   - vehicleId: string (optional, immutable, == vehicleId, 1..64 chars)
+//   - registrationNumber: string (required, 4..20 chars)
+//   - normalizedRegistrationNumber: string (required, 4..20 chars)
+//   - status: string (required, enum: 'ACTIVE' | 'RECOVERED' | 'CLOSED')
+//   - reportedByUid: string (required, immutable, 1..128 chars)
+//   - vehicleType: string | null (optional, <= 40 chars)
+//   - manufacturer: string | null (optional, <= 50 chars)
+//   - model: string | null (optional, <= 60 chars)
+//   - color: string | null (optional, <= 30 chars)
+//   - firNumber: string | null (optional, <= 64 chars)
+//   - policeStation: string | null (optional, <= 120 chars)
+//   - reportedLocation: string | null (optional, <= 200 chars)
+//   - notes: string | null (optional, <= 1000 chars)
+//   - recoveredAt: timestamp | null (optional)
+//   - recoveredByUid: string | null (optional, <= 128 chars)
+//   - closedAt: timestamp | null (optional)
+//   - closedByUid: string | null (optional, <= 128 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: stolenVehicleAlerts (Version 4.0)
+// Document ID: {alertId}
+// Fields:
+//   - alertId: string (optional, immutable, == alertId, 1..64 chars)
+//   - normalizedRegistrationNumber: string (required, immutable, 4..20 chars)
+//   - stolenVehicleId: string (required, immutable, 1..64 chars)
+//   - detectionSource: string (required, immutable, 1..80 chars)
+//   - location: string (required, 2..200 chars)
+//   - status: string (required, enum: 'ACTIVE' | 'VERIFIED' | 'RESOLVED' | 'FALSE_POSITIVE')
+//   - registrationNumber: string | null (optional, <= 20 chars)
+//   - latitude: number | null (optional, -90..90)
+//   - longitude: number | null (optional, -180..180)
+//   - junctionId: string | null (optional, <= 64 chars)
+//   - junctionName: string | null (optional, <= 120 chars)
+//   - confidence: number | null (optional, 0..100)
+//   - evidenceReference: string | null (optional, <= 200 chars)
+//   - notes: string | null (optional, <= 1000 chars)
+//   - detectedAt: timestamp | null (optional)
+//   - detectedByUid: string | null (optional, <= 128 chars)
+//   - reviewedByUid: string | null (optional, <= 128 chars)
+//   - reviewedAt: timestamp | null (optional)
+//   - reviewNotes: string | null (optional, <= 1000 chars)
+//   - createdAt: timestamp (optional, immutable)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: roadClosures (Version 4.0 - strictly non-PII public notices)
+// Document ID: {closureId}
+// Fields:
+//   - closureId: string (optional, immutable, == closureId, 1..64 chars)
+//   - title: string (required, 3..150 chars)
+//   - affectedRoad: string (required, 2..200 chars)
+//   - reason: string (required, 3..500 chars)
+//   - alternativeRoute: string (required, 3..500 chars)
+//   - status: string (required, enum: 'ACTIVE' | 'SCHEDULED' | 'CLEARED' | 'CANCELLED')
+//   - startAt: timestamp | string (required, 1..40 chars if string)
+//   - expectedEndAt: timestamp | string (required, 1..40 chars if string)
+//   - corridor: string | null (optional, <= 150 chars)
+//   - severity: string | null (optional, enum: 'Low' | 'Medium' | 'High' | 'Critical')
+//   - latitude: number | null (optional, -90..90)
+//   - longitude: number | null (optional, -180..180)
+//   - advisoryNote: string | null (optional, <= 500 chars)
+//   - clearedAt: timestamp | string | null (optional, 1..40 chars if string)
+//   - createdAt: timestamp (optional, immutable)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: vehicleWalletDocs (Citizen Experience & Smart Mobility)
+// Document ID: {docId}
+// Fields:
+//   - id: string (optional, immutable, == docId, 1..64 chars)
+//   - ownerId: string (required, immutable, 1..128 chars)
+//   - registrationNumber: string (required, 4..20 chars)
+//   - docType: string (required, enum: 'RC' | 'Driving Licence' | 'Insurance' | 'PUC')
+//   - documentRefNumber: string (required, 1..80 chars)
+//   - validUntil: timestamp | string | null (optional, 1..40 chars if string)
+//   - verificationStatus: string (required, enum: 'Pending Verification' | 'Verified' | 'Rejected' | 'Expired')
+//   - verificationNotes: string | null (optional, <= 500 chars)
+//   - verifiedByUid: string | null (optional, <= 128 chars)
+//   - verifiedAt: timestamp | null (optional)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: roadsideAssistanceRequests (Citizen Experience & Smart Mobility)
+// Document ID: {reqId}
+// Fields:
+//   - id: string (optional, immutable, == reqId, 1..64 chars)
+//   - requesterUid: string (required, immutable, 1..128 chars)
+//   - issueType: string (required, 1..80 chars)
+//   - registrationNumber: string (required, 4..20 chars)
+//   - location: string (required, 2..200 chars)
+//   - contactPhone: string (required, <= 30 chars)
+//   - locationConsentGiven: bool (required)
+//   - status: string (required, enum: 'Requested (Awaiting Verified Provider)' | 'Dispatched' | 'In Progress' | 'Resolved' | 'Cancelled')
+//   - assignedProvider: string | null (optional, <= 120 chars)
+//   - resolutionNotes: string | null (optional, <= 1000 chars)
+//   - latitude: number | null (optional, -90..90)
+//   - longitude: number | null (optional, -180..180)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: communityRoadIssues (Public Non-PII Civic Issues)
+// Document ID: {issueId}
+// Fields:
+//   - id: string (optional, immutable, == issueId, 1..64 chars)
+//   - reporterUid: string (required, immutable, 1..128 chars)
+//   - category: string (required, 1..80 chars)
+//   - location: string (required, 2..200 chars)
+//   - description: string (required, 3..1000 chars)
+//   - upvoterUids: list (required, <= 500 items)
+//   - upvoteCount: int (required, >= 0, == upvoterUids.size())
+//   - status: string (required, enum: 'Reported' | 'Under Review' | 'In Progress' | 'Resolved' | 'Closed')
+//   - authorityResponse: string | null (optional, <= 1000 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: ecoDrivingLogs (Strictly Owner-Scoped)
+// Document ID: {logId}
+// Fields:
+//   - id: string (optional, immutable, == logId, 1..64 chars)
+//   - ownerId: string (required, immutable, 1..128 chars)
+//   - distanceKm: number (required, 0..100000)
+//   - fuelType: string | null (optional, <= 30 chars)
+//   - avgSpeedKmph: number (optional, 0..300)
+//   - estimatedFuelLiters: number (required, 0..100000)
+//   - estimatedCo2Kg: number (required, 0..1000000)
+//   - ecoScore: number (required, 0..100)
+//   - isEstimate: bool (optional)
+//   - disclaimer: string | null (optional, <= 500 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: learningProgress (Strictly Owner-Scoped)
+// Document ID: {uid}
+// Fields:
+//   - uid: string (optional, immutable, == uid, 1..128 chars)
+//   - completedModules: list (optional, <= 100 items)
+//   - quizScores: map (optional)
+//   - badges: list (optional, <= 50 items)
+//   - lastScorePercentage: number (optional, 0..100)
+//   - bestBadge: string | null (optional, <= 80 chars)
+//   - totalAttempts: int (optional, 0..10000)
+//   - createdAt: timestamp (optional, immutable)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: officeAppointments (Traffic Office Appointments)
+// Document ID: {apptId}
+// Fields:
+//   - appointmentId: string (optional, immutable, == apptId, 1..64 chars)
+//   - citizenUid: string (required, immutable, 1..128 chars)
+//   - officeId: string (required, 1..64 chars)
+//   - serviceType: string (required, 1..120 chars)
+//   - date: string (required, 4..40 chars)
+//   - slot: string (required, 1..60 chars)
+//   - slotKey: string | null (optional, <= 120 chars)
+//   - status: string (required, enum: 'Confirmed' | 'Pending' | 'Completed' | 'Cancelled' | 'No-Show')
+//   - notes: string | null (optional, <= 500 chars)
+//   - cancellationReason: string | null (optional, <= 500 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: appointmentSlotLocks (Slot Capacity Locks)
+// Document ID: {lockId}
+// Fields:
+//   - slotKey: string (required, == lockId, 1..120 chars)
+//   - officeId: string (required, 1..64 chars)
+//   - date: string (required, 4..40 chars)
+//   - slot: string (required, 1..60 chars)
+//   - maxCapacity: int (required, 1..100)
+//   - bookedCount: int (required, 0..maxCapacity)
+//   - updatedAt: timestamp (required)
+//
+// Collection: cityTrafficResources (City Traffic Budget & Assets)
+// Document ID: {resId}
+// Fields:
+//   - id: string (optional, immutable, == resId, 1..64 chars)
+//   - name: string (required, 2..150 chars)
+//   - assetType: string (required, 2..80 chars)
+//   - location: string (required, 2..200 chars)
+//   - status: string (required, enum: 'Operational' | 'Repair Needed' | 'Under Maintenance' | 'Decommissioned')
+//   - allocatedBudgetInr: number (required, 0..1000000000)
+//   - maintenanceExpenseInr: number (required, 0..1000000000)
+//   - notes: string | null (optional, <= 500 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -1485,6 +1672,293 @@ service cloud.firestore {
     }
 
     // ===============================================================
+    // Version 4.0 Domain Validators
+    // ===============================================================
+
+    function isValidStolenVehicle(data, vehicleId) {
+      return hasRequiredFields(data, [
+               'registrationNumber', 'normalizedRegistrationNumber', 'status',
+               'reportedByUid', 'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'vehicleId', 'registrationNumber', 'normalizedRegistrationNumber',
+               'status', 'reportedByUid', 'vehicleType', 'manufacturer', 'model',
+               'color', 'firNumber', 'policeStation', 'reportedLocation', 'notes',
+               'recoveredAt', 'recoveredByUid', 'closedAt', 'closedByUid',
+               'createdAt', 'updatedAt'
+             ]) &&
+             (!('vehicleId' in data) || (isNonEmptyString(data.vehicleId, 1, 64) && data.vehicleId == vehicleId)) &&
+             isNonEmptyString(data.registrationNumber, 4, 20) &&
+             isNonEmptyString(data.normalizedRegistrationNumber, 4, 20) &&
+             data.status is string && data.status in ['ACTIVE', 'RECOVERED', 'CLOSED'] &&
+             isNonEmptyString(data.reportedByUid, 1, 128) &&
+             isOptionalNullableString(data, 'vehicleType', 40) &&
+             isOptionalNullableString(data, 'manufacturer', 50) &&
+             isOptionalNullableString(data, 'model', 60) &&
+             isOptionalNullableString(data, 'color', 30) &&
+             isOptionalNullableString(data, 'firNumber', 64) &&
+             isOptionalNullableString(data, 'policeStation', 120) &&
+             isOptionalNullableString(data, 'reportedLocation', 200) &&
+             isOptionalNullableString(data, 'notes', 1000) &&
+             (!('recoveredAt' in data) || data.recoveredAt == null || data.recoveredAt is timestamp) &&
+             isOptionalNullableString(data, 'recoveredByUid', 128) &&
+             (!('closedAt' in data) || data.closedAt == null || data.closedAt is timestamp) &&
+             isOptionalNullableString(data, 'closedByUid', 128) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidStolenVehicleAlert(data, alertId) {
+      return hasRequiredFields(data, [
+               'normalizedRegistrationNumber', 'stolenVehicleId',
+               'detectionSource', 'location', 'status'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'alertId', 'normalizedRegistrationNumber', 'stolenVehicleId',
+               'detectionSource', 'location', 'status', 'registrationNumber',
+               'latitude', 'longitude', 'junctionId', 'junctionName',
+               'confidence', 'evidenceReference', 'notes',
+               'detectedAt', 'detectedByUid', 'reviewedByUid', 'reviewedAt',
+               'reviewNotes', 'createdAt', 'updatedAt'
+             ]) &&
+             (!('alertId' in data) || (isNonEmptyString(data.alertId, 1, 64) && data.alertId == alertId)) &&
+             isNonEmptyString(data.normalizedRegistrationNumber, 4, 20) &&
+             isNonEmptyString(data.stolenVehicleId, 1, 64) &&
+             isNonEmptyString(data.detectionSource, 1, 80) &&
+             isNonEmptyString(data.location, 2, 200) &&
+             data.status is string && data.status in ['ACTIVE', 'VERIFIED', 'RESOLVED', 'FALSE_POSITIVE'] &&
+             isOptionalNullableString(data, 'registrationNumber', 20) &&
+             (!('latitude' in data) || data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             isOptionalNullableString(data, 'junctionId', 64) &&
+             isOptionalNullableString(data, 'junctionName', 120) &&
+             (!('confidence' in data) || data.confidence == null || (data.confidence is number && data.confidence >= 0 && data.confidence <= 100)) &&
+             isOptionalNullableString(data, 'evidenceReference', 200) &&
+             isOptionalNullableString(data, 'notes', 1000) &&
+             (!('detectedAt' in data) || data.detectedAt == null || data.detectedAt is timestamp) &&
+             isOptionalNullableString(data, 'detectedByUid', 128) &&
+             isOptionalNullableString(data, 'reviewedByUid', 128) &&
+             (!('reviewedAt' in data) || data.reviewedAt == null || data.reviewedAt is timestamp) &&
+             isOptionalNullableString(data, 'reviewNotes', 1000) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidRoadClosure(data, closureId) {
+      // Strictly non-PII schema: no user UIDs, names, emails, phones, or addresses permitted.
+      return hasRequiredFields(data, [
+               'title', 'affectedRoad', 'reason', 'alternativeRoute',
+               'status', 'startAt', 'expectedEndAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'closureId', 'title', 'affectedRoad', 'reason', 'alternativeRoute',
+               'status', 'startAt', 'expectedEndAt', 'corridor', 'severity',
+               'latitude', 'longitude', 'advisoryNote', 'clearedAt',
+               'createdAt', 'updatedAt'
+             ]) &&
+             (!('closureId' in data) || (isNonEmptyString(data.closureId, 1, 64) && data.closureId == closureId)) &&
+             isNonEmptyString(data.title, 3, 150) &&
+             isNonEmptyString(data.affectedRoad, 2, 200) &&
+             isNonEmptyString(data.reason, 3, 500) &&
+             isNonEmptyString(data.alternativeRoute, 3, 500) &&
+             data.status is string && data.status in ['ACTIVE', 'SCHEDULED', 'CLEARED', 'CANCELLED'] &&
+             (data.startAt is timestamp || isNonEmptyString(data.startAt, 1, 40)) &&
+             (data.expectedEndAt is timestamp || isNonEmptyString(data.expectedEndAt, 1, 40)) &&
+             isOptionalNullableString(data, 'corridor', 150) &&
+             (!('severity' in data) || data.severity == null || (data.severity is string && data.severity in ['Low', 'Medium', 'High', 'Critical'])) &&
+             (!('latitude' in data) || data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             isOptionalNullableString(data, 'advisoryNote', 500) &&
+             (!('clearedAt' in data) || data.clearedAt == null || data.clearedAt is timestamp || isNonEmptyString(data.clearedAt, 1, 40)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidVehicleWalletDoc(data, docId) {
+      return hasRequiredFields(data, [
+               'ownerId', 'registrationNumber', 'docType',
+               'documentRefNumber', 'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'ownerId', 'registrationNumber', 'docType',
+               'documentRefNumber', 'validUntil', 'verificationStatus',
+               'verificationNotes', 'verifiedByUid', 'verifiedAt',
+               'createdAt', 'updatedAt'
+             ]) &&
+             (!('id' in data) || (isNonEmptyString(data.id, 1, 64) && data.id == docId)) &&
+             isNonEmptyString(data.ownerId, 1, 128) &&
+             isNonEmptyString(data.registrationNumber, 4, 20) &&
+             data.docType is string && data.docType in ['RC', 'Driving Licence', 'Insurance', 'PUC'] &&
+             isNonEmptyString(data.documentRefNumber, 1, 80) &&
+             (!('validUntil' in data) || data.validUntil == null || data.validUntil is timestamp || isNonEmptyString(data.validUntil, 1, 40)) &&
+             (!('verificationStatus' in data) || (data.verificationStatus is string && data.verificationStatus in ['Pending Verification', 'Verified', 'Rejected', 'Expired'])) &&
+             isOptionalNullableString(data, 'verificationNotes', 500) &&
+             isOptionalNullableString(data, 'verifiedByUid', 128) &&
+             (!('verifiedAt' in data) || data.verifiedAt == null || data.verifiedAt is timestamp) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidRoadsideAssistanceRequest(data, reqId) {
+      return hasRequiredFields(data, [
+               'requesterUid', 'issueType', 'registrationNumber',
+               'location', 'contactPhone', 'locationConsentGiven',
+               'status', 'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'requesterUid', 'issueType', 'registrationNumber',
+               'location', 'contactPhone', 'locationConsentGiven',
+               'status', 'assignedProvider', 'resolutionNotes',
+               'latitude', 'longitude', 'createdAt', 'updatedAt'
+             ]) &&
+             (!('id' in data) || (isNonEmptyString(data.id, 1, 64) && data.id == reqId)) &&
+             isNonEmptyString(data.requesterUid, 1, 128) &&
+             isNonEmptyString(data.issueType, 1, 80) &&
+             isNonEmptyString(data.registrationNumber, 4, 20) &&
+             isNonEmptyString(data.location, 2, 200) &&
+             isBoundedString(data.contactPhone, 30) &&
+             data.locationConsentGiven is bool &&
+             data.status is string && data.status in ['Requested (Awaiting Verified Provider)', 'Dispatched', 'In Progress', 'Resolved', 'Cancelled'] &&
+             isOptionalNullableString(data, 'assignedProvider', 120) &&
+             isOptionalNullableString(data, 'resolutionNotes', 1000) &&
+             (!('latitude' in data) || data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidCommunityRoadIssue(data, issueId) {
+      // Public non-PII civic issue schema
+      return hasRequiredFields(data, [
+               'reporterUid', 'category', 'location', 'description',
+               'upvoterUids', 'upvoteCount', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'reporterUid', 'category', 'location', 'description',
+               'upvoterUids', 'upvoteCount', 'status', 'authorityResponse',
+               'createdAt', 'updatedAt'
+             ]) &&
+             (!('id' in data) || (isNonEmptyString(data.id, 1, 64) && data.id == issueId)) &&
+             isNonEmptyString(data.reporterUid, 1, 128) &&
+             isNonEmptyString(data.category, 1, 80) &&
+             isNonEmptyString(data.location, 2, 200) &&
+             isNonEmptyString(data.description, 3, 1000) &&
+             data.upvoterUids is list && data.upvoterUids.size() <= 500 &&
+             data.upvoteCount is int && data.upvoteCount >= 0 && data.upvoteCount == data.upvoterUids.size() &&
+             data.status is string && data.status in ['Reported', 'Under Review', 'In Progress', 'Resolved', 'Closed'] &&
+             isOptionalNullableString(data, 'authorityResponse', 1000) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidEcoDrivingLog(data, logId) {
+      return hasRequiredFields(data, [
+               'ownerId', 'distanceKm', 'estimatedFuelLiters',
+               'estimatedCo2Kg', 'ecoScore', 'createdAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'ownerId', 'distanceKm', 'fuelType', 'avgSpeedKmph',
+               'estimatedFuelLiters', 'estimatedCo2Kg', 'ecoScore',
+               'isEstimate', 'disclaimer', 'createdAt', 'updatedAt'
+             ]) &&
+             (!('id' in data) || (isNonEmptyString(data.id, 1, 64) && data.id == logId)) &&
+             isNonEmptyString(data.ownerId, 1, 128) &&
+             data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 100000 &&
+             isOptionalNullableString(data, 'fuelType', 30) &&
+             (!('avgSpeedKmph' in data) || (data.avgSpeedKmph is number && data.avgSpeedKmph >= 0 && data.avgSpeedKmph <= 300)) &&
+             data.estimatedFuelLiters is number && data.estimatedFuelLiters >= 0 && data.estimatedFuelLiters <= 100000 &&
+             data.estimatedCo2Kg is number && data.estimatedCo2Kg >= 0 && data.estimatedCo2Kg <= 1000000 &&
+             data.ecoScore is number && data.ecoScore >= 0 && data.ecoScore <= 100 &&
+             (!('isEstimate' in data) || data.isEstimate is bool) &&
+             isOptionalNullableString(data, 'disclaimer', 500) &&
+             data.createdAt is timestamp &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidLearningProgress(data, uid) {
+      return hasOnlyAllowedFields(data, [
+               'uid', 'completedModules', 'quizScores', 'badges',
+               'lastScorePercentage', 'bestBadge', 'totalAttempts',
+               'createdAt', 'updatedAt'
+             ]) &&
+             (!('uid' in data) || (isNonEmptyString(data.uid, 1, 128) && data.uid == uid)) &&
+             (!('completedModules' in data) || (data.completedModules is list && data.completedModules.size() <= 100)) &&
+             (!('quizScores' in data) || data.quizScores is map) &&
+             (!('badges' in data) || (data.badges is list && data.badges.size() <= 50)) &&
+             (!('lastScorePercentage' in data) || (data.lastScorePercentage is number && data.lastScorePercentage >= 0 && data.lastScorePercentage <= 100)) &&
+             isOptionalNullableString(data, 'bestBadge', 80) &&
+             (!('totalAttempts' in data) || (data.totalAttempts is int && data.totalAttempts >= 0 && data.totalAttempts <= 10000)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidOfficeAppointment(data, apptId) {
+      return hasRequiredFields(data, [
+               'citizenUid', 'officeId', 'serviceType',
+               'date', 'slot', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'appointmentId', 'citizenUid', 'officeId', 'serviceType',
+               'date', 'slot', 'slotKey', 'status', 'notes',
+               'cancellationReason', 'createdAt', 'updatedAt'
+             ]) &&
+             (!('appointmentId' in data) || (isNonEmptyString(data.appointmentId, 1, 64) && data.appointmentId == apptId)) &&
+             isNonEmptyString(data.citizenUid, 1, 128) &&
+             isNonEmptyString(data.officeId, 1, 64) &&
+             isNonEmptyString(data.serviceType, 1, 120) &&
+             isNonEmptyString(data.date, 4, 40) &&
+             isNonEmptyString(data.slot, 1, 60) &&
+             isOptionalNullableString(data, 'slotKey', 120) &&
+             data.status is string && data.status in ['Confirmed', 'Pending', 'Completed', 'Cancelled', 'No-Show'] &&
+             isOptionalNullableString(data, 'notes', 500) &&
+             isOptionalNullableString(data, 'cancellationReason', 500) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidAppointmentSlotLock(data, lockId) {
+      return hasRequiredFields(data, [
+               'slotKey', 'officeId', 'date', 'slot',
+               'maxCapacity', 'bookedCount', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'slotKey', 'officeId', 'date', 'slot',
+               'maxCapacity', 'bookedCount', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.slotKey, 1, 120) &&
+             data.slotKey == lockId &&
+             isNonEmptyString(data.officeId, 1, 64) &&
+             isNonEmptyString(data.date, 4, 40) &&
+             isNonEmptyString(data.slot, 1, 60) &&
+             data.maxCapacity is int && data.maxCapacity >= 1 && data.maxCapacity <= 100 &&
+             data.bookedCount is int && data.bookedCount >= 0 && data.bookedCount <= data.maxCapacity &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidCityTrafficResource(data, resId) {
+      return hasRequiredFields(data, [
+               'name', 'assetType', 'location', 'status',
+               'allocatedBudgetInr', 'maintenanceExpenseInr',
+               'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'name', 'assetType', 'location', 'status',
+               'allocatedBudgetInr', 'maintenanceExpenseInr', 'notes',
+               'createdAt', 'updatedAt'
+             ]) &&
+             (!('id' in data) || (isNonEmptyString(data.id, 1, 64) && data.id == resId)) &&
+             isNonEmptyString(data.name, 2, 150) &&
+             isNonEmptyString(data.assetType, 2, 80) &&
+             isNonEmptyString(data.location, 2, 200) &&
+             data.status is string && data.status in ['Operational', 'Repair Needed', 'Under Maintenance', 'Decommissioned'] &&
+             data.allocatedBudgetInr is number && data.allocatedBudgetInr >= 0 && data.allocatedBudgetInr <= 1000000000 &&
+             data.maintenanceExpenseInr is number && data.maintenanceExpenseInr >= 0 && data.maintenanceExpenseInr <= 1000000000 &&
+             isOptionalNullableString(data, 'notes', 500) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
     // Collection Rules (roleIndex + 3-Role Nested Hierarchy)
     // ===============================================================
 
@@ -2497,6 +2971,214 @@ service cloud.firestore {
 
       allow delete: if isActiveUser() &&
                        (request.auth.uid == officerId || isAdmin());
+    }
+
+    // ===============================================================
+    // 10. Version 4.0 Collections (Stolen Vehicles, Alerts & Road Closures)
+    // ===============================================================
+
+    // 10a. Stolen Vehicle Registry (Restricted to Admin & Office; Citizens NEVER read)
+    match /stolenVehicles/{vehicleId} {
+      allow read: if isActiveUser() && (isAdmin() || isOffice());
+
+      allow create: if isActiveUser() &&
+                       (isAdmin() || isOffice()) &&
+                       isValidStolenVehicle(request.resource.data, vehicleId) &&
+                       request.resource.data.reportedByUid == request.auth.uid;
+
+      allow update: if isActiveUser() &&
+                       (isAdmin() || isOffice()) &&
+                       isValidStolenVehicle(request.resource.data, vehicleId) &&
+                       areImmutableFieldsUnchanged(['reportedByUid', 'createdAt']) &&
+                       (!('vehicleId' in resource.data) || request.resource.data.vehicleId == resource.data.vehicleId);
+
+      allow delete: if isActiveUser() && isAdmin();
+    }
+
+    // 10b. Stolen Vehicle ANPR / Sighting Alerts (Restricted to Admin & Office; append/review only)
+    match /stolenVehicleAlerts/{alertId} {
+      allow read: if isActiveUser() && (isAdmin() || isOffice());
+
+      allow create: if isActiveUser() &&
+                       (isAdmin() || isOffice()) &&
+                       isValidStolenVehicleAlert(request.resource.data, alertId);
+
+      allow update: if isActiveUser() &&
+                       (isAdmin() || isOffice()) &&
+                       isValidStolenVehicleAlert(request.resource.data, alertId) &&
+                       areImmutableFieldsUnchanged(['stolenVehicleId', 'normalizedRegistrationNumber', 'detectionSource']) &&
+                       (!('alertId' in resource.data) || request.resource.data.alertId == resource.data.alertId) &&
+                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+
+      allow delete: if false;
+    }
+
+    // 10c. Public Road Closures & Diversion Notices (Publicly readable; strictly non-PII)
+    match /roadClosures/{closureId} {
+      allow read: if true;
+
+      allow create: if isActiveUser() &&
+                       (isAdmin() || isOffice()) &&
+                       isValidRoadClosure(request.resource.data, closureId);
+
+      allow update: if isActiveUser() &&
+                       (isAdmin() || isOffice()) &&
+                       isValidRoadClosure(request.resource.data, closureId) &&
+                       (!('closureId' in resource.data) || request.resource.data.closureId == resource.data.closureId) &&
+                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+
+      allow delete: if isActiveUser() && isAdmin();
+    }
+
+    // ===============================================================
+    // 11. Citizen Experience & Smart Mobility Expansion Collections
+    // ===============================================================
+
+    // 11a. Digital Vehicle Wallet Documents (Owner, Admin, Office)
+    match /vehicleWalletDocs/{docId} {
+      allow read: if isActiveUser() &&
+                     (resource.data.ownerId == request.auth.uid || isAdmin() || isOffice());
+
+      allow create: if isActiveUser() &&
+                       isValidVehicleWalletDoc(request.resource.data, docId) &&
+                       request.resource.data.ownerId == request.auth.uid &&
+                       (!('verificationStatus' in request.resource.data) ||
+                        request.resource.data.verificationStatus == 'Pending Verification');
+
+      allow update: if isActiveUser() &&
+                       isValidVehicleWalletDoc(request.resource.data, docId) &&
+                       areImmutableFieldsUnchanged(['id', 'ownerId', 'createdAt']) &&
+                       ((resource.data.ownerId == request.auth.uid &&
+                         (!('verificationStatus' in request.resource.data) ||
+                          (('verificationStatus' in resource.data) &&
+                           request.resource.data.verificationStatus == resource.data.verificationStatus))) ||
+                        isAdmin() ||
+                        isOffice());
+
+      allow delete: if isActiveUser() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // 11b. Roadside Assistance Requests (Requester, Admin, Office; no deletes)
+    match /roadsideAssistanceRequests/{reqId} {
+      allow read: if isActiveUser() &&
+                     (resource.data.requesterUid == request.auth.uid || isAdmin() || isOffice());
+
+      allow create: if isActiveUser() &&
+                       isValidRoadsideAssistanceRequest(request.resource.data, reqId) &&
+                       request.resource.data.requesterUid == request.auth.uid;
+
+      allow update: if isActiveUser() &&
+                       isValidRoadsideAssistanceRequest(request.resource.data, reqId) &&
+                       areImmutableFieldsUnchanged(['id', 'requesterUid', 'createdAt']) &&
+                       (resource.data.requesterUid == request.auth.uid || isAdmin() || isOffice());
+
+      allow delete: if false;
+    }
+
+    // 11c. Community Road Issues (Public non-PII civic issues + safe upvote toggle)
+    match /communityRoadIssues/{issueId} {
+      allow read: if true;
+
+      allow create: if isActiveUser() &&
+                       isValidCommunityRoadIssue(request.resource.data, issueId) &&
+                       request.resource.data.reporterUid == request.auth.uid &&
+                       request.resource.data.upvoterUids == [request.auth.uid] &&
+                       request.resource.data.upvoteCount == 1 &&
+                       request.resource.data.status == 'Reported';
+
+      allow update: if isActiveUser() &&
+                       isValidCommunityRoadIssue(request.resource.data, issueId) &&
+                       areImmutableFieldsUnchanged(['id', 'reporterUid', 'createdAt']) &&
+                       (isAdmin() ||
+                        isOffice() ||
+                        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvoterUids', 'upvoteCount', 'updatedAt']) &&
+                         math.abs(request.resource.data.upvoteCount - resource.data.upvoteCount) == 1 &&
+                         ((request.auth.uid in request.resource.data.upvoterUids &&
+                           !(request.auth.uid in resource.data.upvoterUids) &&
+                           request.resource.data.upvoteCount == resource.data.upvoteCount + 1) ||
+                          (!(request.auth.uid in request.resource.data.upvoterUids) &&
+                           request.auth.uid in resource.data.upvoterUids &&
+                           request.resource.data.upvoteCount == resource.data.upvoteCount - 1))));
+
+      allow delete: if isActiveUser() && isAdmin();
+    }
+
+    // 11d. Eco Driving Logs (Strictly owner-read & owner-write)
+    match /ecoDrivingLogs/{logId} {
+      allow read: if isActiveUser() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isActiveUser() &&
+                       isValidEcoDrivingLog(request.resource.data, logId) &&
+                       request.resource.data.ownerId == request.auth.uid;
+
+      allow update: if isActiveUser() &&
+                       isValidEcoDrivingLog(request.resource.data, logId) &&
+                       resource.data.ownerId == request.auth.uid &&
+                       areImmutableFieldsUnchanged(['id', 'ownerId', 'createdAt']);
+
+      allow delete: if isActiveUser() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // 11e. Learning Progress (Strictly owner-read & owner-write)
+    match /learningProgress/{uid} {
+      allow read: if isActiveUser() && isOwner(uid);
+
+      allow create: if isActiveUser() &&
+                       isOwner(uid) &&
+                       isValidLearningProgress(request.resource.data, uid);
+
+      allow update: if isActiveUser() &&
+                       isOwner(uid) &&
+                       isValidLearningProgress(request.resource.data, uid) &&
+                       areImmutableFieldsUnchanged(['uid', 'createdAt']);
+
+      allow delete: if isActiveUser() && isOwner(uid);
+    }
+
+    // 11f. Office Appointments (Citizen, Admin, Office read; Citizen/Admin update; no deletes)
+    match /officeAppointments/{apptId} {
+      allow read: if isActiveUser() &&
+                     (resource.data.citizenUid == request.auth.uid || isAdmin() || isOffice());
+
+      allow create: if isActiveUser() &&
+                       isValidOfficeAppointment(request.resource.data, apptId) &&
+                       request.resource.data.citizenUid == request.auth.uid;
+
+      allow update: if isActiveUser() &&
+                       isValidOfficeAppointment(request.resource.data, apptId) &&
+                       areImmutableFieldsUnchanged(['appointmentId', 'citizenUid', 'createdAt']) &&
+                       ((resource.data.citizenUid == request.auth.uid &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancellationReason', 'updatedAt']) &&
+                         request.resource.data.status == 'Cancelled') ||
+                        isAdmin());
+
+      allow delete: if false;
+    }
+
+    // 11g. Appointment Slot Locks (Active user read; Admin write)
+    match /appointmentSlotLocks/{lockId} {
+      allow read: if isActiveUser();
+
+      allow create, update: if isAdmin() &&
+                               isValidAppointmentSlotLock(request.resource.data, lockId);
+
+      allow delete: if isAdmin();
+    }
+
+    // 11h. City Traffic Resources (Admin & Office read; Admin write)
+    match /cityTrafficResources/{resId} {
+      allow read: if isActiveUser() && (isAdmin() || isOffice());
+
+      allow create: if isActiveUser() &&
+                       isAdmin() &&
+                       isValidCityTrafficResource(request.resource.data, resId);
+
+      allow update: if isActiveUser() &&
+                       isAdmin() &&
+                       isValidCityTrafficResource(request.resource.data, resId) &&
+                       areImmutableFieldsUnchanged(['id', 'createdAt']);
+
+      allow delete: if isActiveUser() && isAdmin();
     }
 
     // Default deny fallback

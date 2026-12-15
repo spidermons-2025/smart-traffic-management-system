@@ -2599,7 +2599,134 @@ async function runFullWorkflowIntegrationSuite() {
     )
   }
 
-  console.log('ALL PHASE 12 + STAGE 2-5 + ADMIN RBAC + EMERGENCY STEPS 2, 3, 4, 5 & 7 FIRESTORE INTEGRATION TESTS PASSED!')
+  // v4: Stolen Vehicle RBAC (Officer/Admin allowed, Citizen denied) & Public Road Closures
+  {
+    const stvId = 'STV-QA-1'
+    assert.equal(
+      (
+        await fsRequest('POST', `stolenVehicles?documentId=${stvId}`, tokOff1, {
+          fields: toFsFields({
+            vehicleId: stvId,
+            registrationNumber: 'WB06AB1234',
+            normalizedRegistrationNumber: 'WB06AB1234',
+            status: 'ACTIVE',
+            reportedByUid: OFF1,
+            createdAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+    assert.equal((await fsRequest('GET', `stolenVehicles/${stvId}`, tokOff1)).status, 200)
+    assert.equal((await fsRequest('GET', `stolenVehicles/${stvId}`, tokCit1)).status, 403)
+
+    const rclId = 'RCL-QA-1'
+    assert.equal(
+      (
+        await fsRequest('POST', `roadClosures?documentId=${rclId}`, tokOff1, {
+          fields: toFsFields({
+            closureId: rclId,
+            title: 'Bridge Maintenance',
+            affectedRoad: 'Howrah Bridge Approach',
+            reason: 'Routine structural inspection',
+            alternativeRoute: 'Vidyasagar Setu',
+            status: 'ACTIVE',
+            startAt: TS,
+            expectedEndAt: TS,
+            createdAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+    // Public / Citizen can read roadClosures, but Citizen cannot create
+    assert.equal((await fsRequest('GET', `roadClosures/${rclId}`, tokCit1)).status, 200)
+    assert.equal(
+      (
+        await fsRequest('POST', 'roadClosures?documentId=RCL-CIT-BLOCK', tokCit1, {
+          fields: toFsFields({
+            closureId: 'RCL-CIT-BLOCK',
+            title: 'Unauthorized',
+            affectedRoad: 'Test Road',
+            reason: 'Unauthorized test',
+            alternativeRoute: 'None',
+            status: 'ACTIVE',
+            startAt: TS,
+            expectedEndAt: TS,
+            createdAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      403
+    )
+  }
+
+  // Citizen Mobility Expansion: Wallet privacy & City Resource Admin-only RBAC
+  {
+    const walId = 'WAL-QA-1'
+    assert.equal(
+      (
+        await fsRequest('POST', `vehicleWalletDocs?documentId=${walId}`, tokCit1, {
+          fields: toFsFields({
+            id: walId,
+            ownerId: CIT1,
+            registrationNumber: 'WB06AB1234',
+            docType: 'RC',
+            documentRefNumber: 'RC-2026-001',
+            createdAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+    assert.equal((await fsRequest('GET', `vehicleWalletDocs/${walId}`, tokCit1)).status, 200)
+    // Other citizen cannot read owner's private wallet doc
+    assert.equal((await fsRequest('GET', `vehicleWalletDocs/${walId}`, tokCit2)).status, 403)
+
+    // City Traffic Resources: Admin write allowed (200), Citizen write blocked (403)
+    assert.equal(
+      (
+        await fsRequest('POST', 'cityTrafficResources?documentId=RES-QA-1', tokAdmin, {
+          fields: toFsFields({
+            id: 'RES-QA-1',
+            name: 'Park Street ANPR Cam',
+            assetType: 'Traffic Camera',
+            location: 'Park Street',
+            status: 'Operational',
+            allocatedBudgetInr: 25000,
+            maintenanceExpenseInr: 2000,
+            createdAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+    assert.equal(
+      (
+        await fsRequest('POST', 'cityTrafficResources?documentId=RES-CIT-BLOCK', tokCit1, {
+          fields: toFsFields({
+            id: 'RES-CIT-BLOCK',
+            name: 'Unauthorized',
+            assetType: 'Traffic Camera',
+            location: 'Test',
+            status: 'Operational',
+            allocatedBudgetInr: 100,
+            maintenanceExpenseInr: 0,
+            createdAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      403
+    )
+  }
+
+  console.log('ALL PHASE 12 + STAGE 2-5 + ADMIN RBAC + EMERGENCY + V4 + MOBILITY EXPANSION FIRESTORE INTEGRATION TESTS PASSED!')
 }
 
 runFullWorkflowIntegrationSuite().catch((err) => {
