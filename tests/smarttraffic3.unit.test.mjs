@@ -851,3 +851,220 @@ test('Step 7: resolution submission validation & role-based incident closure aut
   assert.equal(canApproveOrCloseIncident('senior_officer'), true);
   assert.equal(canApproveOrCloseIncident('admin'), true);
 });
+
+
+// ---------------------------------------------------------------------------
+// Public Vehicle Challan Search — Unit & API Integration Tests
+// ---------------------------------------------------------------------------
+import {
+  buildPublicChallanSummary,
+  sanitizePublicChallan,
+  sanitizePublicVehicle,
+  validatePublicRegistrationNumber,
+} from '../src/utils/publicChallanSanitizer.js';
+import {
+  handlePublicVehicleChallansRequest,
+  resetPublicChallanRateLimitForTests,
+} from '../api/_publicVehicleChallans.js';
+
+test('Public Challan Search: registration validation & strict PII sanitization', () => {
+  assert.equal(validatePublicRegistrationNumber('').valid, false);
+  assert.equal(validatePublicRegistrationNumber('INVALID!@#').valid, false);
+  const valid = validatePublicRegistrationNumber('wb-06-ab-1234');
+  assert.equal(valid.valid, true);
+  assert.equal(valid.normalized, 'WB06AB1234');
+
+  const veh = sanitizePublicVehicle(
+    {
+      vehicleType: 'Car',
+      ownerName: 'Private Owner Name',
+      ownerId: 'uid-secret-123',
+      phone: '9999999999',
+      email: 'private@example.com',
+      address: '123 Secret Lane',
+    },
+    'WB06AB1234'
+  );
+  assert.equal(veh.registrationNumber, 'WB06AB1234');
+  assert.equal(veh.vehicleCategory, 'Car');
+  assert.equal(veh.registrationState, 'West Bengal');
+  assert.equal(veh.ownerName, null);
+  assert.equal('ownerId' in veh, false);
+  assert.equal('phone' in veh, false);
+  assert.equal('email' in veh, false);
+  assert.equal('address' in veh, false);
+
+  const ch1 = sanitizePublicChallan(
+    {
+      challanNumber: 'STMS-2026-000010',
+      violationDescription: 'Over-Speeding',
+      issuedAt: '2026-12-10T10:00:00Z',
+      fineAmount: 1000,
+      status: 'Pending Payment',
+      ownerId: 'uid-secret-123',
+      paymentId: 'PAY-SECRET',
+      evidenceUrl: '/private/evidence.jpg',
+    },
+    { location: 'Park Street' }
+  );
+  const ch2 = sanitizePublicChallan(
+    {
+      challanNumber: 'STMS-2026-000011',
+      violationDescription: 'Red-Light Jumping',
+      issuedAt: '2026-12-12T10:00:00Z',
+      fineAmount: 500,
+      status: 'Paid',
+      paidAt: '2026-12-13T10:00:00Z',
+    },
+    { location: 'Salt Lake Sector V' }
+  );
+
+  assert.equal('ownerId' in ch1, false);
+  assert.equal('paymentId' in ch1, false);
+  assert.equal('evidenceUrl' in ch1, false);
+
+  const { summary, challans } = buildPublicChallanSummary([ch1, ch2]);
+  assert.equal(summary.totalChallans, 2);
+  assert.equal(summary.pendingChallans, 1);
+  assert.equal(summary.paidChallans, 1);
+  assert.equal(challans[0].challanId, 'STMS-2026-000011'); // newest first
+});
+
+test('Public Challan Search API: handles 400, 405, 503, 200 sanitized data, empty results, and 429 rate limit', async () => {
+  resetPublicChallanRateLimitForTests();
+
+  const makeRes = () => {
+    const headers = {};
+    return {
+      statusCode: 200,
+      headers,
+      body: '',
+      setHeader(k, v) {
+        headers[k] = v;
+      },
+      end(str) {
+        this.body = str;
+      },
+    };
+  };
+
+  // 405 on POST
+  const res405 = makeRes();
+  await handlePublicVehicleChallansRequest(
+    { method: 'POST', url: '/api/public-vehicle-challans?registrationNumber=WB06AB1234', headers: {} },
+    res405,
+    {}
+  );
+  assert.equal(res405.statusCode, 405);
+
+  // 400 on invalid registration
+  const res400 = makeRes();
+  await handlePublicVehicleChallansRequest(
+    { method: 'GET', url: '/api/public-vehicle-challans?registrationNumber=BAD!', headers: {} },
+    res400,
+    {}
+  );
+  assert.equal(res400.statusCode, 400);
+
+  // 503 when Admin SDK not configured
+  const res503 = makeRes();
+  await handlePublicVehicleChallansRequest(
+    { method: 'GET', url: '/api/public-vehicle-challans?registrationNumber=WB06AB1234', headers: {} },
+    res503,
+    {}
+  );
+  assert.equal(res503.statusCode, 503);
+
+  // 200 with mocked Firestore Admin DB
+  const mockDb = {
+    collection() {
+      return {
+        doc() {
+          return {
+            collection(subName) {
+              return {
+                where() {
+                  return {
+                    limit() {
+                      return {
+                        async get() {
+                          if (subName === 'challans') {
+                            return {
+                              empty: false,
+                              docs: [
+                                {
+                                  id: 'c1',
+                                  data: () => ({
+                                    challanNumber: 'STMS-2026-000101',
+                                    violationDescription: 'No Helmet',
+                                    issuedAt: '2026-12-14T10:00:00Z',
+                                    fineAmount: 500,
+                                    status: 'Pending Payment',
+                                    ownerName: 'Secret Citizen',
+                                    phone: '9999999999',
+                                  }),
+                                },
+                              ],
+                            };
+                          }
+                          return {
+                            empty: false,
+                            docs: [
+                              {
+                                id: 'v1',
+                                data: () => ({
+                                  vehicleType: 'Two-Wheeler',
+                                  ownerName: 'Secret Citizen',
+                                  email: 'secret@example.com',
+                                }),
+                              },
+                            ],
+                          };
+                        },
+                      };
+                    },
+                  };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  };
+
+  const res200 = makeRes();
+  await handlePublicVehicleChallansRequest(
+    { method: 'GET', url: '/api/public-vehicle-challans?registrationNumber=WB06AB1234', headers: { 'x-forwarded-for': '10.0.0.1' } },
+    res200,
+    {},
+    { db: mockDb }
+  );
+  assert.equal(res200.statusCode, 200);
+  const parsed200 = JSON.parse(res200.body);
+  assert.equal(parsed200.summary.totalChallans, 1);
+  assert.equal(parsed200.summary.pendingChallans, 1);
+  assert.equal(parsed200.vehicle.ownerName, null);
+  assert.equal(JSON.stringify(parsed200).includes('Secret Citizen'), false);
+
+  // Rate limit test: 15 allowed total, 16th returns 429
+  resetPublicChallanRateLimitForTests();
+  for (let i = 0; i < 15; i += 1) {
+    const r = makeRes();
+    await handlePublicVehicleChallansRequest(
+      { method: 'GET', url: '/api/public-vehicle-challans?registrationNumber=WB06AB1234', headers: { 'x-forwarded-for': '10.0.0.2' } },
+      r,
+      {},
+      { db: mockDb, nowMs: 100000 }
+    );
+    assert.equal(r.statusCode, 200);
+  }
+  const r429 = makeRes();
+  await handlePublicVehicleChallansRequest(
+    { method: 'GET', url: '/api/public-vehicle-challans?registrationNumber=WB06AB1234', headers: { 'x-forwarded-for': '10.0.0.2' } },
+    r429,
+    {},
+    { db: mockDb, nowMs: 100000 }
+  );
+  assert.equal(r429.statusCode, 429);
+});

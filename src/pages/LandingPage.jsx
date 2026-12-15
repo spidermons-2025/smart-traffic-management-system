@@ -3,6 +3,7 @@ import { FeaturesSection } from '../components/landing/FeaturesSection'
 import { HeroSection } from '../components/landing/HeroSection'
 import { HowItWorksSection } from '../components/landing/HowItWorksSection'
 import { MobilityShowcaseSection } from '../components/landing/MobilityShowcaseSection'
+import { PublicChallanSearchSection } from '../components/landing/PublicChallanSearchSection'
 import { RolesSection } from '../components/landing/RolesSection'
 import { StatsSection } from '../components/landing/StatsSection'
 import { MainLayout } from '../layouts/MainLayout'
@@ -25,6 +26,7 @@ export function LandingPage() {
   return (
     <MainLayout>
       <HeroSection citySampleHotspots={citySampleHotspots} />
+      <PublicChallanSearchSection />
       <MobilityShowcaseSection />
       <FeaturesSection features={features} />
       <RolesSection roles={roles} />
