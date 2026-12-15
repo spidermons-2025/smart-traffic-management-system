@@ -29,6 +29,8 @@ export function PublicFineCalculatorPanel() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
         <select
+          id="fine-calc-category"
+          name="vehicleCategory"
           value={vehicleCategory}
           onChange={(e) => setVehicleCategory(e.target.value)}
           aria-label="Vehicle Category"
@@ -41,6 +43,8 @@ export function PublicFineCalculatorPanel() {
         <div className="relative sm:col-span-2">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
           <input
+            id="fine-calc-search"
+            name="violationQuery"
             type="text"
             value={queryText}
             onChange={(e) => setQueryText(e.target.value)}

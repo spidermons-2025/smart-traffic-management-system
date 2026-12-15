@@ -86,6 +86,7 @@ const SECTION_TITLES = {
   incidents: 'Report Incident',
   grievances: 'Complaints & Grievances',
   'road-alerts': 'Road Alerts',
+  'mobility-hub': 'Smart Mobility Hub',
   insights: 'Personal Insights',
   notifications: 'Notifications',
   profile: 'Profile & Settings',

@@ -703,7 +703,14 @@ export function OfficerDashboardPage() {
         <PageHeader
           eyebrow={user?.staffRoleLabel || 'Enforcement Operations'}
           title="Traffic Official Enforcement Desk"
-          description={`${officerProfile.name}${user?.employeeId ? ` (${user.employeeId})` : ''} • ${user?.designation || officerProfile.role || 'Official'} • ${user?.department || 'Traffic Enforcement'} • ${officerProfile.assignedZone}`}
+          description={[
+            `${officerProfile.name}${user?.employeeId ? ` (${user.employeeId})` : ''}`,
+            user?.designation || officerProfile.role || 'Official',
+            user?.department || 'Traffic Enforcement',
+            officerProfile.assignedZone,
+          ]
+            .filter((part, idx, arr) => Boolean(part) && arr.indexOf(part) === idx)
+            .join(' • ')}
           actions={
             <div className="flex flex-wrap gap-2">
               <Button
