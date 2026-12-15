@@ -110,6 +110,30 @@ async function resolveCallerContext(adminDb, callerUid) {
   }
 }
 
+
+/**
+ * Verifies an authenticated, active staff account for protected ANPR scans.
+ * Citizens and unprovisioned/inactive accounts are intentionally denied.
+ */
+export async function verifyAnprStaffToken(idToken, envSource = process.env) {
+  const token = String(idToken || '').trim()
+  if (!token) return { authorized: false, status: 401 }
+
+  const services = getAdminServices(envSource)
+  if (!services) return { authorized: false, status: 503 }
+
+  try {
+    const decoded = await services.auth.verifyIdToken(token, true)
+    const caller = await resolveCallerContext(services.db, decoded.uid)
+    if (!caller || !['office', 'admin'].includes(caller.roleDir)) {
+      return { authorized: false, status: 403 }
+    }
+    return { authorized: true, caller }
+  } catch {
+    return { authorized: false, status: 401 }
+  }
+}
+
 async function findTargetUserDoc(adminDb, targetUidOrDocId, targetDirectoryHint = '') {
   const dirs = targetDirectoryHint
     ? [targetDirectoryHint, 'office', 'citizen', 'admin'].filter(
