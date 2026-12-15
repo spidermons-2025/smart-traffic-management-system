@@ -198,7 +198,7 @@ export async function handleAppointmentsRequest(req, res, env = process.env, dep
       date < getIndiaToday() ||
       slot.length < 2 ||
       slot.length > 80 ||
-      /[\\u0000-\\u001F\\u007F]/.test(slot)
+      /[\\u0000-\\u001F\\u007F/\\\\]/.test(slot)
     ) {
       return sendJson(res, 400, {
         success: false,
