@@ -299,7 +299,7 @@ export async function handleAnprHttpRequest(req, res, apiToken) {
   }
 
   const authHeader = String(req.headers?.authorization || '')
-  const bearerToken = authHeader.match(/^Bearer\\s+(.+)$/i)?.[1]?.trim() || ''
+  const bearerToken = authHeader.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || ''
   const authorization = await verifyAnprStaffToken(bearerToken)
   if (!authorization.authorized) {
     const status = authorization.status
