@@ -4,6 +4,7 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { buildAppointmentSlotKey } from '../src/services/citizenMobilityEngine.js'
 
 const APPT_APP_NAME = 'stms-appointments-admin'
+const MAX_BODY_BYTES = 16 * 1024
 
 function getAdminFromEnv(env = process.env) {
   let creds = null
@@ -50,70 +51,181 @@ function sendJson(res, status, body) {
 }
 
 async function readJsonBody(req) {
-  if (req.body && typeof req.body === 'object') return req.body
+  if (req.body && typeof req.body === 'object') {
+    if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > MAX_BODY_BYTES) {
+      const error = new Error('PAYLOAD_TOO_LARGE')
+      error.code = 'PAYLOAD_TOO_LARGE'
+      throw error
+    }
+    return req.body
+  }
+
   const chunks = []
-  for await (const chunk of req) chunks.push(chunk)
+  let bytes = 0
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    bytes += buffer.length
+    if (bytes > MAX_BODY_BYTES) {
+      const error = new Error('PAYLOAD_TOO_LARGE')
+      error.code = 'PAYLOAD_TOO_LARGE'
+      throw error
+    }
+    chunks.push(buffer)
+  }
+
+  const raw = Buffer.concat(chunks).toString('utf8').trim()
+  if (!raw) return {}
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+    return JSON.parse(raw)
   } catch {
-    return {}
+    const error = new Error('INVALID_JSON')
+    error.code = 'INVALID_JSON'
+    throw error
   }
 }
 
+function isValidCalendarDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  )
+}
+
+function getIndiaToday() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date())
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  return `${values.year}-${values.month}-${values.day}`
+}
+
 /**
- * Transactional Traffic Office Appointment Booking API (prevents double booking).
+ * Transactional citizen appointment booking API (prevents double booking).
+ * Only active citizen profiles may create appointments.
  */
 export async function handleAppointmentsRequest(req, res, env = process.env, deps = {}) {
   if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST')
     return sendJson(res, 405, { success: false, error: 'Method not allowed. Use POST.' })
   }
 
-  const admin = deps.admin || getAdminFromEnv(env)
+  let admin
+  try {
+    admin = deps.admin || getAdminFromEnv(env)
+  } catch {
+    admin = null
+  }
   if (!admin) {
     return sendJson(res, 503, {
       success: false,
       code: 'ADMIN_SDK_NOT_CONFIGURED',
-      error: 'Appointment server booking requires Firebase Admin SDK credentials.',
+      error: 'Appointment booking is temporarily unavailable.',
     })
   }
 
   const authHeader = String(req.headers?.authorization || '')
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+  const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i)
+  const token = tokenMatch ? tokenMatch[1].trim() : ''
   if (!token) {
-    return sendJson(res, 401, { success: false, error: 'Missing Authorization Bearer token.' })
+    return sendJson(res, 401, { success: false, error: 'Authentication is required.' })
   }
 
   let uid = ''
   try {
     const decoded = await admin.auth.verifyIdToken(token, true)
     uid = decoded.uid
+    if (!uid) throw new Error('INVALID_UID')
   } catch {
     return sendJson(res, 401, { success: false, error: 'Invalid authentication token.' })
   }
 
-  const body = await readJsonBody(req)
-  const { officeId = 'HQ-TRAFFIC', serviceType = '', date = '', slot = '' } = body
-  if (!serviceType || !date || !slot) {
-    return sendJson(res, 400, {
-      success: false,
-      error: 'serviceType, date, and slot are required.',
-    })
-  }
-
-  const slotKey = buildAppointmentSlotKey({ officeId, date, slot })
-  const lockRef = admin.db.collection('appointmentSlotLocks').doc(slotKey)
-  const apptId = `APT-${Date.now().toString(36).toUpperCase()}`
-  const apptRef = admin.db.collection('officeAppointments').doc(apptId)
-
   try {
+    const roleSnap = await admin.db.collection('roleIndex').doc(uid).get()
+    const roleIndex = roleSnap.exists ? roleSnap.data() || {} : {}
+    if (roleIndex.role !== 'citizen' || !roleIndex.profileDocId) {
+      return sendJson(res, 403, {
+        success: false,
+        error: 'Only active citizen accounts can book appointments.',
+      })
+    }
+
+    const profileSnap = await admin.db
+      .collection('users')
+      .doc('citizen')
+      .collection('users')
+      .doc(roleIndex.profileDocId)
+      .get()
+    const profile = profileSnap.exists ? profileSnap.data() || {} : {}
+    if (profile.accountStatus !== 'active' || profile.uid !== uid) {
+      return sendJson(res, 403, {
+        success: false,
+        error: 'Only active citizen accounts can book appointments.',
+      })
+    }
+
+    let body
+    try {
+      body = await readJsonBody(req)
+    } catch (error) {
+      if (error?.code === 'PAYLOAD_TOO_LARGE') {
+        return sendJson(res, 413, { success: false, error: 'Request body is too large.' })
+      }
+      return sendJson(res, 400, { success: false, error: 'Request body must contain valid JSON.' })
+    }
+
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { success: false, error: 'Invalid appointment request.' })
+    }
+
+    const officeId = String(body.officeId || 'HQ-TRAFFIC').trim().toUpperCase()
+    const serviceType = String(body.serviceType || '').trim()
+    const date = String(body.date || '').trim()
+    const slot = String(body.slot || '').trim()
+
+    if (
+      !/^[A-Z0-9][A-Z0-9_-]{1,39}$/.test(officeId) ||
+      serviceType.length < 2 ||
+      serviceType.length > 100 ||
+      /[\u0000-\u001F\u007F]/.test(serviceType) ||
+      !isValidCalendarDate(date) ||
+      date < getIndiaToday() ||
+      slot.length < 2 ||
+      slot.length > 80 ||
+      /[\u0000-\u001F\u007F/\\]/.test(slot)
+    ) {
+      return sendJson(res, 400, {
+        success: false,
+        error: 'Provide a valid office, service, future appointment date, and time slot.',
+      })
+    }
+
+    const slotKey = buildAppointmentSlotKey({ officeId, date, slot })
+    const lockRef = admin.db.collection('appointmentSlotLocks').doc(slotKey)
+    const apptRef = admin.db.collection('officeAppointments').doc()
+
     await admin.db.runTransaction(async (tx) => {
       const lockSnap = await tx.get(lockRef)
       const lockData = lockSnap.exists ? lockSnap.data() || {} : {}
-      const maxCapacity = Number(lockData.maxCapacity || 3)
-      const bookedCount = Number(lockData.bookedCount || 0)
+      const storedCapacity = Number(lockData.maxCapacity)
+      const storedBooked = Number(lockData.bookedCount)
+      const maxCapacity =
+        Number.isInteger(storedCapacity) && storedCapacity > 0 && storedCapacity <= 100
+          ? storedCapacity
+          : 3
+      const bookedCount =
+        Number.isInteger(storedBooked) && storedBooked >= 0 ? storedBooked : 0
 
       if (bookedCount >= maxCapacity) {
-        throw new Error('SLOT_FULL')
+        const error = new Error('SLOT_FULL')
+        error.code = 'SLOT_FULL'
+        throw error
       }
 
       tx.set(
@@ -131,7 +243,7 @@ export async function handleAppointmentsRequest(req, res, env = process.env, dep
       )
 
       tx.set(apptRef, {
-        appointmentId: apptId,
+        appointmentId: apptRef.id,
         citizenUid: uid,
         officeId,
         serviceType,
@@ -144,9 +256,14 @@ export async function handleAppointmentsRequest(req, res, env = process.env, dep
       })
     })
 
-    return sendJson(res, 200, { success: true, appointmentId: apptId, slotKey, status: 'Confirmed' })
-  } catch (err) {
-    if (err?.message === 'SLOT_FULL') {
+    return sendJson(res, 200, {
+      success: true,
+      appointmentId: apptRef.id,
+      slotKey,
+      status: 'Confirmed',
+    })
+  } catch (error) {
+    if (error?.code === 'SLOT_FULL' || error?.message === 'SLOT_FULL') {
       return sendJson(res, 409, {
         success: false,
         code: 'SLOT_FULL',
@@ -155,7 +272,7 @@ export async function handleAppointmentsRequest(req, res, env = process.env, dep
     }
     return sendJson(res, 500, {
       success: false,
-      error: err?.message || 'Unable to book appointment.',
+      error: 'Unable to book appointment. Please try again.',
     })
   }
 }
