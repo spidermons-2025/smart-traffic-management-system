@@ -153,6 +153,7 @@ export async function handleGoogleServicesRequest(req, res, env = process.env, d
   const mapsServerKey = String(env.GOOGLE_MAPS_SERVER_KEY || '').trim()
   const routesKey = String(env.GOOGLE_ROUTES_API_KEY || mapsServerKey).trim()
   const placesKey = String(env.GOOGLE_PLACES_API_KEY || mapsServerKey).trim()
+  const placesLegacyKey = String(env.GOOGLE_PLACES_LEGACY_API_KEY || '').trim()
   const geocodeKey = String(env.GOOGLE_GEOCODING_API_KEY || mapsServerKey).trim()
   const weatherKey = String(env.GOOGLE_WEATHER_API_KEY || '').trim()
   const geminiKey = String(env.GEMINI_API_KEY || '').trim()
@@ -162,9 +163,10 @@ export async function handleGoogleServicesRequest(req, res, env = process.env, d
     return sendJson(res, 200, {
       success: true,
       configured: {
-        mapsServerKey: Boolean(mapsServerKey || (routesKey && placesKey && geocodeKey)),
+        mapsServerKey: Boolean(mapsServerKey || (routesKey && (placesKey || placesLegacyKey) && geocodeKey)),
         routesKey: Boolean(routesKey),
         placesKey: Boolean(placesKey),
+        placesLegacyKey: Boolean(placesLegacyKey),
         geocodeKey: Boolean(geocodeKey),
         weatherKey: Boolean(weatherKey),
         geminiKey: Boolean(geminiKey),
@@ -324,9 +326,10 @@ export async function handleGoogleServicesRequest(req, res, env = process.env, d
     }
   }
 
-  // 2. Google Places API (New)
+  // 2. Google Places API (New, with optional GOOGLE_PLACES_LEGACY_API_KEY fallback)
   if (action === 'places') {
-    if (!placesKey) {
+    const activePlacesKey = placesKey || placesLegacyKey
+    if (!activePlacesKey) {
       return sendJson(res, 503, {
         success: false,
         code: 'GOOGLE_API_NOT_CONFIGURED',
@@ -371,7 +374,7 @@ export async function handleGoogleServicesRequest(req, res, env = process.env, d
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Goog-Api-Key': placesKey,
+          'X-Goog-Api-Key': placesKey || placesLegacyKey,
           'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location,places.types',
         },
         body: JSON.stringify(payload),

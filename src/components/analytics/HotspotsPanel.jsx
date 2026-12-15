@@ -1,5 +1,6 @@
-import { lazy, Suspense } from 'react'
-import { Compass, MapPin } from 'lucide-react'
+import { lazy, Suspense, useState } from 'react'
+import { CloudRain, Compass, MapPin } from 'lucide-react'
+import { googleServices } from '../../services/googleServices'
 import { Alert } from '../ui/Alert'
 import { Badge } from '../ui/Badge'
 import { UpcomingModulePlaceholder } from '../dashboard/UpcomingModulePlaceholder'
@@ -25,6 +26,30 @@ export function HotspotsPanel({
 }) {
   const locations = hotspots?.locations || []
   const coordPoints = hotspots?.coordinatePoints || []
+  const [hotspotWeather, setHotspotWeather] = useState(null)
+  const [weatherNotice, setWeatherNotice] = useState('')
+  const [weatherLoading, setWeatherLoading] = useState(false)
+
+  const handleCheckHotspotWeather = async () => {
+    const target = coordPoints[0]
+    if (!target) {
+      setWeatherNotice('No geocoded hotspot coordinates available for weather lookup.')
+      return
+    }
+    setWeatherLoading(true)
+    setWeatherNotice('')
+    const res = await googleServices.fetchCurrentWeather({
+      lat: target.latitude,
+      lng: target.longitude,
+    })
+    setWeatherLoading(false)
+    if (!res.success) {
+      setHotspotWeather(null)
+      setWeatherNotice(res.error || 'Google Weather API unavailable.')
+      return
+    }
+    setHotspotWeather({ location: target.location || 'Top Hotspot', data: res.data })
+  }
 
   // Compute bounding box strictly from existing recorded coordinates
   const lats = coordPoints.map((p) => p.latitude)
@@ -48,11 +73,39 @@ export function HotspotsPanel({
             rate, and valid challan exposure (click any location to inspect records)
           </p>
         </div>
-        <Badge variant="amber">
-          <MapPin className="h-3 w-3" aria-hidden="true" />
-          {locations.length} Locations
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          {coordPoints.length > 0 && (
+            <button
+              type="button"
+              onClick={handleCheckHotspotWeather}
+              disabled={weatherLoading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+            >
+              <CloudRain className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+              {weatherLoading ? 'Checking Weather...' : 'Hotspot Weather'}
+            </button>
+          )}
+          <Badge variant="amber">
+            <MapPin className="h-3 w-3" aria-hidden="true" />
+            {locations.length} Locations
+          </Badge>
+        </div>
       </div>
+
+      {weatherNotice && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          {weatherNotice}
+        </div>
+      )}
+      {hotspotWeather && (
+        <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+          <strong>{hotspotWeather.location} Weather:</strong>{' '}
+          {hotspotWeather.data?.weatherCondition?.description?.text || 'Recorded'}{' '}
+          {hotspotWeather.data?.temperature?.degrees !== undefined
+            ? `(${hotspotWeather.data.temperature.degrees}°${hotspotWeather.data.temperature.unit === 'FAHRENHEIT' ? 'F' : 'C'})`
+            : ''}
+        </div>
+      )}
 
       <Alert
         variant="warning"
