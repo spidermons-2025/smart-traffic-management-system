@@ -40,6 +40,8 @@ import PersistentNotificationCenter from '../../components/notifications/Persist
 import { RoadClosureManagerPanel } from '../../components/v4/RoadClosureManagerPanel'
 import { StolenVehiclePanel } from '../../components/v4/StolenVehiclePanel'
 import { VehicleCompliancePanel } from '../../components/v4/VehicleCompliancePanel'
+import { SchoolAndEventSafetyPanel } from '../../components/v5/SchoolAndEventSafetyPanel'
+import { CityPlanningSuitePanel } from '../../components/v5/CityPlanningSuitePanel'
 import { OfficerEvidenceWorkspace } from '../../components/officer/OfficerEvidenceWorkspace'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SectionErrorBoundary } from '../../components/common/SectionErrorBoundary'
@@ -2038,6 +2040,12 @@ export function OfficerDashboardPage() {
             <StolenVehiclePanel currentUser={user} />
             <VehicleCompliancePanel />
             <RoadClosureManagerPanel currentUser={user} />
+            <SchoolAndEventSafetyPanel currentUser={user} />
+            <CityPlanningSuitePanel
+              incidents={officerIncidents}
+              currentUser={user}
+              canManageCameras={false}
+            />
           </div>
         )}
         {activeSection === 'evidence' && (

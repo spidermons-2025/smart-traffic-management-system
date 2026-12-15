@@ -1295,3 +1295,70 @@ test('Mobility Expansion: appointment booking API prevents double booking (409 S
   );
   assert.equal(r409.statusCode, 409);
 });
+
+
+// ---------------------------------------------------------------------------
+// Version 5.0: School Zones, Event Planner, Blackspots, Cameras, Fine Calc & Simulator
+// ---------------------------------------------------------------------------
+import {
+  computeAccidentBlackspots,
+  evaluateCameraCoverageGaps,
+  lookupVerifiedFineRule,
+  runTrafficScenarioSimulation,
+  validateSchoolZoneInput,
+  validateTrafficEventInput,
+} from '../src/services/v5CityEngine.js';
+
+test('v5: school zone & event planner validation', () => {
+  assert.equal(validateSchoolZoneInput({ schoolName: 'AB', location: 'Park St', speedLimitKmph: 25 }).valid, false);
+  assert.equal(validateSchoolZoneInput({ schoolName: 'St Xavier School', location: 'Park St', speedLimitKmph: 80 }).valid, false);
+  assert.equal(validateSchoolZoneInput({ schoolName: 'St Xavier School', location: 'Park St', speedLimitKmph: 25 }).valid, true);
+
+  const evt = validateTrafficEventInput({
+    eventName: 'Durga Puja Main Procession',
+    eventType: 'Festival',
+    location: 'Red Road',
+    expectedCrowd: 25000,
+    plannedDiversion: 'Mayo Road',
+    publishedToPublic: true,
+  });
+  assert.equal(evt.valid, true);
+  assert.equal(evt.clean.diversionActivated, false);
+});
+
+test('v5: accident blackspot threshold & camera coverage gap estimation', () => {
+  const spots = computeAccidentBlackspots([
+    { address: 'Park Circus 7-Point', priority: 'critical', category: 'Road Accident' },
+    { address: 'Park Circus 7-Point', priority: 'high', category: 'Road Accident' },
+    { address: 'Esplanade Crossing', priority: 'low', category: 'Road Accident' },
+  ]);
+  assert.equal(spots.length, 1);
+  assert.equal(spots[0].area, 'Park Circus 7-Point');
+
+  const cov = evaluateCameraCoverageGaps(
+    [{ id: 'CAM-1', name: 'Cam 1', location: 'Esplanade Crossing', status: 'Operational', streamUrl: 'rtsp://secret' }],
+    spots
+  );
+  assert.equal('streamUrl' in cov.cameras[0], false);
+  assert.equal(cov.suggestedGaps.length, 1);
+  assert.equal(cov.suggestedGaps[0].area, 'Park Circus 7-Point');
+});
+
+test('v5: verified MV Act fine calculator & What-If traffic simulator', () => {
+  const helmet = lookupVerifiedFineRule({ vehicleCategory: 'Two-Wheeler', queryText: 'Helmet' });
+  assert.equal(helmet.found, true);
+  assert.equal(helmet.matches[0].fineAmountInr, 1000);
+
+  const missing = lookupVerifiedFineRule({ vehicleCategory: 'All', queryText: 'NonExistentRuleXYZ' });
+  assert.equal(missing.found, false);
+  assert.equal(missing.message, 'Information unavailable or requires verification');
+
+  const simClosed = runTrafficScenarioSimulation({
+    baseVolumeVph: 1400,
+    roadClosed: true,
+    greenSeconds: 35,
+    cycleSeconds: 90,
+  });
+  assert.equal(simClosed.isSimulated, true);
+  assert.ok(simClosed.after.avgDelayMinutes > simClosed.before.avgDelayMinutes);
+});

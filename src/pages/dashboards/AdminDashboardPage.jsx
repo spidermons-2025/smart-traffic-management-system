@@ -66,6 +66,8 @@ import { StolenVehiclePanel } from '../../components/v4/StolenVehiclePanel'
 import { SystemHealthPanel } from '../../components/v4/SystemHealthPanel'
 import { VehicleCompliancePanel } from '../../components/v4/VehicleCompliancePanel'
 import { CityResourcePlannerPanel } from '../../components/v4/CityResourcePlannerPanel'
+import { SchoolAndEventSafetyPanel } from '../../components/v5/SchoolAndEventSafetyPanel'
+import { CityPlanningSuitePanel } from '../../components/v5/CityPlanningSuitePanel'
 import { SectionErrorBoundary } from '../../components/common/SectionErrorBoundary'
 
 const LiveTrafficMap = lazy(() =>
@@ -2821,6 +2823,12 @@ export function AdminDashboardPage() {
             <VehicleCompliancePanel />
             <RoadClosureManagerPanel currentUser={user} />
             <CityResourcePlannerPanel />
+            <SchoolAndEventSafetyPanel currentUser={user} />
+            <CityPlanningSuitePanel
+              incidents={incidentsList}
+              currentUser={user}
+              canManageCameras={true}
+            />
           </div>
         )}
         {activeSection === 'evidence' && (

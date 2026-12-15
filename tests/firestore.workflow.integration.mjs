@@ -2726,7 +2726,67 @@ async function runFullWorkflowIntegrationSuite() {
     )
   }
 
-  console.log('ALL PHASE 12 + STAGE 2-5 + ADMIN RBAC + EMERGENCY + V4 + MOBILITY EXPANSION FIRESTORE INTEGRATION TESTS PASSED!')
+  // v5: School Zones, Fine Rules & Camera Installations RBAC
+  {
+    assert.equal(
+      (
+        await fsRequest('POST', 'schoolZones?documentId=SCH-QA-1', tokOff1, {
+          fields: toFsFields({
+            id: 'SCH-QA-1',
+            schoolName: 'Model High School',
+            location: 'College Street',
+            speedLimitKmph: 25,
+            operatingHours: '07:00 - 16:00',
+            status: 'Active',
+            createdByUid: OFF1,
+            createdAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+    assert.equal((await fsRequest('GET', 'schoolZones/SCH-QA-1', tokCit1)).status, 200)
+    assert.equal(
+      (
+        await fsRequest('POST', 'schoolZones?documentId=SCH-CIT-BLOCK', tokCit1, {
+          fields: toFsFields({
+            id: 'SCH-CIT-BLOCK',
+            schoolName: 'Fake School',
+            location: 'Fake Rd',
+            speedLimitKmph: 25,
+            status: 'Active',
+            createdByUid: CIT1,
+            createdAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      403
+    )
+
+    // Camera Installations: Admin write allowed (200), Citizen read blocked (403)
+    assert.equal(
+      (
+        await fsRequest('POST', 'cameraInstallations?documentId=CAM-QA-1', tokAdmin, {
+          fields: toFsFields({
+            id: 'CAM-QA-1',
+            name: 'Sector V ANPR-1',
+            cameraType: 'ANPR',
+            location: 'Sector V',
+            status: 'Operational',
+            createdByUid: 'uid-admin-qa',
+            createdAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+    assert.equal((await fsRequest('GET', 'cameraInstallations/CAM-QA-1', tokCit1)).status, 403)
+  }
+
+  console.log('ALL PHASE 12 + STAGE 2-5 + ADMIN RBAC + EMERGENCY + V4 + MOBILITY + V5 FIRESTORE INTEGRATION TESTS PASSED!')
 }
 
 runFullWorkflowIntegrationSuite().catch((err) => {

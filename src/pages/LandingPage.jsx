@@ -5,6 +5,8 @@ import { HowItWorksSection } from '../components/landing/HowItWorksSection'
 import { MobilityShowcaseSection } from '../components/landing/MobilityShowcaseSection'
 import { PublicChallanSearchSection } from '../components/landing/PublicChallanSearchSection'
 import { RoadClosureManagerPanel } from '../components/v4/RoadClosureManagerPanel'
+import { PublicFineCalculatorPanel } from '../components/v5/PublicFineCalculatorPanel'
+import { SchoolAndEventSafetyPanel } from '../components/v5/SchoolAndEventSafetyPanel'
 import { Link } from 'react-router-dom'
 import { RolesSection } from '../components/landing/RolesSection'
 import { StatsSection } from '../components/landing/StatsSection'
@@ -32,6 +34,16 @@ export function LandingPage() {
       <section className="bg-white py-12 px-4 sm:px-6 lg:px-8 border-b border-slate-200">
         <div className="mx-auto max-w-6xl space-y-8">
           <RoadClosureManagerPanel readOnly={true} />
+          <SchoolAndEventSafetyPanel readOnly={true} />
+          <PublicFineCalculatorPanel />
+          <div className="flex justify-end">
+            <Link
+              to="/transparency"
+              className="text-xs font-semibold text-[#101B2D] underline hover:text-blue-700"
+            >
+              Open Full Public Transparency Dashboard →
+            </Link>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             <div className="rounded-xl border border-slate-200 bg-[#F5F7FA] p-5 space-y-2">
               <h3 className="text-sm font-bold text-[#101B2D]">Public Incident &amp; Emergency Help</h3>
