@@ -119,10 +119,9 @@ export async function verifyAnprStaffToken(idToken, envSource = process.env) {
   const token = String(idToken || '').trim()
   if (!token) return { authorized: false, status: 401 }
 
-  const services = getAdminServices(envSource)
-  if (!services) return { authorized: false, status: 503 }
-
   try {
+    const services = getAdminServices(envSource)
+    if (!services) return { authorized: false, status: 503 }
     const decoded = await services.auth.verifyIdToken(token, true)
     const caller = await resolveCallerContext(services.db, decoded.uid)
     if (!caller || !['office', 'admin'].includes(caller.roleDir)) {
