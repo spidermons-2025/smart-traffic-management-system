@@ -300,8 +300,8 @@ export const dashboardDataService = {
     return mobilityFirebaseService.reportIncident(payload, actingUser)
   },
 
-  assignIncident(incidentId, officerObj, adminUser) {
-    return mobilityFirebaseService.assignIncident(incidentId, officerObj, adminUser)
+  assignIncident(incidentId, officerObj, adminUser, options) {
+    return mobilityFirebaseService.assignIncident(incidentId, officerObj, adminUser, options)
   },
 
   updateIncidentStatus(incidentId, updates, actingUser) {

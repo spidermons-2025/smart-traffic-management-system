@@ -2,16 +2,21 @@ import { useEffect, useState } from 'react'
 import {
   Activity,
   Ambulance,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   BarChart3,
+  Box,
   Car,
   Clock,
   CreditCard,
   Eye,
   FileText,
   Map as MapIcon,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   TrafficCone,
   Users,
 } from 'lucide-react'
@@ -27,9 +32,32 @@ import { ErrorState } from '../ui/ErrorState'
 import { PageHeader } from '../ui/PageHeader'
 import { SkeletonTable } from '../ui/Skeleton'
 
+const WIDGET_LAYOUT_STORAGE_KEY = 'smarttraffic.adminOverviewWidgets.v1'
+
+const DEFAULT_WIDGETS = [
+  { id: 'quickActions', label: 'Quick Actions Bar', visible: true },
+  { id: 'kpiStrip', label: 'Executive Command KPIs', visible: true },
+  { id: 'analyticsCharts', label: 'Violation Trends & Challan Status', visible: true },
+  { id: 'activityStream', label: 'Recent Violations & System Activity', visible: true },
+]
+
+function loadWidgetPreferences() {
+  try {
+    const raw = localStorage.getItem(WIDGET_LAYOUT_STORAGE_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    if (Array.isArray(parsed) && parsed.length === DEFAULT_WIDGETS.length) {
+      return parsed
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_WIDGETS
+}
+
 /**
  * Admin Command Center Overview:
- * Features live command clock, operational status strip, high-density KPI row,
+ * Features live command clock, customizable & reorderable dashboard widgets
+ * (persisted in localStorage with one-click Restore Defaults), KPI row,
  * Quick Actions bar, violation & challan visual analytics, and live audit stream.
  */
 export function AdminOverviewSection({
@@ -46,6 +74,8 @@ export function AdminOverviewSection({
       timeStyle: 'short',
     })
   )
+  const [widgets, setWidgets] = useState(loadWidgetPreferences)
+  const [customizing, setCustomizing] = useState(false)
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -58,6 +88,34 @@ export function AdminOverviewSection({
     }, 30000)
     return () => window.clearInterval(timer)
   }, [])
+
+  const saveWidgets = (nextWidgets) => {
+    setWidgets(nextWidgets)
+    try {
+      localStorage.setItem(WIDGET_LAYOUT_STORAGE_KEY, JSON.stringify(nextWidgets))
+    } catch {
+      // ignore
+    }
+  }
+
+  const toggleWidget = (id) => {
+    saveWidgets(
+      widgets.map((w) => (w.id === id ? { ...w, visible: !w.visible } : w))
+    )
+  }
+
+  const moveWidget = (index, direction) => {
+    const targetIndex = index + direction
+    if (targetIndex < 0 || targetIndex >= widgets.length) return
+    const copy = [...widgets]
+    const [moved] = copy.splice(index, 1)
+    copy.splice(targetIndex, 0, moved)
+    saveWidgets(copy)
+  }
+
+  const resetWidgets = () => {
+    saveWidgets(DEFAULT_WIDGETS)
+  }
 
   if (!overviewData && loading) {
     return <SkeletonTable rows={6} />
@@ -117,26 +175,11 @@ export function AdminOverviewSection({
   ]
 
   const quickActions = [
-    {
-      label: 'Review Vehicles',
-      to: '/dashboard/admin/vehicles',
-      icon: Car,
-    },
-    {
-      label: 'Review Violations',
-      to: '/dashboard/admin/violations',
-      icon: ShieldAlert,
-    },
-    {
-      label: 'Manage Officers',
-      to: '/dashboard/admin/officers',
-      icon: Users,
-    },
-    {
-      label: 'View Reports',
-      to: '/dashboard/admin/analytics',
-      icon: BarChart3,
-    },
+    { label: '3D Digital Twin', to: '/dashboard/admin/digital-twin', icon: Box },
+    { label: 'Review Vehicles', to: '/dashboard/admin/vehicles', icon: Car },
+    { label: 'Review Violations', to: '/dashboard/admin/violations', icon: ShieldAlert },
+    { label: 'Manage Officers', to: '/dashboard/admin/officers', icon: Users },
+    { label: 'Report Studio', to: '/dashboard/admin/reports', icon: BarChart3 },
   ]
 
   if (metrics.supportsMobilityOps) {
@@ -150,158 +193,137 @@ export function AdminOverviewSection({
     )
   }
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Urban Mobility Operations Command"
-        title="Admin Command Center"
-        description="Unified oversight across citizens, vehicles, violation queues, E-Challans, incidents, junctions, and Firestore analytics."
-        badges={
-          <>
-            <Badge variant="green">LIVE FIRESTORE</Badge>
-            <Badge variant="navy">{clockLabel}</Badge>
-          </>
-        }
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => onNavigate('/dashboard/admin/violations')}
-            >
-              <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-              Manage Violations
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => onNavigate('/dashboard/admin/analytics')}
-            >
-              Analytics &amp; Reports
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-          </div>
-        }
-      />
-
-      {dataCoverage?.isPartialSample && (
-        <Alert variant="warning" title="Bounded Spark Dataset Notice">
-          {dataCoverage.notice}
-        </Alert>
-      )}
-
-      {/* Quick Actions Strip */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#DDE5F0] bg-white px-4 py-3">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#74839A] mr-1">
-          Quick Actions:
-        </span>
-        {quickActions.map((qa) => {
-          const QIcon = qa.icon
-          return (
-            <Button
-              key={qa.to}
-              variant="secondary"
-              size="sm"
-              onClick={() => onNavigate(qa.to)}
-            >
-              <QIcon className="h-3.5 w-3.5 text-[#182A46]" aria-hidden="true" />
-              {qa.label}
-            </Button>
-          )
-        })}
-      </div>
-
-      {/* High-density segmented Executive Command Strip (avoids oversized repetitive boxes) */}
-      <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-2xs">
-        <div className="grid grid-cols-1 divide-y divide-[#E2E8F0] sm:grid-cols-2 sm:divide-y-0 sm:divide-x xl:grid-cols-4">
-          {commandMetrics.map((item) => {
-            const Icon = item.icon
+  const renderWidget = (widgetId) => {
+    if (widgetId === 'quickActions') {
+      return (
+        <div
+          key="quickActions"
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-[#DDE5F0] bg-white px-4 py-3"
+        >
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#74839A] mr-1">
+            Quick Actions:
+          </span>
+          {quickActions.map((qa) => {
+            const QIcon = qa.icon
             return (
-              <button
-                key={item.label}
-                type="button"
-                onClick={item.onClick}
-                className="flex items-center justify-between gap-4 p-5 text-left transition-colors hover:bg-[#F5F7FA]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#101B2D] cursor-pointer"
+              <Button
+                key={qa.to}
+                variant="secondary"
+                size="sm"
+                onClick={() => onNavigate(qa.to)}
               >
-                <div className="min-w-0 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] truncate">
-                    {item.label}
-                  </p>
-                  <p className="text-2xl font-bold tracking-tight text-[#101B2D]">
-                    {item.value}
-                  </p>
-                  <p className="text-xs text-[#64748B] truncate">{item.detail}</p>
-                </div>
-                <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${item.accentClass}`}
-                >
-                  <Icon className="h-5 w-5" aria-hidden="true" />
-                </div>
-              </button>
+                <QIcon className="h-3.5 w-3.5 text-[#182A46]" aria-hidden="true" />
+                {qa.label}
+              </Button>
             )
           })}
         </div>
-      </div>
+      )
+    }
 
-      {/* Visualizations & Queue Priority Spotlight */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-7">
-          <ViolationTrendChart data={violationTrends} />
+    if (widgetId === 'kpiStrip') {
+      return (
+        <div
+          key="kpiStrip"
+          className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-2xs"
+        >
+          <div className="grid grid-cols-1 divide-y divide-[#E2E8F0] sm:grid-cols-2 sm:divide-y-0 sm:divide-x xl:grid-cols-4">
+            {commandMetrics.map((item) => {
+              const Icon = item.icon
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={item.onClick}
+                  className="flex items-center justify-between gap-4 p-5 text-left transition-colors hover:bg-[#F5F7FA]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#101B2D] cursor-pointer"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] truncate">
+                      {item.label}
+                    </p>
+                    <p className="text-2xl font-bold tracking-tight text-[#101B2D]">
+                      {item.value}
+                    </p>
+                    <p className="text-xs text-[#64748B] truncate">{item.detail}</p>
+                  </div>
+                  <div
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${item.accentClass}`}
+                  >
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                </button>
+              )
+            })}
+          </div>
         </div>
-        <div className="lg:col-span-5 flex flex-col gap-5">
-          <ChallanStatusOverview statusCounts={challanStatusOverview} />
+      )
+    }
 
-          {/* Pending Review Queue Spotlight */}
-          <div className="flex-1 rounded-xl border border-[#E2E8F0] bg-white p-5 flex flex-col justify-between gap-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                  Queue Attention
-                </p>
-                <h3 className="text-base font-semibold text-[#101B2D]">
-                  {metrics.pendingApprovals} Violations Awaiting Action
-                </h3>
-                <p className="text-xs leading-relaxed text-[#64748B]">
-                  Assign unassigned captures to independent Traffic Officers to keep
-                  review turnarounds predictable.
-                </p>
+    if (widgetId === 'analyticsCharts') {
+      return (
+        <div
+          key="analyticsCharts"
+          className="grid grid-cols-1 gap-6 lg:grid-cols-12"
+        >
+          <div className="lg:col-span-7">
+            <ViolationTrendChart data={violationTrends} />
+          </div>
+          <div className="lg:col-span-5 flex flex-col gap-5">
+            <ChallanStatusOverview statusCounts={challanStatusOverview} />
+            <div className="flex-1 rounded-xl border border-[#E2E8F0] bg-white p-5 flex flex-col justify-between gap-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                    Queue Attention
+                  </p>
+                  <h3 className="text-base font-semibold text-[#101B2D]">
+                    {metrics.pendingApprovals} Violations Awaiting Action
+                  </h3>
+                  <p className="text-xs leading-relaxed text-[#64748B]">
+                    Assign unassigned captures to independent Traffic Officers to keep
+                    review turnarounds predictable.
+                  </p>
+                </div>
+                <Badge variant={metrics.pendingApprovals > 0 ? 'amber' : 'emerald'}>
+                  {metrics.pendingApprovals > 0 ? 'Action Needed' : 'Cleared'}
+                </Badge>
               </div>
-              <Badge variant={metrics.pendingApprovals > 0 ? 'amber' : 'emerald'}>
-                {metrics.pendingApprovals > 0 ? 'Action Needed' : 'Cleared'}
-              </Badge>
-            </div>
-
-            <div className="flex flex-wrap gap-2 border-t border-[#E2E8F0] pt-3.5">
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => onNavigate('/dashboard/admin/violations')}
-              >
-                <ShieldCheck className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
-                Open Violation Queue
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => onNavigate('/dashboard/admin/officers')}
-              >
-                Officer Roster
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => onNavigate('/dashboard/admin/challans')}
-              >
-                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                Audit Challans
-              </Button>
+              <div className="flex flex-wrap gap-2 border-t border-[#E2E8F0] pt-3.5">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => onNavigate('/dashboard/admin/violations')}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
+                  Open Violation Queue
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onNavigate('/dashboard/admin/officers')}
+                >
+                  Officer Roster
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onNavigate('/dashboard/admin/challans')}
+                >
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  Audit Challans
+                </Button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )
+    }
 
-      {/* Operational Records & System Activity */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+    return (
+      <div
+        key="activityStream"
+        className="grid grid-cols-1 gap-6 xl:grid-cols-12"
+      >
         <div className="xl:col-span-7 space-y-3">
           <div className="flex items-center justify-between">
             <div>
@@ -413,6 +435,103 @@ export function AdminOverviewSection({
           </div>
         </div>
       </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Urban Mobility Operations Command"
+        title="Admin Command Center"
+        description="Unified oversight across citizens, vehicles, violation queues, E-Challans, incidents, junctions, and Firestore analytics."
+        badges={
+          <>
+            <Badge variant="green">LIVE FIRESTORE</Badge>
+            <Badge variant="navy">{clockLabel}</Badge>
+          </>
+        }
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setCustomizing((v) => !v)}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              {customizing ? 'Done Customizing' : 'Customize Widgets'}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => onNavigate('/dashboard/admin/reports')}
+            >
+              Report Studio
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+        }
+      />
+
+      {/* Customizable Dashboard Widget Drawer */}
+      {customizing && (
+        <div className="rounded-xl border border-[#20C6D7]/40 bg-white p-4 space-y-3 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#101B2D]">
+              Dashboard Widget Layout (Saved Locally)
+            </p>
+            <Button variant="ghost" size="sm" onClick={resetWidgets}>
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Restore Defaults
+            </Button>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {widgets.map((w, idx) => (
+              <div
+                key={w.id}
+                className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-[#F5F7FB] px-3 py-2 text-xs"
+              >
+                <label className="inline-flex items-center gap-2 font-medium text-[#101B2D] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={w.visible}
+                    onChange={() => toggleWidget(w.id)}
+                    className="h-4 w-4 rounded border-slate-300"
+                  />
+                  <span>{w.label}</span>
+                </label>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => moveWidget(idx, -1)}
+                    aria-label={`Move ${w.label} up`}
+                    className="rounded border border-slate-300 bg-white p-1 text-slate-600 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ArrowUp className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === widgets.length - 1}
+                    onClick={() => moveWidget(idx, 1)}
+                    aria-label={`Move ${w.label} down`}
+                    className="rounded border border-slate-300 bg-white p-1 text-slate-600 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ArrowDown className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {dataCoverage?.isPartialSample && (
+        <Alert variant="warning" title="Bounded Spark Dataset Notice">
+          {dataCoverage.notice}
+        </Alert>
+      )}
+
+      {widgets.filter((w) => w.visible).map((w) => renderWidget(w.id))}
     </div>
   )
 }

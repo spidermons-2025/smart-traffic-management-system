@@ -5,6 +5,7 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute'
 import { AppErrorBoundary } from './components/common/AppErrorBoundary'
 import { ScrollToHash } from './components/common/ScrollToHash'
 import { AuthProvider } from './context/AuthContext'
+import { LanguageProvider } from './context/LanguageContext'
 import { ToastProvider } from './context/ToastContext'
 import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
@@ -65,8 +66,9 @@ function App() {
 
   return (
     <AppErrorBoundary>
-      <ToastProvider>
-        <AuthProvider>
+      <LanguageProvider>
+        <ToastProvider>
+          <AuthProvider>
           <BrowserRouter>
             <ScrollToHash />
             <Suspense fallback={<RouteLoadingFallback />}>
@@ -148,8 +150,9 @@ function App() {
               </Routes>
             </Suspense>
           </BrowserRouter>
-        </AuthProvider>
-      </ToastProvider>
+          </AuthProvider>
+        </ToastProvider>
+      </LanguageProvider>
     </AppErrorBoundary>
   )
 }

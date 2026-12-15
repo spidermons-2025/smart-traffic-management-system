@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   Activity,
   AlertTriangle,
   Ambulance,
   BarChart3,
+  Box,
   Car,
   CheckCircle2,
   Clock,
@@ -89,8 +90,21 @@ import { downloadCsvReport } from '../../utils/csvExport'
 import { formatAppErrorMessage } from '../../utils/errorMessages'
 import { formatInr } from '../../utils/formatters'
 
+const SmartCityDigitalTwin = lazy(() =>
+  import('../../components/mobility/SmartCityDigitalTwin').then((m) => ({
+    default: m.SmartCityDigitalTwin,
+  }))
+)
+
+const ReportStudioPanel = lazy(() =>
+  import('../../components/reports/ReportStudioPanel').then((m) => ({
+    default: m.ReportStudioPanel,
+  }))
+)
+
 const ADMIN_NAV_ITEMS = [
   { label: 'Command Center', to: '/dashboard/admin', end: true, icon: LayoutDashboard },
+  { label: '3D Digital Twin', to: '/dashboard/admin/digital-twin', icon: Box },
   { label: 'Live Traffic Map', to: '/dashboard/admin/traffic-map', icon: MapIcon },
   { label: 'Junction Management', to: '/dashboard/admin/junctions', icon: TrafficCone },
   { label: 'Signal Simulator', to: '/dashboard/admin/signal-simulator', icon: Activity },
@@ -106,12 +120,14 @@ const ADMIN_NAV_ITEMS = [
   { label: 'Challan Appeals', to: '/dashboard/admin/appeals', icon: Gavel },
   { label: 'Payment Records', to: '/dashboard/admin/payments', icon: CreditCard },
   { label: 'Analytics & Reports', to: '/dashboard/admin/analytics', icon: BarChart3 },
+  { label: 'Report Studio', to: '/dashboard/admin/reports', icon: Download },
   { label: 'Audit Logs', to: '/dashboard/admin/audit-logs', icon: FileText },
   { label: 'Settings', to: '/dashboard/admin/settings', icon: Settings },
 ]
 
 const SECTION_TITLES = {
   overview: 'Command Center',
+  'digital-twin': '3D Smart City Digital Twin',
   'traffic-map': 'Live Traffic Map',
   junctions: 'Junction Management',
   'signal-simulator': 'Signal Simulator',
@@ -127,6 +143,7 @@ const SECTION_TITLES = {
   appeals: 'Challan Appeals',
   payments: 'Payment Records',
   analytics: 'Analytics & Reports',
+  reports: 'Advanced Report Studio',
   'audit-logs': 'Audit Logs',
   settings: 'Settings',
 }
@@ -2739,6 +2756,21 @@ export function AdminDashboardPage() {
         onReturnOverview={() => navigate('/dashboard/admin')}
       >
         {activeSection === 'overview' && renderOverview()}
+        {activeSection === 'digital-twin' && (
+          <Suspense
+            fallback={
+              <div className="rounded-xl border border-[#DDE5F0] bg-[#0B1220] p-10 text-center text-sm text-slate-300">
+                Initializing 3D Smart City Digital Twin engine...
+              </div>
+            }
+          >
+            <SmartCityDigitalTwin
+              junctions={junctionsList}
+              incidents={incidentsList}
+              emergencies={emergenciesList}
+            />
+          </Suspense>
+        )}
         {activeSection === 'traffic-map' && (
           <LiveTrafficMap
             junctions={junctionsList}
@@ -2782,6 +2814,8 @@ export function AdminDashboardPage() {
           <IncidentManagementPanel
             incidents={incidentsList}
             officers={officersList}
+            violations={allViolationsList}
+            emergencies={emergenciesList}
             loading={loading}
             error={error}
             onRetry={loadSectionData}
@@ -2823,6 +2857,27 @@ export function AdminDashboardPage() {
         )}
         {activeSection === 'payments' && renderPaymentsSection()}
         {activeSection === 'analytics' && renderAnalyticsSection()}
+        {activeSection === 'reports' && (
+          <Suspense
+            fallback={
+              <div className="rounded-xl border border-[#DDE5F0] bg-white p-8 text-center text-sm text-slate-500">
+                Loading Advanced Report Studio...
+              </div>
+            }
+          >
+            <ReportStudioPanel
+              currentUser={user}
+              violations={allViolationsList}
+              challans={challansList}
+              payments={paymentsList}
+              incidents={incidentsList}
+              officers={officersList}
+              junctions={junctionsList}
+              emergencies={emergenciesList}
+              evidence={evidenceVaultList}
+            />
+          </Suspense>
+        )}
         {activeSection === 'audit-logs' && <AuditLogsPanel />}
         {activeSection === 'settings' && renderSettingsSection()}
       </SectionErrorBoundary>

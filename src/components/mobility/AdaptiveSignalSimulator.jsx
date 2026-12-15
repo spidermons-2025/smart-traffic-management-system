@@ -1,10 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Pause, Play, RotateCcw, ShieldCheck, Sliders, TrafficCone } from 'lucide-react'
+import {
+  BarChart3,
+  Info,
+  Pause,
+  Play,
+  RotateCcw,
+  ShieldCheck,
+  Sliders,
+  TrafficCone,
+} from 'lucide-react'
 import {
   computeAdaptiveGreenSeconds,
   SIGNAL_MAX_GREEN_SEC as MAX_GREEN_SEC,
   SIGNAL_MIN_GREEN_SEC as MIN_GREEN_SEC,
 } from '../../utils/mobilityMath'
+import { computeTrafficPerformanceComparison } from '../../utils/trafficPerformanceMath'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { PageHeader } from '../ui/PageHeader'
@@ -13,12 +23,22 @@ const YELLOW_SEC = 3
 const ALL_RED_SEC = 2
 const PED_SEC = 7
 
+export const SIMULATOR_SYNC_STORAGE_KEY = 'smarttraffic.signalSimulatorState.v1'
+export const SIMULATOR_SYNC_EVENT = 'smarttraffic:signal-simulator-update'
+
 /**
- * Interactive 4-way Adaptive Traffic Signal Simulator.
+ * Interactive 4-way Adaptive Traffic Signal Simulator & Performance Intelligence Studio.
  * Conflicting approaches NEVER share a green state; yellow & all-red clearances
  * are enforced deterministically between transitions.
+ *
+ * Broadcasts live state via onSimulationStateChange + CustomEvent + localStorage
+ * so the 3D Smart City Digital Twin stays synchronized with signal phase & queues.
  */
-export function AdaptiveSignalSimulator({ junctions = [] }) {
+export function AdaptiveSignalSimulator({
+  junctions = [],
+  compact = false,
+  onSimulationStateChange,
+}) {
   const [selectedJunctionId, setSelectedJunctionId] = useState(
     junctions[0]?.junctionId || 'SIM-JNC-01'
   )
@@ -26,6 +46,7 @@ export function AdaptiveSignalSimulator({ junctions = [] }) {
   const [running, setRunning] = useState(true)
   const [includePedestrianPhase, setIncludePedestrianPhase] = useState(true)
   const [manualAxisTarget, setManualAxisTarget] = useState('NS')
+  const [showFormulas, setShowFormulas] = useState(false)
 
   const [density, setDensity] = useState({
     north: 12,
@@ -63,7 +84,6 @@ export function AdaptiveSignalSimulator({ junctions = [] }) {
     if (!running) return undefined
     const interval = window.setInterval(() => {
       const snap = stateRef.current
-      // Stochastic-free deterministic arrival rate proportional to configured slider density (vehicles/min / 20)
       setQueues((prevQ) => {
         const arriveN = snap.density.north * 0.08
         const arriveS = snap.density.south * 0.08
@@ -96,7 +116,10 @@ export function AdaptiveSignalSimulator({ junctions = [] }) {
           return ALL_RED_SEC
         }
         if (phase === 'ALL_RED_TO_EW') {
-          if (snap.mode === 'Emergency Priority' || (snap.mode === 'Manual Demo' && snap.manualAxisTarget === 'NS')) {
+          if (
+            snap.mode === 'Emergency Priority' ||
+            (snap.mode === 'Manual Demo' && snap.manualAxisTarget === 'NS')
+          ) {
             setPhase('NS_GREEN')
             return computeAdaptiveGreenSeconds(nsQ, ewQ, snap.mode)
           }
@@ -119,7 +142,6 @@ export function AdaptiveSignalSimulator({ junctions = [] }) {
           setPhase('ALL_RED_TO_NS')
           return ALL_RED_SEC
         }
-        // ALL_RED_TO_NS -> back to NS_GREEN
         setCyclesCompleted((c) => c + 1)
         if (snap.mode === 'Manual Demo' && snap.manualAxisTarget === 'EW') {
           setPhase('EW_GREEN')
@@ -138,7 +160,44 @@ export function AdaptiveSignalSimulator({ junctions = [] }) {
     phase === 'EW_GREEN' ? 'green' : phase === 'EW_YELLOW' ? 'amber' : 'red'
   const pedActive = phase === 'PED_WALK'
 
-  // Runtime safety invariant guarantee check
+  // Broadcast live simulation state for 3D Digital Twin synchronization
+  useEffect(() => {
+    const snapshot = {
+      selectedJunctionId,
+      mode,
+      running,
+      phase,
+      nsSignal,
+      ewSignal,
+      pedActive,
+      remainingSec,
+      queues,
+      density,
+      cyclesCompleted,
+      updatedAtMs: Date.now(),
+    }
+    onSimulationStateChange?.(snapshot)
+    try {
+      localStorage.setItem(SIMULATOR_SYNC_STORAGE_KEY, JSON.stringify(snapshot))
+      window.dispatchEvent(new CustomEvent(SIMULATOR_SYNC_EVENT, { detail: snapshot }))
+    } catch {
+      // ignore storage errors
+    }
+  }, [
+    selectedJunctionId,
+    mode,
+    running,
+    phase,
+    nsSignal,
+    ewSignal,
+    pedActive,
+    remainingSec,
+    queues,
+    density,
+    cyclesCompleted,
+    onSimulationStateChange,
+  ])
+
   const safetyInterlockOk = !(nsSignal === 'green' && ewSignal === 'green')
 
   const nextAdaptiveEstimate = useMemo(() => {
@@ -151,6 +210,11 @@ export function AdaptiveSignalSimulator({ junctions = [] }) {
       ewTotal,
     }
   }, [queues, mode])
+
+  const performanceComparison = useMemo(
+    () => computeTrafficPerformanceComparison(density, includePedestrianPhase),
+    [density, includePedestrianPhase]
+  )
 
   const handleReset = () => {
     setRunning(false)
@@ -175,48 +239,59 @@ export function AdaptiveSignalSimulator({ junctions = [] }) {
   const selectedJunction =
     junctions.find((j) => j.junctionId === selectedJunctionId) || null
 
+  const maxWaitSec = Math.max(
+    1,
+    ...(performanceComparison.benchmarks || []).map((b) => b.avgWaitingTimeSec)
+  )
+  const maxThroughput = Math.max(
+    1,
+    ...(performanceComparison.benchmarks || []).map((b) => b.throughputVehPerHour)
+  )
+
   return (
     <div className="space-y-5">
-      <PageHeader
-        eyebrow="Intelligent Signal Control"
-        title="Adaptive Traffic Signal Simulator"
-        description="Deterministic intersection controller comparing Fixed Timing, Queue-Weighted Adaptive Timing, Emergency Priority, and Manual Interlock transitions."
-        badges={
-          <>
-            <Badge variant="amber">SIMULATION MODE — Synthetic Queues</Badge>
-            <Badge variant={safetyInterlockOk ? 'green' : 'red'}>
-              <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-              Conflict Interlock Verified
-            </Badge>
-          </>
-        }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant={running ? 'secondary' : 'primary'}
-              size="sm"
-              onClick={() => setRunning((r) => !r)}
-            >
-              {running ? (
-                <>
-                  <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                  Pause
-                </>
-              ) : (
-                <>
-                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                  Start Simulation
-                </>
-              )}
-            </Button>
-            <Button type="button" variant="secondary" size="sm" onClick={handleReset}>
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Reset
-            </Button>
-          </div>
-        }
-      />
+      {!compact && (
+        <PageHeader
+          eyebrow="Intelligent Signal Control & Performance"
+          title="Adaptive Traffic Signal Simulator"
+          description="Deterministic intersection controller comparing Fixed Timing, Queue-Weighted Adaptive Timing, Emergency Priority, and Manual Interlock transitions."
+          badges={
+            <>
+              <Badge variant="amber">SIMULATION MODE — Synthetic Queues</Badge>
+              <Badge variant={safetyInterlockOk ? 'green' : 'red'}>
+                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                Conflict Interlock Verified
+              </Badge>
+            </>
+          }
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant={running ? 'secondary' : 'primary'}
+                size="sm"
+                onClick={() => setRunning((r) => !r)}
+              >
+                {running ? (
+                  <>
+                    <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                    Pause
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    Start Simulation
+                  </>
+                )}
+              </Button>
+              <Button type="button" variant="secondary" size="sm" onClick={handleReset}>
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Reset
+              </Button>
+            </div>
+          }
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Live SVG Intersection Simulation */}
@@ -224,14 +299,28 @@ export function AdaptiveSignalSimulator({ junctions = [] }) {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#20C6D7]/25 pb-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[#20C6D7]">
-                {selectedJunction ? `${selectedJunction.name} (${selectedJunction.junctionId})` : 'Standard 4-Way Urban Intersection'}
+                {selectedJunction
+                  ? `${selectedJunction.name} (${selectedJunction.junctionId})`
+                  : 'Standard 4-Way Urban Intersection'}
               </p>
               <p className="text-sm font-bold text-[#F4F8FF]">
                 Active Phase: <span className="font-mono text-[#FFB547]">{phase}</span> •{' '}
                 <span className="font-mono text-[#37D6A0]">{remainingSec}s</span>
               </p>
             </div>
-            <Badge variant="darkAmber">Mode: {mode}</Badge>
+            <div className="flex items-center gap-2">
+              {compact && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setRunning((r) => !r)}
+                >
+                  {running ? 'Pause' : 'Resume'}
+                </Button>
+              )}
+              <Badge variant="darkAmber">Mode: {mode}</Badge>
+            </div>
           </div>
 
           <svg
@@ -249,7 +338,7 @@ export function AdaptiveSignalSimulator({ junctions = [] }) {
             <line x1="0" y1="180" x2="162" y2="180" stroke="#64748B" strokeDasharray="6 6" strokeWidth="1.5" />
             <line x1="298" y1="180" x2="460" y2="180" stroke="#64748B" strokeDasharray="6 6" strokeWidth="1.5" />
 
-            {/* Crosswalks (glow cyan/green during PED_WALK) */}
+            {/* Crosswalks */}
             {[190, 206, 222, 238, 254, 268].map((x) => (
               <g key={`px-${x}`}>
                 <rect x={x - 3} y="116" width="6" height="12" fill={pedActive ? '#37D6A0' : '#94A3B8'} fillOpacity={pedActive ? 0.95 : 0.45} rx="1" />
@@ -257,7 +346,7 @@ export function AdaptiveSignalSimulator({ junctions = [] }) {
               </g>
             ))}
 
-            {/* Queued Vehicles North Approach (Cars & Bus) */}
+            {/* Queued Vehicles North Approach */}
             {Array.from({ length: Math.min(6, Math.ceil(queues.N / 2)) }).map((_, idx) => (
               <rect
                 key={`q-n-${idx}`}
@@ -468,6 +557,179 @@ export function AdaptiveSignalSimulator({ junctions = [] }) {
           </div>
         </div>
       </div>
+
+      {/* Stage 3: Traffic Performance Intelligence Comparison */}
+      {!compact && (
+        <div className="rounded-xl border border-[#DDE5F0] bg-white p-5 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <BarChart3 className="h-4 w-4 text-[#20C6D7]" aria-hidden="true" />
+                <h2 className="text-base font-bold text-[#101B2D]">
+                  Traffic Performance Intelligence — Timing Mode Comparison
+                </h2>
+              </div>
+              <p className="text-xs text-[#74839A]">
+                Side-by-side deterministic benchmark of Fixed Timing vs. Adaptive Timing vs.
+                Emergency Priority under your current approach arrival sliders (N/S demand share:{' '}
+                <strong>{performanceComparison.deltaSummary?.nsDemandRatioPct ?? 0}%</strong>).
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant="amber">SIMULATION METRIC — Not Physical Hardware</Badge>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowFormulas((v) => !v)}
+              >
+                <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                {showFormulas ? 'Hide Formulas' : 'View Formulas'}
+              </Button>
+            </div>
+          </div>
+
+          {!performanceComparison.sufficient ? (
+            <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
+              Insufficient arrival demand configured to compute signal performance metrics.
+            </p>
+          ) : (
+            <>
+              {/* Visual Comparative Bar Charts */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="rounded-lg border border-slate-200 bg-[#F5F7FB] p-4 space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#17243A]">
+                    Average Waiting Time (Seconds — Lower is Better)
+                  </p>
+                  {performanceComparison.benchmarks.map((b) => (
+                    <div key={`wait-${b.mode}`} className="space-y-1 text-xs">
+                      <div className="flex justify-between">
+                        <span className="font-medium text-slate-700">{b.mode}</span>
+                        <span className="font-mono font-semibold text-[#101B2D]">
+                          {b.avgWaitingTimeSec}s
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                        <div
+                          style={{
+                            width: `${Math.max(8, Math.round((b.avgWaitingTimeSec / maxWaitSec) * 100))}%`,
+                          }}
+                          className={`h-full rounded-full ${
+                            b.mode === 'Adaptive'
+                              ? 'bg-emerald-600'
+                              : b.mode === 'Emergency Priority'
+                                ? 'bg-amber-500'
+                                : 'bg-[#101B2D]'
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-[#F5F7FB] p-4 space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#17243A]">
+                    Simulated Throughput (Vehicles / Hour — Higher is Better)
+                  </p>
+                  {performanceComparison.benchmarks.map((b) => (
+                    <div key={`tp-${b.mode}`} className="space-y-1 text-xs">
+                      <div className="flex justify-between">
+                        <span className="font-medium text-slate-700">{b.mode}</span>
+                        <span className="font-mono font-semibold text-[#101B2D]">
+                          {b.throughputVehPerHour.toLocaleString('en-IN')} veh/hr
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                        <div
+                          style={{
+                            width: `${Math.max(8, Math.round((b.throughputVehPerHour / maxThroughput) * 100))}%`,
+                          }}
+                          className={`h-full rounded-full ${
+                            b.mode === 'Adaptive'
+                              ? 'bg-[#20C6D7]'
+                              : b.mode === 'Emergency Priority'
+                                ? 'bg-amber-500'
+                                : 'bg-[#101B2D]'
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Full Comparative Metrics Table */}
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-600">
+                    <tr>
+                      <th className="px-3 py-2.5">Timing Mode</th>
+                      <th className="px-3 py-2.5">Green Split (N/S · E/W)</th>
+                      <th className="px-3 py-2.5">Avg Wait</th>
+                      <th className="px-3 py-2.5">Intersection Delay</th>
+                      <th className="px-3 py-2.5">Max Queue</th>
+                      <th className="px-3 py-2.5">Throughput</th>
+                      <th className="px-3 py-2.5">Pedestrian Wait</th>
+                      <th className="px-3 py-2.5">Green Util.</th>
+                      <th className="px-3 py-2.5">Emergency Priority</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {performanceComparison.benchmarks.map((b) => (
+                      <tr
+                        key={b.mode}
+                        className={b.mode === mode ? 'bg-sky-50/60 font-semibold' : 'bg-white'}
+                      >
+                        <td className="px-3 py-2.5 font-semibold text-[#101B2D]">
+                          {b.mode}
+                          {b.mode === mode && (
+                            <span className="ml-1.5 rounded bg-[#101B2D] px-1.5 py-0.5 text-[9px] text-white">
+                              Active
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono">
+                          {b.nsGreenSec}s · {b.ewGreenSec}s (C={b.cycleSec}s)
+                        </td>
+                        <td className="px-3 py-2.5 font-mono">{b.avgWaitingTimeSec}s</td>
+                        <td className="px-3 py-2.5 font-mono">{b.intersectionDelaySec}s</td>
+                        <td className="px-3 py-2.5 font-mono">{b.maxQueueVehicles} veh</td>
+                        <td className="px-3 py-2.5 font-mono">
+                          {b.throughputVehPerHour.toLocaleString('en-IN')}/hr
+                        </td>
+                        <td className="px-3 py-2.5 font-mono">
+                          {b.pedestrianWaitSec != null ? `${b.pedestrianWaitSec}s` : 'Disabled'}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono">{b.greenUtilizationPct}%</td>
+                        <td className="px-3 py-2.5 font-mono">
+                          {b.emergencyPriorityDurationSec > 0
+                            ? `${b.emergencyPriorityDurationSec}s hold`
+                            : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {showFormulas && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-2 text-xs">
+                  <p className="font-semibold text-[#101B2D]">
+                    Deterministic Performance Formulas (Webster-Inspired Simulation Model)
+                  </p>
+                  <ul className="space-y-1.5 text-slate-600">
+                    {performanceComparison.formulas.map((f) => (
+                      <li key={f.metric}>
+                        <strong className="text-[#17243A]">{f.metric}:</strong> {f.formula}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }

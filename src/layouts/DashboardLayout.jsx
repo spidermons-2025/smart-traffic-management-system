@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import {
   Bell,
@@ -14,8 +14,11 @@ import {
   X,
 } from 'lucide-react'
 import civicEmblem from '../assets/civic-emblem.svg'
+import { GlobalCommandPalette } from '../components/common/GlobalCommandPalette'
+import { LanguageSelector } from '../components/common/LanguageSelector'
 import { Badge } from '../components/ui/Badge'
 import { useAuth } from '../context/useAuth'
+import { useLanguage } from '../context/useLanguage'
 import { dashboardDataService } from '../services/dashboardDataService'
 import { cn } from '../utils/cn'
 
@@ -30,7 +33,7 @@ function getInitials(name) {
 
 /**
  * Shared SmartTraffic enterprise dashboard shell used across Admin, Traffic Officer,
- * and Citizen portals. Provides collapsible sidebar, quick-jump topbar search,
+ * and Citizen portals. Provides collapsible sidebar, Global Command Palette (Ctrl/Cmd+K),
  * breadcrumbs, notifications drawer, and account profile menu.
  */
 export function DashboardLayout({
@@ -42,33 +45,27 @@ export function DashboardLayout({
   children,
 }) {
   const { user, logout } = useAuth()
+  const { t } = useLanguage()
   const navigate = useNavigate()
-  const searchInputRef = useRef(null)
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
-  const [topbarSearch, setTopbarSearch] = useState('')
-  const [searchFocused, setSearchFocused] = useState(false)
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [notifications, setNotifications] = useState([])
-
-  const quickJumpMatches = useMemo(() => {
-    const q = topbarSearch.trim().toLowerCase()
-    if (!q) return navItems.slice(0, 5)
-    return navItems.filter((item) => item.label.toLowerCase().includes(q))
-  }, [navItems, topbarSearch])
 
   useEffect(() => {
     const handleKeyDown = (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        searchInputRef.current?.focus()
-        setSearchFocused(true)
+        setNotificationsOpen(false)
+        setProfileMenuOpen(false)
+        setCommandPaletteOpen((prev) => !prev)
       } else if (event.key === 'Escape') {
         setNotificationsOpen(false)
         setProfileMenuOpen(false)
-        setSearchFocused(false)
+        setCommandPaletteOpen(false)
         setMobileDrawerOpen(false)
       }
     }
@@ -97,7 +94,7 @@ export function DashboardLayout({
   const closePopovers = () => {
     setNotificationsOpen(false)
     setProfileMenuOpen(false)
-    setSearchFocused(false)
+    setCommandPaletteOpen(false)
   }
 
   const handleMarkNotificationRead = async (id) => {
@@ -280,89 +277,26 @@ export function DashboardLayout({
 
           {/* Right Controls: Quick Jump Search, Notifications, Profile Menu */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Topbar Quick Navigation Search */}
-            <div className="relative hidden md:block">
-              <div className="relative flex items-center">
-                <Search
-                  className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-400"
-                  aria-hidden="true"
-                />
-                <input
-                  id="dashboard-quick-jump-search"
-                  name="quickJumpSearch"
-                  ref={searchInputRef}
-                  type="search"
-                  aria-label="Quick jump to dashboard section"
-                  placeholder="Jump to section… (⌘K)"
-                  value={topbarSearch}
-                  onFocus={() => {
-                    setSearchFocused(true)
-                    setNotificationsOpen(false)
-                    setProfileMenuOpen(false)
-                  }}
-                  onChange={(e) => {
-                    setTopbarSearch(e.target.value)
-                    setSearchFocused(true)
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && quickJumpMatches.length > 0) {
-                      e.preventDefault()
-                      navigate(quickJumpMatches[0].to)
-                      setTopbarSearch('')
-                      setSearchFocused(false)
-                      searchInputRef.current?.blur()
-                    }
-                  }}
-                  className="clay-inset h-9 w-48 xl:w-64 pl-8 pr-3 text-xs text-[#17243A] placeholder:text-[#64748B] transition-all focus:outline-none"
-                />
-              </div>
+            {/* Global Command Palette Trigger (Ctrl+K / Cmd+K) */}
+            <button
+              type="button"
+              onClick={() => {
+                setNotificationsOpen(false)
+                setProfileMenuOpen(false)
+                setCommandPaletteOpen(true)
+              }}
+              aria-label="Open global command palette"
+              className="clay-inset inline-flex h-9 items-center gap-2 px-3 text-xs text-[#64748B] hover:text-[#101B2D] transition-all cursor-pointer"
+            >
+              <Search className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+              <span className="hidden md:inline">{t('cmd.searchPlaceholder', 'Search records & commands…')}</span>
+              <kbd className="hidden sm:inline-flex items-center rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500">
+                ⌘K
+              </kbd>
+            </button>
 
-              {searchFocused && (
-                <div className="clay-card absolute right-0 mt-2 w-64 p-1.5 z-40 st-animate-modal">
-                  <div className="px-2.5 py-1.5 border-b border-[#E2E8F0] flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                      Quick Navigation
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setSearchFocused(false)}
-                      className="text-[11px] text-[#64748B] hover:text-[#101B2D] cursor-pointer"
-                    >
-                      Esc
-                    </button>
-                  </div>
-                  <div className="py-1 max-h-60 overflow-y-auto space-y-0.5">
-                    {quickJumpMatches.length === 0 ? (
-                      <p className="px-3 py-2.5 text-xs text-[#64748B]">
-                        No matching sections in {portalLabel}.
-                      </p>
-                    ) : (
-                      quickJumpMatches.map((item) => {
-                        const ItemIcon = item.icon
-                        return (
-                          <button
-                            key={item.to}
-                            type="button"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => {
-                              navigate(item.to)
-                              setTopbarSearch('')
-                              setSearchFocused(false)
-                            }}
-                            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-[#17243A] hover:bg-[#F5F7FA] cursor-pointer"
-                          >
-                            {ItemIcon && (
-                              <ItemIcon className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
-                            )}
-                            <span className="truncate">{item.label}</span>
-                          </button>
-                        )
-                      })
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            {/* Multilingual Language Selector (EN / BN / HI) */}
+            <LanguageSelector />
 
             {/* Notification Bell */}
             <div className="relative">
@@ -514,6 +448,12 @@ export function DashboardLayout({
           </div>
         </main>
       </div>
+
+      <GlobalCommandPalette
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        user={user}
+      />
     </div>
   )
 }

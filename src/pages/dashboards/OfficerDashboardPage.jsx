@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
   BarChart3,
+  Box,
   Camera,
   Car,
   CheckCircle2,
@@ -58,8 +59,15 @@ import {
 import { validateManualViolationForm } from '../../utils/validation'
 import { formatAppErrorMessage } from '../../utils/errorMessages'
 
+const SmartCityDigitalTwin = lazy(() =>
+  import('../../components/mobility/SmartCityDigitalTwin').then((m) => ({
+    default: m.SmartCityDigitalTwin,
+  }))
+)
+
 const SECTION_TITLES = {
   overview: 'Overview',
+  'digital-twin': '3D Smart City Digital Twin',
   'report-violation': 'Report Violation',
   assigned: 'Assigned Violations',
   pending: 'Pending Reviews',
@@ -102,6 +110,8 @@ export function OfficerDashboardPage() {
   const [analyticsTimeRange, setAnalyticsTimeRange] = useState('all')
   const [officerAnalytics, setOfficerAnalytics] = useState(null)
   const [officerIncidents, setOfficerIncidents] = useState([])
+  const [officerJunctions, setOfficerJunctions] = useState([])
+  const [officerEmergencies, setOfficerEmergencies] = useState([])
   const [evidenceRecords, setEvidenceRecords] = useState([])
   const [anprOpen, setAnprOpen] = useState(false)
   const [qrBadgeTarget, setQrBadgeTarget] = useState(null)
@@ -152,13 +162,17 @@ export function OfficerDashboardPage() {
       }),
       dashboardDataService.getIncidents(user).catch(() => []),
       dashboardDataService.getEvidenceVaultRecords(user).catch(() => []),
+      dashboardDataService.getJunctions().catch(() => []),
+      dashboardDataService.getEmergencyOperations().catch(() => []),
     ])
-      .then(([data, perfAnalytics, incList, evdList]) => {
+      .then(([data, perfAnalytics, incList, evdList, jncList, emgList]) => {
         if (!active) return
         setOfficerData(data)
         setOfficerAnalytics(perfAnalytics)
         setOfficerIncidents(incList)
         setEvidenceRecords(evdList)
+        setOfficerJunctions(jncList)
+        setOfficerEmergencies(emgList)
         setError('')
         setLoading(false)
       })
@@ -214,6 +228,7 @@ export function OfficerDashboardPage() {
 
   const navItems = [
     { label: 'Overview', to: '/dashboard/office', end: true, icon: LayoutDashboard },
+    { label: '3D Digital Twin', to: '/dashboard/office/digital-twin', icon: Box },
     { label: 'Assigned Cases', to: '/dashboard/office/assigned', icon: ShieldAlert },
     {
       label: 'Pending Reviews',
@@ -1842,6 +1857,21 @@ export function OfficerDashboardPage() {
         onReturnOverview={() => navigate('/dashboard/office')}
       >
         {activeSection === 'overview' && renderOverview()}
+        {activeSection === 'digital-twin' && (
+          <Suspense
+            fallback={
+              <div className="rounded-xl border border-[#DDE5F0] bg-[#0B1220] p-10 text-center text-sm text-slate-300">
+                Initializing 3D Smart City Digital Twin engine...
+              </div>
+            }
+          >
+            <SmartCityDigitalTwin
+              junctions={officerJunctions}
+              incidents={officerIncidents}
+              emergencies={officerEmergencies}
+            />
+          </Suspense>
+        )}
         {activeSection === 'report-violation' && renderReportViolationSection()}
 
         {activeSection === 'assigned' && (

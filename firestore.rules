@@ -1458,7 +1458,8 @@ service cloud.firestore {
                         areImmutableFieldsUnchanged(['incidentId', 'reporterId', 'reporterRole', 'createdAt']) &&
                         (request.resource.data.assignedOfficerId == resource.data.assignedOfficerId ||
                          request.resource.data.assignedOfficerId == null ||
-                         adminHasRoleForUid(request.resource.data.assignedOfficerId, 'office'))) ||
+                         (request.resource.data.assignedOfficerId != resource.data.reporterId &&
+                          adminHasRoleForUid(request.resource.data.assignedOfficerId, 'office')))) ||
                        (isOffice() &&
                         isValidIncident(request.resource.data, incidentId) &&
                         resource.data.assignedOfficerId == request.auth.uid &&

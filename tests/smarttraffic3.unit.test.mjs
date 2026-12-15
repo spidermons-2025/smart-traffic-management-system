@@ -1,0 +1,415 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+import {
+  computeIncidentPriority,
+  computeOfficerWorkloadSummary,
+  recommendOfficersForIncident,
+  evaluateEscalations,
+} from '../src/utils/dispatchEngine.js'
+
+import {
+  haversineDistanceKm,
+  computeTextSimilarity,
+  detectDuplicateIncidents,
+  buildIncidentTimeline,
+  computeIncidentResolutionMetrics,
+} from '../src/utils/incidentIntelligence.js'
+
+import { computeTrafficPerformanceComparison } from '../src/utils/trafficPerformanceMath.js'
+
+import {
+  resolveJunctionTwinStatus,
+  mapJunctionsToTwinNodes,
+  createSimulatedVehicles,
+  stepSimulatedVehicles,
+} from '../src/utils/digitalTwinModel.js'
+
+import {
+  REPORT_DOMAINS,
+  canAccessReportDomain,
+  buildReportDataset,
+} from '../src/utils/reportStudioEngine.js'
+
+import {
+  getAuthorizedQuickActions,
+  filterScopedSearchResults,
+} from '../src/services/globalSearchService.js'
+
+import {
+  SUPPORTED_LANGUAGES,
+  translateKey,
+  formatLocalizedNumber,
+  formatLocalizedCurrency,
+  formatLocalizedDate,
+} from '../src/i18n/translations.js'
+
+import {
+  validateEvidenceFile,
+  computeEvidenceRetentionStatus,
+} from '../src/services/evidenceStorageService.js'
+
+// =========================================================================
+// 1. Intelligent Incident Dispatch & Escalation Engine
+// =========================================================================
+
+test('computeIncidentPriority scores Critical incident with transparent factors', () => {
+  const now = Date.parse('2026-12-15T12:00:00Z')
+  const incident = {
+    incidentId: 'INC-101',
+    category: 'Road Accident',
+    severity: 'Critical',
+    description: 'Multi-vehicle collision blocking hospital ambulance lane',
+    status: 'Submitted',
+    assignedOfficerId: null,
+    isPublicAdvisory: true,
+    createdAtMs: now - 90 * 60000, // 90 min ago
+  }
+  const result = computeIncidentPriority(incident, now)
+  assert.equal(result.level, 'Critical')
+  assert.ok(result.score >= 72)
+  assert.ok(result.factors.length >= 4)
+  assert.ok(result.factors.some((f) => f.label === 'Category Risk'))
+  assert.ok(result.factors.some((f) => f.label === 'Wait Duration'))
+})
+
+test('recommendOfficersForIncident blocks conflict-of-interest and never invents GPS', () => {
+  const incident = {
+    incidentId: 'INC-202',
+    reporterId: 'off-1',
+    category: 'Broken Traffic Signal',
+    severity: 'High',
+    location: 'Park Street Crossing',
+    latitude: 22.5535,
+    longitude: 88.3527,
+    status: 'Submitted',
+  }
+  const officers = [
+    { id: 'off-1', name: 'Reporter Officer', status: 'Active', assignedZone: 'Park Street' },
+    { id: 'off-2', name: 'Atif', status: 'Active', assignedZone: 'Park Street', availabilityStatus: 'Available' },
+    {
+      id: 'off-3',
+      name: 'Prince',
+      status: 'Active',
+      assignedZone: 'Salt Lake',
+      availabilityStatus: 'Available',
+      lastLocationLat: 22.555,
+      lastLocationLng: 88.354,
+    },
+    { id: 'off-4', name: 'Off Duty Officer', status: 'Active', availabilityStatus: 'Off Duty' },
+  ]
+
+  const ranked = recommendOfficersForIncident(incident, officers, [], [])
+  const reporterRec = ranked.find((r) => r.officerId === 'off-1')
+  const atifRec = ranked.find((r) => r.officerId === 'off-2')
+  const princeRec = ranked.find((r) => r.officerId === 'off-3')
+  const offDutyRec = ranked.find((r) => r.officerId === 'off-4')
+
+  assert.equal(reporterRec.conflictOfInterest, true)
+  assert.equal(reporterRec.eligible, false)
+  assert.equal(reporterRec.recommendation, 'Conflict Blocked')
+  assert.equal(reporterRec.score, 0)
+
+  // Atif has no GPS shared -> distanceKm must remain null (never invented)
+  assert.equal(atifRec.distanceKm, null)
+  assert.equal(atifRec.eligible, true)
+
+  // Prince has verified GPS -> distanceKm computed deterministically
+  assert.ok(typeof princeRec.distanceKm === 'number' && princeRec.distanceKm < 1)
+  assert.ok(typeof princeRec.estimatedResponseMin === 'number')
+
+  // Off-duty officer is marked unavailable
+  assert.equal(offDutyRec.eligible, false)
+  assert.equal(offDutyRec.recommendation, 'Unavailable')
+})
+
+test('computeOfficerWorkloadSummary includes case complexity alongside counts', () => {
+  const officers = [{ id: 'off-1', name: 'Atif', status: 'Active' }]
+  const incidents = [
+    { incidentId: 'INC-1', assignedOfficerId: 'off-1', severity: 'Critical', status: 'In Progress' },
+    { incidentId: 'INC-2', assignedOfficerId: 'off-1', severity: 'High', status: 'Assigned' },
+    { incidentId: 'INC-3', assignedOfficerId: 'off-1', severity: 'Low', status: 'Resolved' },
+  ]
+  const violations = [
+    { violationId: 'VIO-1', assignedOfficerId: 'off-1', reviewStatus: 'Assigned' },
+  ]
+  const summary = computeOfficerWorkloadSummary(officers, incidents, violations)
+  assert.equal(summary.length, 1)
+  assert.equal(summary[0].activeIncidentsCount, 2)
+  assert.equal(summary[0].pendingTasks, 3)
+  assert.equal(summary[0].completedTasks, 1)
+  assert.equal(summary[0].complexityScore, 8) // 4 + 3 + 1
+  assert.equal(summary[0].loadStatus, 'Elevated')
+})
+
+test('evaluateEscalations flags overdue critical incidents and active emergencies', () => {
+  const now = Date.parse('2026-12-15T12:00:00Z')
+  const incidents = [
+    {
+      incidentId: 'INC-CRIT',
+      category: 'Road Accident',
+      severity: 'Critical',
+      location: 'EM Bypass',
+      status: 'Submitted',
+      assignedOfficerId: null,
+      createdAtMs: now - 30 * 60000,
+    },
+  ]
+  const emergencies = [
+    {
+      emergencyId: 'EMG-1',
+      vehicleCategory: 'Ambulance',
+      originName: 'SSKM',
+      destinationName: 'Apollo',
+      status: 'Active',
+      createdAtMs: now - 60 * 60000,
+    },
+  ]
+  const alerts = evaluateEscalations(incidents, emergencies, undefined, now)
+  assert.equal(alerts.length, 2)
+  assert.ok(alerts.some((a) => a.targetId === 'INC-CRIT'))
+  assert.ok(alerts.some((a) => a.targetId === 'EMG-1'))
+})
+
+// =========================================================================
+// 2. Advanced Incident Intelligence (Duplicates, Timeline, Metrics)
+// =========================================================================
+
+test('detectDuplicateIncidents finds nearby same-category incidents without mutating', () => {
+  const now = Date.parse('2026-12-15T12:00:00Z')
+  const incidents = [
+    {
+      incidentId: 'INC-1',
+      category: 'Road Accident',
+      location: 'Park Street Crossing',
+      latitude: 22.5535,
+      longitude: 88.3527,
+      description: 'Two cars collided near Park Street metro gate',
+      status: 'Submitted',
+      createdAtMs: now - 10 * 60000,
+    },
+    {
+      incidentId: 'INC-2',
+      category: 'Road Accident',
+      location: 'Park Street Metro',
+      latitude: 22.554,
+      longitude: 88.353,
+      description: 'Car collision reported near Park Street metro gate',
+      status: 'Submitted',
+      createdAtMs: now - 5 * 60000,
+    },
+    {
+      incidentId: 'INC-3',
+      category: 'Road Damage',
+      location: 'Howrah Bridge',
+      latitude: 22.5851,
+      longitude: 88.3468,
+      description: 'Deep pothole near toll lane',
+      status: 'Submitted',
+      createdAtMs: now - 5 * 60000,
+    },
+  ]
+
+  assert.ok(haversineDistanceKm(22.5535, 88.3527, 22.554, 88.353) < 0.2)
+  assert.ok(computeTextSimilarity('car collision park street', 'park street car collision') > 0.5)
+
+  const candidates = detectDuplicateIncidents(incidents)
+  assert.ok(candidates.length >= 1)
+  assert.equal(candidates[0].primaryIncident.incidentId, 'INC-1')
+  assert.equal(candidates[0].duplicateCandidate.incidentId, 'INC-2')
+})
+
+test('buildIncidentTimeline & computeIncidentResolutionMetrics return structured outputs', () => {
+  const now = Date.parse('2026-12-15T12:00:00Z')
+  const incident = {
+    incidentId: 'INC-50',
+    reporterName: 'Puja',
+    reporterRole: 'citizen',
+    category: 'Road Blockage',
+    status: 'Resolved',
+    assignedOfficerId: 'off-1',
+    assignedOfficerName: 'Atif',
+    createdAt: '2026-12-15 10:00',
+    createdAtMs: now - 120 * 60000,
+    updatedAt: '2026-12-15 11:30',
+    updatedAtMs: now - 30 * 60000,
+  }
+  const timeline = buildIncidentTimeline(incident, [
+    {
+      targetId: 'INC-50',
+      action: 'Incident Assigned',
+      actorName: 'Admin',
+      timestamp: '2026-12-15 10:15',
+      description: 'Assigned to Atif',
+    },
+  ])
+  assert.ok(timeline.length >= 2)
+  assert.equal(timeline[0].stage, 'Submission')
+
+  const metrics = computeIncidentResolutionMetrics([incident])
+  assert.equal(metrics.total, 1)
+  assert.equal(metrics.resolvedCount, 1)
+  assert.equal(metrics.unresolvedCount, 0)
+  assert.equal(metrics.avgResolutionMinutes, 90)
+})
+
+// =========================================================================
+// 3. Traffic Performance Intelligence (Simulation Benchmarks)
+// =========================================================================
+
+test('computeTrafficPerformanceComparison compares Fixed, Adaptive, Emergency modes', () => {
+  const zeroRes = computeTrafficPerformanceComparison({ north: 0, south: 0, east: 0, west: 0 })
+  assert.equal(zeroRes.sufficient, false)
+  assert.equal(zeroRes.benchmarks.length, 0)
+
+  const res = computeTrafficPerformanceComparison({ north: 18, south: 16, east: 5, west: 4 }, true)
+  assert.equal(res.sufficient, true)
+  assert.equal(res.benchmarks.length, 3)
+  assert.deepEqual(
+    res.benchmarks.map((b) => b.mode),
+    ['Fixed', 'Adaptive', 'Emergency Priority']
+  )
+  assert.ok(res.formulas.length >= 4)
+  // Under heavy N/S asymmetry, Adaptive should allocate more N/S green than Fixed (12s)
+  const adaptive = res.benchmarks.find((b) => b.mode === 'Adaptive')
+  assert.ok(adaptive.nsGreenSec > 12)
+  assert.ok(adaptive.throughputVehPerHour > 0)
+})
+
+// =========================================================================
+// 4. Interactive 3D Smart City Digital Twin Model
+// =========================================================================
+
+test('resolveJunctionTwinStatus never reports missing or offline junctions as Operational', () => {
+  const missing = resolveJunctionTwinStatus({ junctionId: 'J1', name: 'Unknown' })
+  assert.equal(missing.statusKey, 'Offline')
+  assert.equal(missing.dataTier, 'OFFLINE DATA')
+
+  const offline = resolveJunctionTwinStatus({ junctionId: 'J2', operationalStatus: 'Offline' })
+  assert.equal(offline.statusKey, 'Offline')
+
+  const maint = resolveJunctionTwinStatus({ junctionId: 'J3', operationalStatus: 'Maintenance' })
+  assert.equal(maint.statusKey, 'Warning')
+
+  const activeWithEmergency = resolveJunctionTwinStatus(
+    { junctionId: 'J4', name: 'Park Circus', operationalStatus: 'Active' },
+    [],
+    [{ emergencyId: 'EMG-1', status: 'Active', junctionIds: ['J4'] }]
+  )
+  assert.equal(activeWithEmergency.statusKey, 'Critical')
+  assert.equal(activeWithEmergency.emergencyActive, true)
+
+  const mapped = mapJunctionsToTwinNodes([{ junctionId: 'J4', name: 'Park Circus', operationalStatus: 'Active' }])
+  assert.equal(mapped.length, 1)
+  assert.equal(mapped[0].statusInfo.statusKey, 'Operational')
+})
+
+test('stepSimulatedVehicles respects red signal stop-lines and collision spacing', () => {
+  const initial = createSimulatedVehicles()
+  assert.ok(initial.length >= 10)
+  // Place a southbound car right before the stop line (-6.2) under NS red
+  const testCars = [
+    { id: 'A', type: 'car', axis: 'NS', dir: 1, laneOffset: -1.7, pos: -6.5, speed: 6, length: 2.3, currentSpeed: 6, stopped: false },
+    { id: 'B', type: 'car', axis: 'NS', dir: 1, laneOffset: -1.7, pos: -10.5, speed: 6, length: 2.3, currentSpeed: 6, stopped: false },
+  ]
+  const next = stepSimulatedVehicles(testCars, 0.1, { nsSignal: 'red', ewSignal: 'green', pedActive: false })
+  assert.equal(next[0].stopped, true)
+  assert.equal(next[0].currentSpeed, 0)
+  // Trailing car B is within minSpacing (2.3 + 2.6 = 4.9 > 4.0) so it must also stop
+  assert.equal(next[1].stopped, true)
+})
+
+// =========================================================================
+// 5. Advanced Report Studio Engine (RBAC & Filtering)
+// =========================================================================
+
+test('buildReportDataset enforces RBAC and filters records cleanly', () => {
+  assert.equal(REPORT_DOMAINS.length, 9)
+  assert.equal(canAccessReportDomain('citizen', 'violations'), false)
+  assert.equal(canAccessReportDomain('office', 'audit'), false)
+  assert.equal(canAccessReportDomain('admin', 'incidents'), true)
+
+  const denied = buildReportDataset('violations', {}, {}, 'citizen')
+  assert.equal(denied.authorized, false)
+
+  const allowed = buildReportDataset(
+    'incidents',
+    {
+      incidents: [
+        { incidentId: 'INC-1', category: 'Road Accident', severity: 'High', location: 'EM Bypass', status: 'Resolved', createdIsoDate: '2026-12-10' },
+        { incidentId: 'INC-2', category: 'Road Damage', severity: 'Low', location: 'Salt Lake', status: 'Submitted', createdIsoDate: '2026-12-14' },
+      ],
+    },
+    { status: 'Resolved', dateFrom: '2026-12-01', dateTo: '2026-12-12' },
+    'admin'
+  )
+  assert.equal(allowed.authorized, true)
+  assert.equal(allowed.rows.length, 1)
+  assert.equal(allowed.rows[0].incidentId, 'INC-1')
+})
+
+// =========================================================================
+// 6. Global Command Palette Search & Authorization
+// =========================================================================
+
+test('globalSearchService scopes quick actions and search results strictly by role', () => {
+  const adminActions = getAuthorizedQuickActions('admin')
+  const citizenActions = getAuthorizedQuickActions('citizen')
+
+  assert.ok(adminActions.some((a) => a.path === '/dashboard/admin/reports'))
+  assert.ok(!citizenActions.some((a) => a.path.includes('/dashboard/admin')))
+  assert.ok(!citizenActions.some((a) => a.path.includes('/dashboard/office')))
+
+  const dataset = {
+    vehicles: [{ id: 'V1', registrationNumber: 'WB02AB1234', ownerName: 'Puja' }],
+    officers: [{ id: 'O1', name: 'Atif', badgeNumber: 'TP-01' }],
+    citizens: [{ id: 'C1', name: 'Puja', email: 'puja@example.com' }],
+    incidents: [{ incidentId: 'INC-9', location: 'WB02 Plaza', category: 'Road Accident' }],
+  }
+
+  const citizenResults = filterScopedSearchResults(dataset, 'Atif', 'citizen')
+  assert.equal(citizenResults.groups.some((g) => g.key === 'officers'), false)
+  assert.equal(citizenResults.groups.some((g) => g.key === 'citizens'), false)
+
+  const adminResults = filterScopedSearchResults(dataset, 'Atif', 'admin')
+  assert.equal(adminResults.groups.some((g) => g.key === 'officers'), true)
+})
+
+// =========================================================================
+// 7. Multilingual Support (English, Bengali, Hindi)
+// =========================================================================
+
+test('translations support en, bn, hi and localized formatting without altering IDs', () => {
+  assert.deepEqual(
+    SUPPORTED_LANGUAGES.map((l) => l.code),
+    ['en', 'bn', 'hi']
+  )
+  assert.equal(translateKey('en', 'nav.commandCenter'), 'Command Center')
+  assert.ok(translateKey('bn', 'nav.commandCenter').length > 0 && translateKey('bn', 'nav.commandCenter') !== 'Command Center')
+  assert.ok(translateKey('hi', 'nav.commandCenter').length > 0 && translateKey('hi', 'nav.commandCenter') !== 'Command Center')
+  assert.equal(translateKey('bn', 'nonexistent.key', 'Fallback'), 'Fallback')
+
+  assert.ok(formatLocalizedNumber(12500, 'en').includes('12,500'))
+  assert.ok(formatLocalizedCurrency(1500, 'en').includes('1,500'))
+  assert.ok(formatLocalizedDate('2026-12-15', 'en').includes('2026'))
+})
+
+// =========================================================================
+// 8. Professional Evidence Chain Validation
+// =========================================================================
+
+test('validateEvidenceFile blocks citizens, disallowed MIME/extensions, and oversized files', () => {
+  const validImg = { name: 'plate.jpg', type: 'image/jpeg', size: 1024 * 500 }
+  assert.equal(validateEvidenceFile(validImg, { roleKey: 'office' }).valid, true)
+  assert.equal(validateEvidenceFile(validImg, { roleKey: 'citizen' }).valid, false)
+
+  const badExt = { name: 'script.exe', type: 'application/octet-stream', size: 500 }
+  assert.equal(validateEvidenceFile(badExt, { roleKey: 'admin' }).valid, false)
+
+  const tooLarge = { name: 'huge.png', type: 'image/png', size: 10 * 1024 * 1024 }
+  assert.equal(validateEvidenceFile(tooLarge, { roleKey: 'admin' }).valid, false)
+
+  const retention = computeEvidenceRetentionStatus({ createdAt: '2026-12-15' }, 365)
+  assert.equal(retention.status, 'Active Retention')
+  assert.ok(retention.daysRemaining > 0)
+})

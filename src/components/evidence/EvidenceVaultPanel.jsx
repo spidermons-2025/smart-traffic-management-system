@@ -1,6 +1,24 @@
-import { useState } from 'react'
-import { Eye, FileCheck2, Lock, Plus, ShieldAlert, Upload } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  CheckCircle2,
+  Clock,
+  Eye,
+  FileCheck2,
+  GitBranch,
+  Lock,
+  Plus,
+  ShieldAlert,
+  ShieldCheck,
+  Upload,
+  XCircle,
+} from 'lucide-react'
 import { dashboardDataService } from '../../services/dashboardDataService'
+import {
+  computeEvidenceRetentionStatus,
+  evidenceStorageService,
+  validateEvidenceFile,
+  verifyLocalFileIntegrity,
+} from '../../services/evidenceStorageService'
 import { computeFileSha256 } from '../../utils/cryptoHash'
 import { DataTable } from '../dashboard/DataTable'
 import { StatusBadge } from '../dashboard/StatusBadge'
@@ -12,9 +30,11 @@ import { Modal } from '../ui/Modal'
 import { PageHeader } from '../ui/PageHeader'
 
 /**
- * Digital Evidence Vault (Admin & Officer Portal).
- * Computes SHA-256 cryptographic checksums client-side and logs metadata & access
- * history in Cloud Firestore while respecting Firebase Spark Storage restrictions.
+ * Professional Digital Evidence Chain & Vault (Admin & Officer Portal).
+ * - Modular storage adapter (Spark metadata mode + configurable signed-cloud hook)
+ * - Strict MIME/extension/size/role validation
+ * - Client-side SHA-256 checksum registration & local file re-verification
+ * - Auditable evidence timeline & retention status
  */
 export function EvidenceVaultPanel({
   records = [],
@@ -27,6 +47,9 @@ export function EvidenceVaultPanel({
   onChanged,
   onNotify,
 }) {
+  const provider = evidenceStorageService.getActiveStorageProvider()
+  const isAdmin = currentUser?.roleKey === 'admin'
+
   const [modalOpen, setModalOpen] = useState(false)
   const [relatedType, setRelatedType] = useState('Violation')
   const [relatedId, setRelatedId] = useState('')
@@ -34,13 +57,84 @@ export function EvidenceVaultPanel({
   const [sha256Hash, setSha256Hash] = useState('')
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
+
   const [selectedRecord, setSelectedRecord] = useState(null)
+  const [verifyResult, setVerifyResult] = useState(null)
+  const [verifying, setVerifying] = useState(false)
+  const [auditLogs, setAuditLogs] = useState([])
+
+  useEffect(() => {
+    if (!isAdmin) return
+    let active = true
+    dashboardDataService
+      .getAllAuditLogs(120)
+      .then((logs) => {
+        if (active && Array.isArray(logs)) setAuditLogs(logs)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [isAdmin, records.length])
+
+  const selectedTimeline = useMemo(() => {
+    if (!selectedRecord) return []
+    const events = [
+      {
+        stage: 'Upload / Hash Registered',
+        actor: `${selectedRecord.uploadedByName || 'Officer'} (${selectedRecord.uploadedByRole || 'office'})`,
+        timestamp: selectedRecord.createdAt || 'Recorded',
+        detail: `Registered ${selectedRecord.fileName} (${(Number(selectedRecord.fileSize || 0) / 1024).toFixed(1)} KB) linked to ${selectedRecord.relatedType} ${selectedRecord.relatedId}.`,
+      },
+    ]
+
+    const matchingLogs = auditLogs
+      .filter((l) => l.targetId === selectedRecord.evidenceId)
+      .slice()
+      .reverse()
+
+    for (const log of matchingLogs) {
+      if (log.action === 'Evidence Hash Recorded') continue
+      events.push({
+        stage: log.action || 'Access Event',
+        actor: `${log.actorName || 'Operator'} (${log.actorRole || 'system'})`,
+        timestamp: log.timestamp || 'Recorded',
+        detail: log.description || 'Evidence metadata inspected.',
+      })
+    }
+
+    if (selectedRecord.lastAccessedAt && matchingLogs.length === 0) {
+      events.push({
+        stage: 'Last Audited Access',
+        actor: 'Authorized Operator',
+        timestamp: selectedRecord.lastAccessedAt,
+        detail: `Total recorded inspection events: ${selectedRecord.accessCount}.`,
+      })
+    }
+
+    const retention = computeEvidenceRetentionStatus(selectedRecord)
+    events.push({
+      stage: 'Retention Policy',
+      actor: 'System Policy',
+      timestamp: `${retention.policyDays}-day window`,
+      detail: `${retention.status}${retention.daysRemaining != null ? ` (${retention.daysRemaining} days remaining)` : ''}.`,
+    })
+
+    return events
+  }, [selectedRecord, auditLogs])
 
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
-    setSelectedFile(file)
     setFormError('')
+    const validation = validateEvidenceFile(file, currentUser)
+    if (!validation.valid) {
+      setSelectedFile(null)
+      setSha256Hash('')
+      setFormError(validation.error)
+      return
+    }
+    setSelectedFile(file)
     try {
       const hash = await computeFileSha256(file)
       setSha256Hash(hash)
@@ -52,7 +146,7 @@ export function EvidenceVaultPanel({
   const handleRecordSave = async (e) => {
     e.preventDefault()
     if (!relatedId.trim() || !selectedFile || !sha256Hash) {
-      setFormError('Select a linked Violation/Incident ID and a local file first.')
+      setFormError('Select a linked Violation/Incident ID and a valid local file first.')
       return
     }
     setSaving(true)
@@ -86,20 +180,41 @@ export function EvidenceVaultPanel({
 
   const handleInspectRecord = async (rec) => {
     setSelectedRecord(rec)
+    setVerifyResult(null)
     await dashboardDataService.logEvidenceAccess(rec.evidenceId, currentUser)
     onChanged?.()
+  }
+
+  const handleVerifyLocalFile = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file || !selectedRecord) return
+    setVerifying(true)
+    try {
+      const result = await verifyLocalFileIntegrity(file, selectedRecord.sha256Hash)
+      setVerifyResult({ ...result, fileName: file.name })
+    } catch (err) {
+      setVerifyResult({
+        matched: false,
+        statusLabel: 'Verification Error',
+        scopeNote: err?.message || 'Could not compute SHA-256 on selected file.',
+      })
+    } finally {
+      setVerifying(false)
+    }
   }
 
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Chain-of-Custody Metadata"
+        eyebrow="Professional Evidence Chain"
         title="Digital Evidence Vault"
-        description="Maintain SHA-256 upload integrity hashes, file metadata, and audited access counts linked to Violations and Incidents."
+        description="Maintain validated file metadata, SHA-256 upload integrity digests, local file re-verification, and auditable access timelines linked to Violations and Incidents."
         badges={
           <>
             <Badge variant="green">SHA-256 Web Crypto Active</Badge>
-            <Badge variant="amber">Spark Tier: Local Binary / Metadata Sync</Badge>
+            <Badge variant={provider.permanentUploadSupported ? 'cyan' : 'amber'}>
+              {provider.label}
+            </Badge>
           </>
         }
         actions={
@@ -120,11 +235,10 @@ export function EvidenceVaultPanel({
         }
       />
 
-      <Alert variant="warning" title="Integrity Checksum Scope & Spark Storage Limitation">
-        Cloud binary file storage is disabled under the Firebase Spark plan, so raw media
-        remains on the operator device instead of unrestricted public URLs. A SHA-256 hash
-        verifies file consistency from upload time onward—it does <strong>not</strong>{' '}
-        cryptographically prove whether media was modified before capture.
+      <Alert variant="warning" title="Evidence Chain Scope & Storage Disclosure">
+        {evidenceStorageService.getStoragePolicyNotice()} A SHA-256 hash verifies file
+        integrity from upload time onward—it does <strong>not</strong> cryptographically
+        prove pre-capture authenticity. Unrestricted public bucket URLs are never used.
       </Alert>
 
       <DataTable
@@ -197,7 +311,7 @@ export function EvidenceVaultPanel({
             render: (r) => (
               <Button variant="secondary" size="sm" onClick={() => handleInspectRecord(r)}>
                 <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                Audit &amp; Details
+                Verify &amp; Timeline
               </Button>
             ),
           },
@@ -248,11 +362,12 @@ export function EvidenceVaultPanel({
               className="inline-flex items-center gap-2 text-xs font-semibold text-[#17243A] cursor-pointer"
             >
               <Upload className="h-4 w-4 text-[#20C6D7]" aria-hidden="true" />
-              Select Evidence File to Compute SHA-256
+              Select Evidence File (JPG, PNG, WEBP, PDF • max 5 MB)
             </label>
             <input
               id="evd-file"
               type="file"
+              accept=".jpg,.jpeg,.png,.webp,.pdf"
               onChange={handleFileChange}
               className="block w-full text-xs text-slate-600"
             />
@@ -281,15 +396,15 @@ export function EvidenceVaultPanel({
         </form>
       </Modal>
 
-      {/* Details Modal */}
+      {/* Details, Integrity Re-Verification & Auditable Timeline Modal */}
       <Modal
         open={Boolean(selectedRecord)}
         onClose={() => setSelectedRecord(null)}
-        title={selectedRecord ? `Evidence Record ${selectedRecord.evidenceId}` : 'Evidence'}
-        size="md"
+        title={selectedRecord ? `Evidence Chain — ${selectedRecord.evidenceId}` : 'Evidence'}
+        size="lg"
       >
         {selectedRecord && (
-          <div className="space-y-3 text-xs">
+          <div className="space-y-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <StatusBadge status={selectedRecord.verificationStatus} />
               <Badge variant="navy">
@@ -297,6 +412,7 @@ export function EvidenceVaultPanel({
                 Restricted Role Access
               </Badge>
             </div>
+
             <div className="rounded-lg border border-slate-200 bg-[#F5F7FB] p-4 space-y-1.5">
               <p><strong>Linked Entity:</strong> {selectedRecord.relatedType} ({selectedRecord.relatedId})</p>
               <p><strong>File Name:</strong> {selectedRecord.fileName}</p>
@@ -305,9 +421,74 @@ export function EvidenceVaultPanel({
               <p><strong>Timestamp:</strong> {selectedRecord.createdAt || 'Recorded'}</p>
               <p><strong>Total Access Events:</strong> {selectedRecord.accessCount + 1}</p>
               <p className="font-mono break-all pt-1">
-                <strong>SHA-256 Digest:</strong> {selectedRecord.sha256Hash}
+                <strong>Stored SHA-256 Digest:</strong> {selectedRecord.sha256Hash}
               </p>
             </div>
+
+            {/* Client-side Integrity Re-Verification */}
+            <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-2.5">
+              <p className="font-semibold uppercase tracking-wider text-[#17243A] flex items-center gap-1.5">
+                <ShieldCheck className="h-4 w-4 text-[#20C6D7]" aria-hidden="true" />
+                Verify Local File Against Stored SHA-256 Digest
+              </p>
+              <input
+                type="file"
+                aria-label="Select local file to verify SHA-256 integrity"
+                onChange={handleVerifyLocalFile}
+                disabled={verifying}
+                className="block w-full text-xs text-slate-600"
+              />
+              {verifying && <p className="text-slate-500">Computing SHA-256 digest...</p>}
+              {verifyResult && (
+                <div
+                  className={`rounded-md border p-3 space-y-1 ${
+                    verifyResult.matched
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
+                      : 'border-red-200 bg-red-50 text-red-950'
+                  }`}
+                >
+                  <p className="font-semibold flex items-center gap-1.5">
+                    {verifyResult.matched ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                    ) : (
+                      <XCircle className="h-4 w-4 text-red-600" aria-hidden="true" />
+                    )}
+                    {verifyResult.statusLabel} ({verifyResult.fileName})
+                  </p>
+                  <p className="text-[11px]">{verifyResult.scopeNote}</p>
+                  {verifyResult.computedHash && (
+                    <p className="font-mono text-[10px] break-all">
+                      Computed: {verifyResult.computedHash}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Auditable Evidence Timeline */}
+            <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+              <p className="font-semibold uppercase tracking-wider text-[#17243A] flex items-center gap-1.5">
+                <GitBranch className="h-3.5 w-3.5 text-[#20C6D7]" aria-hidden="true" />
+                Auditable Evidence Timeline
+              </p>
+              <ol className="relative border-l border-slate-200 pl-4 space-y-2.5">
+                {selectedTimeline.map((evt, idx) => (
+                  <li key={`${evt.stage}-${idx}`}>
+                    <span className="absolute -left-1.5 mt-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#101B2D]" />
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="font-semibold text-[#101B2D]">{evt.stage}</span>
+                      <span className="font-mono text-[10px] text-slate-500 flex items-center gap-1">
+                        <Clock className="h-3 w-3" aria-hidden="true" />
+                        {evt.timestamp}
+                      </span>
+                    </div>
+                    <p className="text-slate-600">{evt.detail}</p>
+                    <p className="text-[10px] text-slate-400">Actor: {evt.actor}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
             <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-900">
               <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{selectedRecord.storageNote}</span>

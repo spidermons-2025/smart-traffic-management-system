@@ -122,7 +122,9 @@ function mapIncidentDoc(snap) {
     isPublicAdvisory: Boolean(d.isPublicAdvisory),
     createdAt: timestampToLabel(d.createdAt) || '',
     createdIsoDate: timestampToIsoDate(d.createdAt) || '',
+    createdAtMs: typeof d.createdAt?.toMillis === 'function' ? d.createdAt.toMillis() : null,
     updatedAt: timestampToLabel(d.updatedAt) || '',
+    updatedAtMs: typeof d.updatedAt?.toMillis === 'function' ? d.updatedAt.toMillis() : null,
   }
 }
 
@@ -159,7 +161,9 @@ function mapEmergencyDoc(snap) {
     createdByName: d.createdByName || '',
     prioritySimulationOnly: true,
     createdAt: timestampToLabel(d.createdAt) || '',
+    createdAtMs: typeof d.createdAt?.toMillis === 'function' ? d.createdAt.toMillis() : null,
     updatedAt: timestampToLabel(d.updatedAt) || '',
+    updatedAtMs: typeof d.updatedAt?.toMillis === 'function' ? d.updatedAt.toMillis() : null,
   }
 }
 
@@ -469,7 +473,7 @@ export const mobilityFirebaseService = {
     }
   },
 
-  async assignIncident(incidentId, officerObj, adminUser) {
+  async assignIncident(incidentId, officerObj, adminUser, options = {}) {
     if (adminUser?.roleKey !== 'admin') {
       return { success: false, error: 'Unauthorized: Administrator access required to assign incidents.' }
     }
@@ -483,6 +487,16 @@ export const mobilityFirebaseService = {
       if (!snap.exists()) return { success: false, error: 'Incident record not found.' }
       const d = snap.data()
 
+      if (d.reporterId && d.reporterId === officerObj.id) {
+        return {
+          success: false,
+          error: 'Conflict of interest: an officer cannot be assigned to an incident they reported.',
+        }
+      }
+
+      const isReassign = Boolean(d.assignedOfficerId && d.assignedOfficerId !== officerObj.id)
+      const overrideReason = String(options.overrideReason || '').trim()
+
       await updateDoc(ref, {
         assignedOfficerId: officerObj.id,
         assignedOfficerName: officerObj.fullName || officerObj.name || 'Traffic Officer',
@@ -490,24 +504,29 @@ export const mobilityFirebaseService = {
         updatedAt: serverTimestamp(),
       })
 
+      const baseDesc = `${isReassign ? 'Reassigned' : 'Assigned'} incident ${incidentId} (${d.category}) to ${officerObj.fullName || officerObj.name}.`
+      const fullDesc = overrideReason
+        ? `${baseDesc} Override rationale: ${overrideReason}`.slice(0, 490)
+        : baseDesc
+
       await logMobilityActivityAndNotice(db, {
         actorId: adminUser.uid || adminUser.id,
         actorRole: 'admin',
         actorName: adminUser.fullName || 'Administrator',
-        action: 'Incident Assigned',
+        action: isReassign ? 'Incident Reassigned' : 'Incident Assigned',
         targetId: incidentId,
         targetType: 'Incident Management',
-        description: `Assigned incident ${incidentId} (${d.category}) to ${officerObj.fullName || officerObj.name}.`,
+        description: fullDesc,
         notification: {
           userId: officerObj.id,
-          title: `Incident Assigned: ${incidentId}`,
+          title: `Incident ${isReassign ? 'Reassigned' : 'Assigned'}: ${incidentId}`,
           message: `You have been assigned ${d.severity} incident ${incidentId} (${d.category}) at ${d.location}.`,
           type: 'warning',
         },
       })
       return {
         success: true,
-        message: `Incident ${incidentId} assigned to ${officerObj.fullName || officerObj.name}.`,
+        message: `Incident ${incidentId} ${isReassign ? 'reassigned' : 'assigned'} to ${officerObj.fullName || officerObj.name}.`,
       }
     } catch (error) {
       return { success: false, error: mapFirestoreError(error) }
