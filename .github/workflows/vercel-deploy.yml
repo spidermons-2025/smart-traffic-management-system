@@ -27,7 +27,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install Dependencies
@@ -37,7 +37,7 @@ jobs:
         run: npm run lint
 
       - name: Install Vercel CLI
-        run: npm install -g vercel@63.1.2
+        run: npm install -g vercel@69.2.0
 
       - name: Pull Vercel Production Environment
         run: vercel pull --yes --environment=production
