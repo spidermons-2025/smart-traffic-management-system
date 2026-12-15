@@ -85,7 +85,7 @@ async function readJsonBody(req) {
 }
 
 function isValidCalendarDate(value) {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const [year, month, day] = value.split('-').map(Number)
   const date = new Date(Date.UTC(year, month - 1, day))
   return (
@@ -131,7 +131,7 @@ export async function handleAppointmentsRequest(req, res, env = process.env, dep
   }
 
   const authHeader = String(req.headers?.authorization || '')
-  const tokenMatch = authHeader.match(/^Bearer\\s+(.+)$/i)
+  const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i)
   const token = tokenMatch ? tokenMatch[1].trim() : ''
   if (!token) {
     return sendJson(res, 401, { success: false, error: 'Authentication is required.' })
@@ -193,12 +193,12 @@ export async function handleAppointmentsRequest(req, res, env = process.env, dep
       !/^[A-Z0-9][A-Z0-9_-]{1,39}$/.test(officeId) ||
       serviceType.length < 2 ||
       serviceType.length > 100 ||
-      /[\\u0000-\\u001F\\u007F]/.test(serviceType) ||
+      /[\u0000-\u001F\u007F]/.test(serviceType) ||
       !isValidCalendarDate(date) ||
       date < getIndiaToday() ||
       slot.length < 2 ||
       slot.length > 80 ||
-      /[\\u0000-\\u001F\\u007F/\\\\]/.test(slot)
+      /[\u0000-\u001F\u007F/\\]/.test(slot)
     ) {
       return sendJson(res, 400, {
         success: false,
