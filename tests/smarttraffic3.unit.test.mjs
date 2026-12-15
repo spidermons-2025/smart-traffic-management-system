@@ -1206,6 +1206,55 @@ test('v4: system health endpoint enforces Admin RBAC & never leaks secrets', asy
   );
   assert.equal(r200.statusCode, 200);
   assert.equal(r200.body.includes('secret-token-never-return'), false);
+
+  const r503 = makeRes();
+  await handleSystemHealthRequest(
+    { method: 'GET', headers: { authorization: 'Bearer tok' } },
+    r503,
+    {},
+    {}
+  );
+  assert.equal(r503.statusCode, 503);
+  const b503 = JSON.parse(r503.body);
+  assert.equal(b503.code, 'ADMIN_SDK_NOT_CONFIGURED');
+  assert.equal(b503.diagnostic?.configured, false);
+
+  const rDegraded = makeRes();
+  await handleSystemHealthRequest(
+    { method: 'GET', headers: { authorization: 'Bearer tok' } },
+    rDegraded,
+    { PLATE_RECOGNIZER_API_TOKEN: 'secret-token-never-return' },
+    {
+      admin: {
+        auth: { verifyIdToken: async () => ({ uid: 'adm-1' }) },
+        db: {
+          collection: () => ({
+            doc: () => ({
+              get: async () => ({ exists: true, data: () => ({ role: 'admin', accountStatus: 'active' }) }),
+              collection: () => ({
+                where: () => ({
+                  limit: () => ({
+                    get: async () => ({
+                      docs: [{ exists: true, data: () => ({ accountStatus: 'active' }) }],
+                    }),
+                  }),
+                }),
+              }),
+            }),
+            limit: () => ({
+              get: async () => {
+                throw Object.assign(new Error('Firestore unavailable'), { code: 'unavailable' });
+              },
+            }),
+          }),
+        },
+      },
+    }
+  );
+  assert.equal(rDegraded.statusCode, 200);
+  const bDegraded = JSON.parse(rDegraded.body);
+  assert.equal(bDegraded.degraded, true);
+  assert.equal(bDegraded.services[0].status, 'Degraded');
 });
 
 
@@ -1387,4 +1436,170 @@ test('v5: verified MV Act fine calculator & What-If traffic simulator', () => {
   });
   assert.equal(simClosed.isSimulated, true);
   assert.ok(simClosed.after.avgDelayMinutes > simClosed.before.avgDelayMinutes);
+});
+
+test('regression #2: v4OperationsService.fetchSystemHealth handles success, missing db, permission error, and unexpected runtime errors', async () => {
+  const { v4OperationsService } = await import('../src/services/v4OperationsService.js');
+  const mockUser = { uid: 'adm-1', getIdToken: async () => 'tok' };
+  const okFetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ success: true, checkedAt: new Date().toISOString(), totalResponseMs: 5, services: [] }),
+  });
+
+  // 1. Successful Firestore read
+  const okRes = await v4OperationsService.fetchSystemHealth({
+    getAuth: () => ({ currentUser: mockUser }),
+    getDb: () => ({}),
+    readPublicNotice: async () => ({ docs: [] }),
+    fetchImpl: okFetch,
+  });
+  assert.equal(okRes.clientChecks.firestoreReadOk, true);
+
+  // 2. Missing Firebase database
+  const noDbRes = await v4OperationsService.fetchSystemHealth({
+    getAuth: () => ({ currentUser: mockUser }),
+    getDb: () => null,
+    fetchImpl: okFetch,
+  });
+  assert.equal(noDbRes.clientChecks.firestoreReadOk, false);
+  assert.equal(noDbRes.clientChecks.firestoreReadError, 'FIRESTORE_NOT_INITIALIZED');
+
+  // 3. Firestore permission failure
+  const permRes = await v4OperationsService.fetchSystemHealth({
+    getAuth: () => ({ currentUser: mockUser }),
+    getDb: () => ({}),
+    readPublicNotice: async () => {
+      throw Object.assign(new Error('Permission denied'), { code: 'permission-denied' });
+    },
+    fetchImpl: okFetch,
+  });
+  assert.equal(permRes.clientChecks.firestoreReadOk, false);
+  assert.equal(permRes.clientChecks.firestoreReadError, 'permission-denied');
+
+  // 4. Unexpected runtime error must not be swallowed
+  await assert.rejects(
+    () =>
+      v4OperationsService.fetchSystemHealth({
+        getAuth: () => ({ currentUser: mockUser }),
+        getDb: () => ({}),
+        readPublicNotice: async () => {
+          throw new TypeError('Unexpected programming error');
+        },
+        fetchImpl: okFetch,
+      }),
+    TypeError
+  );
+});
+
+test('regression #5: analyticsService.getOfficerPerformanceAnalytics resolves SERVICE_CONFIG without ReferenceError', async () => {
+  const { analyticsService } = await import('../src/services/analyticsService.js');
+  const { SERVICE_CONFIG } = await import('../src/services/serviceConfig.js');
+
+  // 1. Missing / unauthorized officer
+  const unauth = await analyticsService.getOfficerPerformanceAnalytics(null);
+  assert.equal(unauth.authorized, false);
+
+  // 2. Officer found in local snapshot
+  const found = await analyticsService.getOfficerPerformanceAnalytics(
+    { id: 'off-1', uid: 'off-1', roleKey: 'office', fullName: 'Officer One' },
+    {},
+    {
+      officers: [{ id: 'off-1', userId: 'off-1', name: 'Officer One', assignedZone: 'Zone A' }],
+      violations: [],
+      challans: [],
+      payments: [],
+    }
+  );
+  assert.equal(found.authorized, true);
+
+  // 3. Officer not found in local snapshot (depends on SERVICE_CONFIG.IS_FIREBASE_MODE without ReferenceError)
+  const notFound = await analyticsService.getOfficerPerformanceAnalytics(
+    { id: 'off-missing', uid: 'off-missing', roleKey: 'office', fullName: 'Officer Missing' },
+    {},
+    { officers: [], violations: [], challans: [], payments: [] }
+  );
+  assert.equal(notFound.authorized, Boolean(SERVICE_CONFIG.IS_FIREBASE_MODE));
+});
+
+test('regression #6: public vehicle challan lookup matches formatted plates & enforces privacy', async () => {
+  const { handlePublicVehicleChallansRequest, resetPublicChallanRateLimitForTests } = await import(
+    '../api/_publicVehicleChallans.js'
+  );
+  resetPublicChallanRateLimitForTests();
+  const makeRes = () => ({
+    statusCode: 200,
+    headers: {},
+    body: '',
+    setHeader(k, v) {
+      this.headers[k] = v;
+    },
+    end(s) {
+      this.body = s;
+    },
+  });
+
+  const storedChallan = {
+    challanId: 'CHL-REG-1',
+    challanNumber: 'CH-2026-001',
+    registrationNumber: 'WB-02-AB-1234',
+    normalizedRegistrationNumber: 'WB02AB1234',
+    violationType: 'Signal Jumping',
+    location: 'Park Street',
+    fineAmount: 1000,
+    status: 'Pending Payment',
+    ownerId: 'cit-secret-uid',
+    ownerName: 'Private Citizen Name',
+  };
+
+  const mockDb = {
+    collection: () => ({
+      doc: (docId) => ({
+        collection: (colName) => ({
+          where: (_field, _op, val) => ({
+            limit: () => ({
+              get: async () => {
+                if (colName === 'challans' && docId === 'office') {
+                  const matched =
+                    val === 'WB02AB1234' || (Array.isArray(val) && val.includes('WB-02-AB-1234'));
+                  return {
+                    empty: !matched,
+                    docs: matched ? [{ id: storedChallan.challanId, data: () => storedChallan }] : [],
+                  };
+                }
+                return { empty: true, docs: [] };
+              },
+            }),
+          }),
+        }),
+      }),
+    }),
+  };
+
+  for (const plate of ['WB-02-AB-1234', 'WB02AB1234', 'WB 02 AB 1234']) {
+    const res = makeRes();
+    await handlePublicVehicleChallansRequest(
+      { method: 'GET', url: `/api/public-vehicle-challans?registrationNumber=${encodeURIComponent(plate)}` },
+      res,
+      {},
+      { db: mockDb }
+    );
+    assert.equal(res.statusCode, 200);
+    const body = JSON.parse(res.body);
+    assert.equal(body.vehicle.registrationNumber, 'WB02AB1234');
+    assert.equal(body.summary.totalChallans, 1);
+    assert.equal(body.challans[0].challanId, 'CH-2026-001');
+    assert.equal('ownerId' in body.challans[0], false);
+    assert.equal('ownerName' in body.challans[0], false);
+  }
+
+  // Invalid plate returns 400
+  const badRes = makeRes();
+  await handlePublicVehicleChallansRequest(
+    { method: 'GET', url: '/api/public-vehicle-challans?registrationNumber=12' },
+    badRes,
+    {},
+    { db: mockDb }
+  );
+  assert.equal(badRes.statusCode, 400);
 });

@@ -2556,8 +2556,19 @@ export const emergencyDataService = {
       }
     )
 
+    const isAdminOrDeptMgr =
+      actorRole === 'admin' || ['super_admin', 'admin', 'department_manager'].includes(staffRole)
+    const assignmentsQuery = isAdminOrDeptMgr
+      ? query(getEmergencyAssignmentsCollection(db), orderBy('createdAt', 'desc'), limit(200))
+      : query(
+          getEmergencyAssignmentsCollection(db),
+          where('officerId', '==', currentUser.uid),
+          orderBy('createdAt', 'desc'),
+          limit(100)
+        )
+
     const unsubAssignments = onSnapshot(
-      query(getEmergencyAssignmentsCollection(db), orderBy('createdAt', 'desc'), limit(200)),
+      assignmentsQuery,
       (snap) => {
         latestAssignments = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
         emit()
@@ -2749,7 +2760,7 @@ export const emergencyDataService = {
             performedByRole: actorRole,
             previousValue: incData.status,
             newValue: incUpdate.status || incData.status,
-            metadata: { assignmentId, stage, note: String(note || '').trim() },
+            metadata: { assignmentId, stage, note: String(note || '').trim().slice(0, 500) },
           })
         )
         return { idempotent: false, status: incUpdate.status || incData.status }
@@ -2910,7 +2921,7 @@ export const emergencyDataService = {
             performedByRole: resolveActorRole(currentUser),
             previousValue: incData.status,
             newValue: update.status || incData.status,
-            metadata: { reviewNotes: update.resolutionReviewNotes },
+            metadata: { reviewNotes: String(update.resolutionReviewNotes || '').slice(0, 1000) },
           })
         )
       })

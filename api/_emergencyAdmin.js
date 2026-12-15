@@ -1,6 +1,5 @@
-import { cert, getApps, initializeApp } from 'firebase-admin/app'
-import { getAuth } from 'firebase-admin/auth'
-import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { FieldValue } from 'firebase-admin/firestore'
+import { getSharedAdminServices, isFirebaseAdminConfigured } from './_firebaseAdmin.js'
 import {
   ACTIVE_EMERGENCY_STATUSES,
   ASSIGNMENT_STATUS,
@@ -42,58 +41,12 @@ import { detectDuplicateEmergency } from '../src/services/emergencyDuplicateEngi
 
 const ADMIN_APP_NAME = 'stms-backend-admin'
 
-function parseServiceAccountFromEnv(envSource = process.env) {
-  const jsonRaw = String(envSource.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim()
-  if (jsonRaw) {
-    try {
-      const parsed = JSON.parse(jsonRaw)
-      if (parsed.project_id && parsed.client_email && parsed.private_key) {
-        return {
-          projectId: parsed.project_id,
-          clientEmail: parsed.client_email,
-          privateKey: String(parsed.private_key).replace(/\\n/g, '\n'),
-        }
-      }
-    } catch {
-      return null
-    }
-  }
-
-  const projectId = String(envSource.FIREBASE_PROJECT_ID || '').trim()
-  const clientEmail = String(envSource.FIREBASE_CLIENT_EMAIL || '').trim()
-  const privateKey = String(envSource.FIREBASE_PRIVATE_KEY || '')
-    .replace(/\\n/g, '\n')
-    .trim()
-  if (projectId && clientEmail && privateKey) {
-    return { projectId, clientEmail, privateKey }
-  }
-  return null
-}
-
 export function isEmergencyAdminSdkConfigured(envSource = process.env) {
-  return Boolean(parseServiceAccountFromEnv(envSource))
+  return isFirebaseAdminConfigured(envSource)
 }
 
 function getAdminServices(envSource = process.env) {
-  const serviceAccount = parseServiceAccountFromEnv(envSource)
-  if (!serviceAccount) return null
-
-  const existing = getApps().find((a) => a.name === ADMIN_APP_NAME)
-  const app =
-    existing ||
-    initializeApp(
-      {
-        credential: cert(serviceAccount),
-        projectId: serviceAccount.projectId,
-      },
-      ADMIN_APP_NAME
-    )
-
-  return {
-    app,
-    auth: getAuth(app),
-    db: getFirestore(app),
-  }
+  return getSharedAdminServices(envSource, ADMIN_APP_NAME)
 }
 
 async function resolveCallerContext(adminDb, callerUid) {
@@ -2963,6 +2916,13 @@ export async function handleEmergencyAdminRequest(req, res, envSource = process.
           )
         }
 
+        // Read linked emergencyReports inside the transaction before any writes
+        const linkedReportsQuery = services.db
+          .collection(EMERGENCY_COLLECTIONS.REPORTS)
+          .where('incidentId', '==', incidentId)
+          .limit(50)
+        const linkedReportSnaps = await tx.get(linkedReportsQuery)
+
         const updates = {
           status: nextStatus,
           updatedAt: FieldValue.serverTimestamp(),
@@ -2975,6 +2935,18 @@ export async function handleEmergencyAdminRequest(req, res, envSource = process.
         }
 
         tx.update(incidentRef, updates)
+
+        linkedReportSnaps.docs.forEach((rSnap) => {
+          const reportPatch = {
+            incidentStatus: nextStatus,
+            statusUpdatedAt: FieldValue.serverTimestamp(),
+          }
+          if (resolutionDetails) {
+            reportPatch.responseSummary = resolutionDetails.slice(0, 500)
+          }
+          tx.update(rSnap.ref, reportPatch)
+        })
+
         tx.set(logRef, {
           logId,
           incidentId,
@@ -2986,7 +2958,11 @@ export async function handleEmergencyAdminRequest(req, res, envSource = process.
           timestamp: FieldValue.serverTimestamp(),
         })
 
-        return { previousStatus: data.status, nextStatus }
+        return {
+          previousStatus: data.status,
+          nextStatus,
+          syncedReportsCount: linkedReportSnaps.size,
+        }
       })
 
       return sendJson(res, 200, {

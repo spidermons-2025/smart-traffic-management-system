@@ -259,8 +259,18 @@ export function OfficerDashboardPage() {
     }
   }, [reportVehicleSearch, refreshTick])
 
-  const pendingEmergencyOffers = officerEmergencyAssignments.filter(
-    (a) => a.status === ASSIGNMENT_STATUS.OFFERED
+  const uniqueEmergencyAssignments = Array.from(
+    new Map(
+      officerEmergencyAssignments.map((a, idx) => [a.assignmentId || a.id || `asn-${idx}`, a])
+    ).values()
+  )
+  const pendingEmergencyOffers = uniqueEmergencyAssignments.filter((a) =>
+    [ASSIGNMENT_STATUS.PENDING, ASSIGNMENT_STATUS.OFFERED].includes(a.status)
+  ).length
+  const activeEmergencyAssignmentsCount = uniqueEmergencyAssignments.filter((a) =>
+    [ASSIGNMENT_STATUS.PENDING, ASSIGNMENT_STATUS.OFFERED, ASSIGNMENT_STATUS.ACCEPTED].includes(
+      a.status
+    )
   ).length
 
   const navItems = [
@@ -727,25 +737,57 @@ export function OfficerDashboardPage() {
                 onClick={() => navigate('/dashboard/office/pending')}
               >
                 <ClipboardCheck className="h-4 w-4 text-[#F5A623]" aria-hidden="true" />
-                {tLabel('Pending Reviews')} ({formatNumber(metrics.pendingReviews)})
+                {tLabel('Pending Reviews')} ({formatNumber(metrics.pendingReviews + pendingEmergencyOffers)})
               </Button>
             </div>
           }
         />
 
+        {(pendingEmergencyOffers > 0 || activeEmergencyAssignmentsCount > 0) && (
+          <Alert
+            variant={pendingEmergencyOffers > 0 ? 'warning' : 'info'}
+            title={
+              pendingEmergencyOffers > 0
+                ? `${pendingEmergencyOffers} Pending Emergency Dispatch Offer${pendingEmergencyOffers > 1 ? 's' : ''}`
+                : `${activeEmergencyAssignmentsCount} Active Emergency Dispatch${activeEmergencyAssignmentsCount > 1 ? 'es' : ''}`
+            }
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                You have {activeEmergencyAssignmentsCount} active emergency assignment(s) ({pendingEmergencyOffers} awaiting acknowledgement).
+              </span>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => navigate('/dashboard/office/emergency-dispatch')}
+              >
+                Open Emergency Dispatch
+              </Button>
+            </div>
+          </Alert>
+        )}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             label="Assigned Cases"
-            value={metrics.assignedCases}
-            subtext="Violations routed to your zone"
+            value={metrics.assignedCases + activeEmergencyAssignmentsCount}
+            subtext={
+              activeEmergencyAssignmentsCount > 0
+                ? `${metrics.assignedCases} violation(s) • ${activeEmergencyAssignmentsCount} emergency dispatch(es)`
+                : 'Violations routed to your zone'
+            }
             icon={ShieldAlert}
             accent="navy"
             onClick={() => navigate('/dashboard/office/assigned')}
           />
           <StatCard
             label="Pending Reviews"
-            value={metrics.pendingReviews}
-            subtext="Awaiting evidence inspection"
+            value={metrics.pendingReviews + pendingEmergencyOffers}
+            subtext={
+              pendingEmergencyOffers > 0
+                ? `${metrics.pendingReviews} evidence review(s) • ${pendingEmergencyOffers} emergency offer(s)`
+                : 'Awaiting evidence inspection'
+            }
             icon={Clock}
             accent="amber"
             onClick={() => navigate('/dashboard/office/pending')}

@@ -1,46 +1,12 @@
-import { cert, getApps, initializeApp } from 'firebase-admin/app'
-import { getAuth } from 'firebase-admin/auth'
-import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import { FieldValue } from 'firebase-admin/firestore'
+import { getSharedAdminServices } from './_firebaseAdmin.js'
 import { buildAppointmentSlotKey } from '../src/services/citizenMobilityEngine.js'
 
 const APPT_APP_NAME = 'stms-appointments-admin'
 const MAX_BODY_BYTES = 16 * 1024
 
 function getAdminFromEnv(env = process.env) {
-  let creds = null
-  if (env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-    try {
-      const p = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON)
-      if (p.project_id && p.client_email && p.private_key) {
-        creds = {
-          projectId: p.project_id,
-          clientEmail: p.client_email,
-          privateKey: String(p.private_key).replace(/\\n/g, '\n'),
-        }
-      }
-    } catch {
-      creds = null
-    }
-  } else if (
-    env.FIREBASE_PROJECT_ID &&
-    env.FIREBASE_CLIENT_EMAIL &&
-    env.FIREBASE_PRIVATE_KEY
-  ) {
-    creds = {
-      projectId: env.FIREBASE_PROJECT_ID,
-      clientEmail: env.FIREBASE_CLIENT_EMAIL,
-      privateKey: String(env.FIREBASE_PRIVATE_KEY).replace(/\\n/g, '\n'),
-    }
-  }
-  if (!creds) return null
-  const existing = getApps().find((a) => a.name === APPT_APP_NAME)
-  const app =
-    existing ||
-    initializeApp(
-      { credential: cert(creds), projectId: creds.projectId },
-      APPT_APP_NAME
-    )
-  return { db: getFirestore(app), auth: getAuth(app) }
+  return getSharedAdminServices(env, APPT_APP_NAME)
 }
 
 function sendJson(res, status, body) {

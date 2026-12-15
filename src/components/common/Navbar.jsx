@@ -10,8 +10,7 @@ import { Button } from '../ui/Button'
 import { BrandLogo } from './BrandLogo'
 
 /**
- * Primary SmartTraffic navigation bar displaying Firebase connection readiness
- * and role-aware actions.
+ * Primary SmartTraffic navigation bar with role-aware actions.
  */
 export function Navbar() {
   const [openForLocation, setOpenForLocation] = useState(null)
@@ -47,21 +46,8 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-40 border-b border-white/80 bg-white/90 backdrop-blur-md shadow-[0_6px_22px_-8px_rgba(16,27,45,0.12)]">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 lg:gap-4 px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center">
           <BrandLogo variant="dark" />
-          <Badge
-            variant={configured ? 'emerald' : 'amber'}
-            className="hidden lg:inline-flex"
-          >
-            <span
-              className={cn(
-                'h-1.5 w-1.5 rounded-full',
-                configured ? 'bg-emerald-600' : 'bg-[#D98D12]'
-              )}
-              aria-hidden="true"
-            />
-            {configured ? 'Firebase Ready' : 'Setup Pending'}
-          </Badge>
         </div>
 
         <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-0 lg:gap-1">

@@ -49,14 +49,32 @@ export function SystemHealthPanel() {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+        <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
           {error}
+        </div>
+      )}
+
+      {health && !health.success && health.error && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-1">
+          <p className="font-semibold">
+            {health.code === 'ADMIN_SDK_NOT_CONFIGURED'
+              ? 'Server Admin SDK Not Configured (Client & Firestore Read Checked Independently)'
+              : 'Backend Health Diagnostic'}
+          </p>
+          <p>{health.error}</p>
+          {health.code === 'ADMIN_SDK_NOT_CONFIGURED' && (
+            <p className="text-[11px] text-amber-800">
+              Configure <code>FIREBASE_SERVICE_ACCOUNT_JSON</code> (or <code>FIREBASE_PROJECT_ID</code>,{' '}
+              <code>FIREBASE_CLIENT_EMAIL</code>, and <code>FIREBASE_PRIVATE_KEY</code>) in Vercel / server
+              environment variables to enable server-side Admin SDK checks.
+            </p>
+          )}
         </div>
       )}
 
       {health && (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {(health.services || []).map((svc) => (
               <div key={svc.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-1.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
@@ -65,9 +83,11 @@ export function SystemHealthPanel() {
                     variant={
                       svc.status === 'Operational' || svc.status === 'Configured'
                         ? 'emerald'
-                        : svc.status === 'Degraded'
+                        : svc.status === 'Failed' || svc.status === 'Degraded'
                           ? 'red'
-                          : 'amber'
+                          : svc.status === 'Not Configured' || svc.status === 'Optional / Unset'
+                            ? 'amber'
+                            : 'neutral'
                     }
                   >
                     {svc.status}
@@ -75,14 +95,17 @@ export function SystemHealthPanel() {
                 </div>
                 <p className="font-semibold text-[#101B2D]">{svc.name}</p>
                 <p className="text-[11px] text-slate-500">{svc.detail}</p>
-                {svc.latencyMs !== null && (
+                {svc.latencyMs !== null && svc.latencyMs !== undefined && (
                   <p className="text-[11px] font-mono text-slate-600">Latency: {svc.latencyMs} ms</p>
                 )}
               </div>
             ))}
           </div>
           <p className="text-[11px] text-slate-400">
-            Last successful check: {new Date(health.checkedAt).toLocaleString()} ({health.totalResponseMs} ms)
+            Last checked: {new Date(health.checkedAt).toLocaleString()}
+            {health.totalResponseMs !== null && health.totalResponseMs !== undefined
+              ? ` (${health.totalResponseMs} ms)`
+              : ''}
           </p>
         </>
       )}

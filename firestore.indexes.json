@@ -234,6 +234,14 @@
         { "fieldPath": "status", "order": "ASCENDING" },
         { "fieldPath": "offeredAt", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "publicNotices",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "advisoryStatus", "order": "ASCENDING" },
+        { "fieldPath": "active", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

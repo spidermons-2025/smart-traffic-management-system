@@ -154,9 +154,11 @@ export function OfficialManagementModule({
   const [statusSaving, setStatusSaving] = useState(false)
 
   useEffect(() => {
+    if (!currentUser?.uid) return
     let active = true
+    const canViewAdmins = currentUser?.roleKey === 'admin'
     Promise.all([
-      adminGovernanceService.getStaffDirectory({ includeAdmins: true }),
+      adminGovernanceService.getStaffDirectory({ includeAdmins: canViewAdmins }),
       adminGovernanceService.getDepartments(),
       adminGovernanceService.getDesignations(),
       adminGovernanceService.getStaffDuties(currentUser).catch(() => []),
@@ -181,7 +183,11 @@ export function OfficialManagementModule({
       })
       .catch((err) => {
         if (!active) return
-        setError(err?.message || 'Unable to load Official Management directory.')
+        setError(
+          err?.code === 'permission-denied'
+            ? 'Missing or insufficient permissions. Verify your active Admin/Supervisor roleIndex and accountStatus.'
+            : err?.message || 'Unable to load Official Management directory.'
+        )
         setLoading(false)
       })
     return () => {

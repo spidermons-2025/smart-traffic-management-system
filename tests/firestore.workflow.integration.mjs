@@ -31,6 +31,7 @@ function toFsValue(val) {
   if (typeof val === 'string') return { stringValue: val }
   if (val && val._ts) return { timestampValue: val._ts }
   if (Array.isArray(val)) return { arrayValue: { values: val.map(toFsValue) } }
+  if (val && typeof val === 'object') return { mapValue: { fields: toFsFields(val) } }
   throw new Error(`Unsupported value type: ${typeof val}`)
 }
 
@@ -946,9 +947,9 @@ async function runFullWorkflowIntegrationSuite() {
           location: 'Park Street Crossing',
           latitude: 22.5529,
           longitude: 88.3526,
-          advisoryStatus: 'Resolved',
-          summary: 'Broken Traffic Signal reported around Park Street Crossing (Current status: Resolved).',
-          active: false,
+          advisoryStatus: 'PUBLISHED',
+          summary: 'Broken Traffic Signal reported around Park Street Crossing (Status: PUBLISHED).',
+          active: true,
           publishedAt: TS,
           updatedAt: TS,
         }),
@@ -957,6 +958,29 @@ async function runFullWorkflowIntegrationSuite() {
     200
   )
   assert.equal((await fsRequest('GET', `publicNotices/${pubId}`, null)).status, 200)
+  assert.equal(
+    (
+      await fsRequest('PATCH', `publicNotices/${pubId}`, tokAdmin, {
+        fields: toFsFields({
+          noticeId: pubId,
+          sourceIncidentId: incId,
+          category: 'Broken Traffic Signal',
+          severity: 'High',
+          location: 'Park Street Crossing',
+          latitude: 22.5529,
+          longitude: 88.3526,
+          advisoryStatus: 'ARCHIVED',
+          summary: 'Broken Traffic Signal advisory archived.',
+          active: false,
+          publishedAt: TS,
+          updatedAt: TS,
+        }),
+      })
+    ).status,
+    200
+  )
+  assert.equal((await fsRequest('GET', `publicNotices/${pubId}`, null)).status, 403)
+  assert.equal((await fsRequest('GET', `publicNotices/${pubId}`, tokAdmin)).status, 200)
 
   // 8b. SmartTraffic 3.0 Incident Conflict-of-Interest & Role-Assignment Guards:
   // Officer OFF1 reports INC-COI-1 -> Admin CANNOT assign INC-COI-1 back to OFF1 (403)
@@ -2784,6 +2808,388 @@ async function runFullWorkflowIntegrationSuite() {
       200
     )
     assert.equal((await fsRequest('GET', 'cameraInstallations/CAM-QA-1', tokCit1)).status, 403)
+  }
+
+  // 21. Post-Fix Audit: Public Advisory Collection Query & Senior Officer Assignment Isolation
+  {
+    const pubLiveId = 'PUB-AUDIT-LIVE'
+    const pubDraftId = 'PUB-AUDIT-DRAFT'
+    const pubLegacyInactiveId = 'PUB-AUDIT-LEGACY-INACTIVE'
+    assert.equal(
+      (
+        await fsRequest('PATCH', `publicNotices/${pubLiveId}`, tokAdmin, {
+          fields: toFsFields({
+            noticeId: pubLiveId,
+            sourceIncidentId: 'INC-AUDIT-1',
+            category: 'Broken Traffic Signal',
+            severity: 'High',
+            location: 'Salt Lake Sec V',
+            advisoryStatus: 'PUBLISHED',
+            summary: 'Published signal advisory.',
+            active: true,
+            publishedAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+    assert.equal(
+      (
+        await fsRequest('PATCH', `publicNotices/${pubDraftId}`, tokAdmin, {
+          fields: toFsFields({
+            noticeId: pubDraftId,
+            sourceIncidentId: 'INC-AUDIT-2',
+            category: 'Road Damage',
+            severity: 'Medium',
+            location: 'Internal Draft Zone',
+            advisoryStatus: 'UNDER_REVIEW',
+            summary: 'Internal review draft.',
+            active: false,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+    assert.equal(
+      (
+        await fsRequest('PATCH', `publicNotices/${pubLegacyInactiveId}`, tokAdmin, {
+          fields: toFsFields({
+            noticeId: pubLegacyInactiveId,
+            sourceIncidentId: 'INC-AUDIT-3',
+            category: 'Traffic Congestion',
+            severity: 'Low',
+            location: 'Legacy Inactive',
+            advisoryStatus: 'Active',
+            summary: 'Legacy inactive notice.',
+            active: false,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+
+    // Unauthenticated unfiltered collection query on publicNotices MUST be denied (403)
+    const unauthUnfiltered = await fsRunQuery('', null, {
+      from: [{ collectionId: 'publicNotices' }],
+      limit: 50,
+    })
+    assert.equal(unauthUnfiltered.status, 403)
+
+    // Unauthenticated filtered collection query matching published & active MUST succeed (200)
+    const unauthPublished = await fsRunQuery('', null, {
+      from: [{ collectionId: 'publicNotices' }],
+      where: {
+        compositeFilter: {
+          op: 'AND',
+          filters: [
+            {
+              fieldFilter: {
+                field: { fieldPath: 'advisoryStatus' },
+                op: 'IN',
+                value: {
+                  arrayValue: {
+                    values: [{ stringValue: 'PUBLISHED' }, { stringValue: 'Active' }],
+                  },
+                },
+              },
+            },
+            {
+              fieldFilter: {
+                field: { fieldPath: 'active' },
+                op: 'EQUAL',
+                value: { booleanValue: true },
+              },
+            },
+          ],
+        },
+      },
+      limit: 50,
+    })
+    assert.equal(unauthPublished.status, 200)
+    const returnedIds = (Array.isArray(unauthPublished.body) ? unauthPublished.body : [])
+      .map((row) => row?.document?.name?.split('/')?.pop())
+      .filter(Boolean)
+    assert.equal(returnedIds.includes(pubLiveId), true)
+    assert.equal(returnedIds.includes(pubDraftId), false)
+    assert.equal(returnedIds.includes(pubLegacyInactiveId), false)
+
+    // Senior Officer (OFF3) cannot read another officer's (OFF1) emergencyAssignment (403)
+    assert.equal((await fsRequest('GET', `emergencyAssignments/EMG-ASN-101`, tokOff3)).status, 403)
+  }
+
+  // 22. Regression Audit: Emergency Audit Log metadata, V4 schemas, and Public Notice lifecycle
+  {
+    // #1: Emergency Audit Logs with allowed metadata keys succeed (200); arbitrary metadata rejected (403)
+    const logProgId = 'ALOG-META-PROG'
+    assert.equal(
+      (
+        await fsRequest('PATCH', `emergencyAuditLogs/${logProgId}`, tokOff1, {
+          fields: toFsFields({
+            logId: logProgId,
+            incidentId: 'EMG-INC-101',
+            action: 'OFFICER_RESPONDING',
+            performedBy: OFF1,
+            performedByRole: 'office',
+            previousValue: 'ACCEPTED',
+            newValue: 'RESPONDING',
+            metadata: { assignmentId: 'EMG-ASN-101', stage: 'RESPONDING', note: 'En route' },
+            timestamp: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+
+    const logResId = 'ALOG-META-RES'
+    assert.equal(
+      (
+        await fsRequest('PATCH', `emergencyAuditLogs/${logResId}`, tokOff1, {
+          fields: toFsFields({
+            logId: logResId,
+            incidentId: 'EMG-INC-101',
+            action: 'RESOLUTION_SUBMITTED',
+            performedBy: OFF1,
+            performedByRole: 'office',
+            previousValue: 'ON_SCENE',
+            newValue: 'RESOLVED',
+            metadata: { assignmentId: 'EMG-ASN-101', resolutionCategory: 'Cleared' },
+            timestamp: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+
+    const logRevId = 'ALOG-META-REV'
+    assert.equal(
+      (
+        await fsRequest('PATCH', `emergencyAuditLogs/${logRevId}`, tokAdmin, {
+          fields: toFsFields({
+            logId: logRevId,
+            incidentId: 'EMG-INC-101',
+            action: 'RESOLUTION_APPROVED',
+            performedBy: ADMIN,
+            performedByRole: 'admin',
+            previousValue: 'RESOLVED',
+            newValue: 'CLOSED',
+            metadata: { reviewNotes: 'Verified clearance.' },
+            timestamp: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+
+    // Disallowed metadata key must be rejected (403)
+    assert.equal(
+      (
+        await fsRequest('PATCH', `emergencyAuditLogs/ALOG-META-BAD`, tokOff1, {
+          fields: toFsFields({
+            logId: 'ALOG-META-BAD',
+            incidentId: 'EMG-INC-101',
+            action: 'OFFICER_RESPONDING',
+            performedBy: OFF1,
+            performedByRole: 'office',
+            previousValue: 'ACCEPTED',
+            newValue: 'RESPONDING',
+            metadata: { arbitraryInjectedKey: 'evil' },
+            timestamp: TS,
+          }),
+        })
+      ).status,
+      403
+    )
+
+    // Citizen cannot create audit log (403) and nobody can update/delete audit logs (403)
+    assert.equal(
+      (
+        await fsRequest('PATCH', `emergencyAuditLogs/ALOG-CIT-BAD`, tokCit1, {
+          fields: toFsFields({
+            logId: 'ALOG-CIT-BAD',
+            incidentId: 'EMG-INC-101',
+            action: 'TAMPER',
+            performedBy: CIT1,
+            performedByRole: 'citizen',
+            previousValue: '',
+            newValue: 'X',
+            timestamp: TS,
+          }),
+        })
+      ).status,
+      403
+    )
+    assert.equal((await fsRequest('DELETE', `emergencyAuditLogs/${logProgId}`, tokAdmin)).status, 403)
+
+    // #3: Public Notice lifecycle (DRAFT -> UNDER_REVIEW -> APPROVED -> PUBLISHED -> ARCHIVED)
+    const pubCycleId = 'PUB-LIFECYCLE-1'
+    for (const stage of ['DRAFT', 'UNDER_REVIEW', 'APPROVED']) {
+      assert.equal(
+        (
+          await fsRequest('PATCH', `publicNotices/${pubCycleId}`, tokAdmin, {
+            fields: toFsFields({
+              noticeId: pubCycleId,
+              sourceIncidentId: 'INC-LC-1',
+              category: 'Road Blockage',
+              severity: 'Medium',
+              location: 'EM Bypass',
+              advisoryStatus: stage,
+              summary: `Notice in ${stage}.`,
+              active: false,
+              updatedAt: TS,
+            }),
+          })
+        ).status,
+        200
+      )
+      assert.equal((await fsRequest('GET', `publicNotices/${pubCycleId}`, null)).status, 403)
+    }
+
+    // publishedAt: null must be rejected (403)
+    assert.equal(
+      (
+        await fsRequest('PATCH', `publicNotices/PUB-NULL-DATE`, tokAdmin, {
+          fields: toFsFields({
+            noticeId: 'PUB-NULL-DATE',
+            sourceIncidentId: 'INC-LC-2',
+            category: 'Road Blockage',
+            severity: 'Medium',
+            location: 'EM Bypass',
+            advisoryStatus: 'DRAFT',
+            summary: 'Invalid null publishedAt.',
+            active: false,
+            publishedAt: null,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      403
+    )
+
+    // PUBLISHED with timestamp -> public read allowed (200), then ARCHIVED -> public read denied (403)
+    assert.equal(
+      (
+        await fsRequest('PATCH', `publicNotices/${pubCycleId}`, tokAdmin, {
+          fields: toFsFields({
+            noticeId: pubCycleId,
+            sourceIncidentId: 'INC-LC-1',
+            category: 'Road Blockage',
+            severity: 'Medium',
+            location: 'EM Bypass',
+            advisoryStatus: 'PUBLISHED',
+            summary: 'Notice published.',
+            active: true,
+            publishedAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+    assert.equal((await fsRequest('GET', `publicNotices/${pubCycleId}`, null)).status, 200)
+    assert.equal(
+      (
+        await fsRequest('PATCH', `publicNotices/${pubCycleId}`, tokAdmin, {
+          fields: toFsFields({
+            noticeId: pubCycleId,
+            sourceIncidentId: 'INC-LC-1',
+            category: 'Road Blockage',
+            severity: 'Medium',
+            location: 'EM Bypass',
+            advisoryStatus: 'ARCHIVED',
+            summary: 'Notice archived.',
+            active: false,
+            publishedAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+    assert.equal((await fsRequest('GET', `publicNotices/${pubCycleId}`, null)).status, 403)
+
+    // #4: V4 Stolen Vehicles, Alerts & Road Closures exact schemas
+    const stvId = 'STV-REG-1'
+    assert.equal(
+      (
+        await fsRequest('PATCH', `stolenVehicles/${stvId}`, tokOff1, {
+          fields: toFsFields({
+            vehicleId: stvId,
+            registrationNumber: 'WB02AB1234',
+            normalizedRegistrationNumber: 'WB02AB1234',
+            vehicleType: 'Car',
+            firNumber: 'FIR-2026-99',
+            notes: 'Reported stolen.',
+            status: 'ACTIVE',
+            reportedByUid: OFF1,
+            createdAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+    assert.equal(
+      (
+        await fsRequest('PATCH', `stolenVehicles/STV-CIT-BAD`, tokCit1, {
+          fields: toFsFields({
+            vehicleId: 'STV-CIT-BAD',
+            registrationNumber: 'WB02AB9999',
+            normalizedRegistrationNumber: 'WB02AB9999',
+            status: 'ACTIVE',
+            reportedByUid: CIT1,
+            createdAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      403
+    )
+
+    const rclId = 'RCL-REG-1'
+    assert.equal(
+      (
+        await fsRequest('PATCH', `roadClosures/${rclId}`, tokOff1, {
+          fields: toFsFields({
+            closureId: rclId,
+            title: 'Flyover Maintenance',
+            affectedRoad: 'Maa Flyover Westbound',
+            reason: 'Structural girder inspection',
+            alternativeRoute: 'Use Park Circus connector',
+            status: 'ACTIVE',
+            startAt: '2026-12-16T00:00:00.000Z',
+            expectedEndAt: '2026-12-16T04:00:00.000Z',
+            latitude: 22.541,
+            longitude: 88.395,
+            severity: 'Medium',
+            createdAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+    assert.equal(
+      (
+        await fsRequest('PATCH', `roadClosures/RCL-CIT-BAD`, tokCit1, {
+          fields: toFsFields({
+            closureId: 'RCL-CIT-BAD',
+            title: 'Unauthorized Closure',
+            affectedRoad: 'Main Rd',
+            reason: 'Test',
+            alternativeRoute: 'Side Rd',
+            status: 'ACTIVE',
+            startAt: '2026-12-16T00:00:00.000Z',
+            expectedEndAt: '2026-12-16T04:00:00.000Z',
+            createdAt: TS,
+            updatedAt: TS,
+          }),
+        })
+      ).status,
+      403
+    )
   }
 
   console.log('ALL PHASE 12 + STAGE 2-5 + ADMIN RBAC + EMERGENCY + V4 + MOBILITY + V5 FIRESTORE INTEGRATION TESTS PASSED!')

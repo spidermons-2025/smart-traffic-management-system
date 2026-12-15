@@ -1089,8 +1089,8 @@ service cloud.firestore {
              ]) &&
              hasOnlyAllowedFields(data, [
                'challanId', 'challanNumber', 'violationId', 'vehicleId',
-               'ownerId', 'registrationNumber', 'violationTypeId',
-               'violationType', 'violationDescription', 'location',
+               'ownerId', 'registrationNumber', 'normalizedRegistrationNumber',
+               'violationTypeId', 'violationType', 'violationDescription', 'location',
                'fineAmount', 'status', 'issuedAt', 'dueAt', 'createdBy',
                'cancellationReason', 'cancelledAt', 'cancelledBy', 'paidAt',
                'paymentId', 'isDemonstrationData', 'createdAt', 'updatedAt'
@@ -1102,6 +1102,7 @@ service cloud.firestore {
              isNonEmptyString(data.vehicleId, 1, 64) &&
              isNonEmptyString(data.ownerId, 1, 128) &&
              isNonEmptyString(data.registrationNumber, 4, 20) &&
+             (!('normalizedRegistrationNumber' in data) || isNonEmptyString(data.normalizedRegistrationNumber, 4, 20)) &&
              isNonEmptyString(data.violationTypeId, 1, 64) &&
              isBoundedString(data.violationType, 80) &&
              isBoundedString(data.violationDescription, 1000) &&
@@ -1408,7 +1409,11 @@ service cloud.firestore {
              isNonEmptyString(data.location, 3, 200) &&
              (!('latitude' in data) || data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
              (!('longitude' in data) || data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
-             data.advisoryStatus in ['Submitted', 'Under Review', 'Assigned', 'In Progress', 'Resolved', 'Rejected'] &&
+             data.advisoryStatus in [
+               'DRAFT', 'UNDER_REVIEW', 'APPROVED', 'PUBLISHED', 'ARCHIVED',
+               'Active', 'Pending', 'Submitted', 'Under Review', 'Assigned',
+               'In Progress', 'Resolved', 'Rejected'
+             ] &&
              isNonEmptyString(data.summary, 3, 400) &&
              data.active is bool &&
              (!('publishedAt' in data) || data.publishedAt is timestamp) &&
@@ -1767,7 +1772,8 @@ service cloud.firestore {
              ]) &&
              hasOnlyAllowedFields(data, [
                'logId', 'incidentId', 'action', 'performedBy',
-               'performedByRole', 'previousValue', 'newValue', 'timestamp'
+               'performedByRole', 'previousValue', 'newValue', 'metadata',
+               'timestamp'
              ]) &&
              isNonEmptyString(data.logId, 1, 64) &&
              data.logId == logId &&
@@ -1777,6 +1783,15 @@ service cloud.firestore {
              data.performedByRole is string && data.performedByRole in ['admin', 'office', 'citizen'] &&
              isBoundedString(data.previousValue, 500) &&
              isBoundedString(data.newValue, 500) &&
+             (!('metadata' in data) || (
+               data.metadata is map &&
+               data.metadata.keys().hasOnly(['assignmentId', 'stage', 'note', 'resolutionCategory', 'reviewNotes']) &&
+               (!('assignmentId' in data.metadata) || isOptionalNullableString(data.metadata, 'assignmentId', 64)) &&
+               (!('stage' in data.metadata) || isOptionalNullableString(data.metadata, 'stage', 60)) &&
+               (!('note' in data.metadata) || isOptionalNullableString(data.metadata, 'note', 500)) &&
+               (!('resolutionCategory' in data.metadata) || isOptionalNullableString(data.metadata, 'resolutionCategory', 80)) &&
+               (!('reviewNotes' in data.metadata) || isOptionalNullableString(data.metadata, 'reviewNotes', 1000))
+             )) &&
              data.timestamp is timestamp;
     }
 
@@ -2867,7 +2882,10 @@ service cloud.firestore {
 
     // 7. Anonymized public transparency advisories (root collection; strictly non-PII)
     match /publicNotices/{noticeId} {
-      allow read: if true;
+      allow read: if (resource.data.advisoryStatus in ['PUBLISHED', 'Active'] &&
+                      resource.data.active == true) ||
+                     isAdmin() ||
+                     isOffice();
 
       allow create: if isAdmin() &&
                        isValidPublicNotice(request.resource.data, noticeId);
@@ -3099,6 +3117,8 @@ service cloud.firestore {
     // 9b. Individual Citizen Emergency Reports (1-to-Many linkable to Master Incidents)
     match /emergencyReports/{reportId} {
       allow read: if isAdmin() ||
+                     isDepartmentManager() ||
+                     isSeniorOfficer() ||
                      (isCitizen() && resource.data.citizenId == request.auth.uid) ||
                      (isOffice() &&
                       resource.data.incidentId != null &&
@@ -3161,7 +3181,9 @@ service cloud.firestore {
 
       allow create: if isValidEmergencyAuditLog(request.resource.data, logId) &&
                        request.resource.data.performedBy == request.auth.uid &&
-                       hasRole(request.resource.data.performedByRole);
+                       hasRole(request.resource.data.performedByRole) &&
+                       (request.resource.data.performedByRole != 'citizen' ||
+                        request.resource.data.action in ['REPORT_SUBMITTED', 'CITIZEN_REPORT_SUBMITTED']);
 
       allow update, delete: if false;
     }

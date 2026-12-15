@@ -48,20 +48,20 @@ export const v4OperationsService = {
     if (!db || !currentUser?.uid) return { success: false, error: 'Authenticated officer/admin session required.' }
     const normalized = normalizePublicRegistrationNumber(registrationNumber)
     if (normalized.length < 6) return { success: false, error: 'Valid registration number is required.' }
-    const id = genId('STV')
-    await setDoc(doc(db, 'stolenVehicles', id), {
-      id,
+    const vehicleId = genId('STV')
+    await setDoc(doc(db, 'stolenVehicles', vehicleId), {
+      vehicleId,
       registrationNumber: String(registrationNumber).trim().toUpperCase(),
       normalizedRegistrationNumber: normalized,
       vehicleType: String(vehicleType || 'Car'),
-      firReference: String(firReference || '').trim(),
-      notes: String(notes || '').trim(),
+      firNumber: String(firReference || '').trim() || null,
+      notes: String(notes || '').trim() || null,
       status: STOLEN_VEHICLE_STATUS.ACTIVE,
       reportedByUid: currentUser.uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
-    return { success: true, id }
+    return { success: true, id: vehicleId, vehicleId }
   },
 
   async checkPlateAndRecordAlert({ detectedPlate, detectionSource = 'ANPR_MANUAL', location = 'Checkpoint' }, currentUser) {
@@ -73,8 +73,8 @@ export const v4OperationsService = {
 
     const alertId = genId('STVA')
     await setDoc(doc(db, 'stolenVehicleAlerts', alertId), {
-      id: alertId,
-      stolenVehicleId: match.id,
+      alertId,
+      stolenVehicleId: match.vehicleId || match.id,
       normalizedRegistrationNumber: match.normalizedRegistrationNumber,
       detectionSource,
       location: String(location || 'Checkpoint').trim(),
@@ -91,7 +91,8 @@ export const v4OperationsService = {
     if (!db || !currentUser?.uid) return { success: false, error: 'Authenticated session required.' }
     await updateDoc(doc(db, 'stolenVehicleAlerts', alertId), {
       status: nextStatus,
-      verifiedByUid: currentUser.uid,
+      reviewedByUid: currentUser.uid,
+      reviewedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
     return { success: true }
@@ -128,42 +129,132 @@ export const v4OperationsService = {
     if (!db || !currentUser?.uid) return { success: false, error: 'Authenticated officer/admin session required.' }
     const check = validateRoadClosureInput(input)
     if (!check.valid) return { success: false, error: check.error }
-    const id = genId('RCL')
-    await setDoc(doc(db, 'roadClosures', id), {
-      id,
-      ...check.clean,
+    const closureId = genId('RCL')
+    const startAt = String(check.clean.startAt || new Date().toISOString()).slice(0, 40)
+    const fallbackEndAt = new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString()
+    const expectedEndAt = String(check.clean.expectedEndAt || fallbackEndAt).slice(0, 40)
+    await setDoc(doc(db, 'roadClosures', closureId), {
+      closureId,
+      title: check.clean.title,
+      affectedRoad: check.clean.affectedRoad,
+      reason: check.clean.reason,
+      alternativeRoute: check.clean.alternativeRoute,
       status: ROAD_CLOSURE_STATUS.ACTIVE,
-      createdByUid: currentUser.uid,
+      startAt,
+      expectedEndAt,
+      latitude: check.clean.lat,
+      longitude: check.clean.lng,
+      severity: check.clean.isEmergencyDiversion ? 'High' : 'Medium',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
-    return { success: true, id }
+    return { success: true, id: closureId, closureId }
   },
 
   async updateRoadClosureStatus(closureId, nextStatus, currentUser) {
     const db = getFirebaseDb()
     if (!db || !currentUser?.uid) return { success: false, error: 'Authenticated officer/admin session required.' }
-    await updateDoc(doc(db, 'roadClosures', closureId), {
+    const patch = {
       status: nextStatus,
-      updatedByUid: currentUser.uid,
       updatedAt: serverTimestamp(),
-    })
+    }
+    if (nextStatus === ROAD_CLOSURE_STATUS.CLEARED) {
+      patch.clearedAt = serverTimestamp()
+    }
+    await updateDoc(doc(db, 'roadClosures', closureId), patch)
     return { success: true }
   },
 
   // 4. Admin-Only System Health Check
-  async fetchSystemHealth() {
-    const auth = getFirebaseAuth()
+  async fetchSystemHealth(deps = {}) {
+    const auth = (deps.getAuth || getFirebaseAuth)()
     const user = auth?.currentUser
     if (!user) throw new Error('Admin authentication required.')
+
+    const clientChecks = {
+      authConnected: Boolean(user?.uid),
+      firebaseClientConfigured: true,
+      firestoreReadOk: false,
+      firestoreReadError: null,
+    }
+
+    const db = (deps.getDb || getFirebaseDb)()
+    if (!db) {
+      clientChecks.firestoreReadError = 'FIRESTORE_NOT_INITIALIZED'
+    } else {
+      try {
+        await (deps.readPublicNotice || (() => getDocs(query(collection(db, 'publicNotices'), limit(1)))))()
+        clientChecks.firestoreReadOk = true
+      } catch (err) {
+        if (err && typeof err.code === 'string' && err.code.length > 0) {
+          clientChecks.firestoreReadError = err.code
+        } else {
+          throw err
+        }
+      }
+    }
+
     const token = await user.getIdToken()
-    const res = await fetch('/api/system-health', {
+    const fetchFn = deps.fetchImpl || fetch
+    const res = await fetchFn('/api/system-health', {
       headers: { Authorization: `Bearer ${token}` },
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok || !data?.success) {
-      throw new Error(data?.error || `Health check failed (${res.status}).`)
+      return {
+        success: false,
+        degraded: res.status === 503 && data?.code === 'ADMIN_SDK_NOT_CONFIGURED',
+        code: data?.code || `HTTP_${res.status}`,
+        error: data?.error || `Health check failed (${res.status}).`,
+        diagnostic: data?.diagnostic || null,
+        checkedAt: new Date().toISOString(),
+        totalResponseMs: null,
+        clientChecks,
+        services: [
+          {
+            id: 'firebase-client-auth',
+            name: 'Firebase Client & Auth',
+            status: clientChecks.authConnected ? 'Operational' : 'Failed',
+            latencyMs: null,
+            detail: clientChecks.authConnected ? 'Authenticated browser session active' : 'No active user',
+          },
+          {
+            id: 'firestore-client-read',
+            name: 'Firestore Client Read',
+            status: clientChecks.firestoreReadOk ? 'Operational' : 'Failed',
+            latencyMs: null,
+            detail: clientChecks.firestoreReadOk ? 'Client read succeeded' : clientChecks.firestoreReadError,
+          },
+          {
+            id: 'firebase-admin',
+            name: 'Firebase Admin SDK (Server)',
+            status: data?.code === 'ADMIN_SDK_NOT_CONFIGURED' ? 'Not Configured' : 'Failed',
+            latencyMs: null,
+            detail: data?.diagnostic?.error || data?.error || 'Server Admin SDK unavailable',
+          },
+        ],
+      }
     }
-    return data
+    return {
+      ...data,
+      clientChecks,
+      services: [
+        {
+          id: 'firebase-client-auth',
+          name: 'Firebase Client & Auth',
+          status: clientChecks.authConnected ? 'Operational' : 'Failed',
+          latencyMs: null,
+          detail: clientChecks.authConnected ? 'Authenticated browser session active' : 'No active user',
+        },
+        {
+          id: 'firestore-client-read',
+          name: 'Firestore Client Read',
+          status: clientChecks.firestoreReadOk ? 'Operational' : 'Failed',
+          latencyMs: null,
+          detail: clientChecks.firestoreReadOk ? 'Client read succeeded' : clientChecks.firestoreReadError,
+        },
+        ...(data.services || []),
+      ],
+    }
   },
 }

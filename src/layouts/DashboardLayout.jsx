@@ -150,7 +150,8 @@ export function DashboardLayout({
                   sidebarCollapsed && !isMobile ? 'justify-center px-2' : ''
                 )
               }
-              title={sidebarCollapsed && !isMobile ? tLabel(item.label) : undefined}
+              title={tLabel(item.label)}
+              aria-label={tLabel(item.label)}
             >
               <Icon className="h-4 w-4 shrink-0 text-[#F5A623]" aria-hidden="true" />
               {(!sidebarCollapsed || isMobile) && (
@@ -169,7 +170,7 @@ export function DashboardLayout({
   )
 
   return (
-    <div className="flex min-h-screen bg-[#EEF2F7] text-[#17243A]">
+    <div className="flex min-h-screen overflow-x-hidden bg-[#EEF2F7] text-[#17243A]">
       {/* Desktop Sidebar */}
       <aside
         className={cn(

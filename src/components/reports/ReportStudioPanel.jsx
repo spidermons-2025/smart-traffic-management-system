@@ -133,7 +133,9 @@ export function ReportStudioPanel({
                 <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                 Admin Permission Verified
               </Badge>
-              {report.domain && <Badge variant="cyan">{report.domain.dataTier}</Badge>}
+              {report.domain && !String(report.domain.dataTier || '').startsWith('LIVE FIRESTORE') && (
+                <Badge variant="cyan">{report.domain.dataTier}</Badge>
+              )}
             </>
           }
           actions={
@@ -269,7 +271,13 @@ export function ReportStudioPanel({
                 {report.domain.label}
               </h2>
               <p className="text-xs text-slate-500">
-                Scope: {filterSummary} • Data Tier: <strong>{report.domain.dataTier}</strong>
+                Scope: {filterSummary}
+                {!String(report.domain.dataTier || '').startsWith('LIVE FIRESTORE') && (
+                  <>
+                    {' '}
+                    • Data Tier: <strong>{report.domain.dataTier}</strong>
+                  </>
+                )}
               </p>
             </div>
             <div className="text-right text-xs text-slate-500">

@@ -501,7 +501,6 @@ export function IncidentManagementPanel({
               ? 'Log field road hazards with GPS tagging, manage your duty availability, and update assigned incidents.'
               : 'Report road accidents, signal outages, congestion, or safety hazards directly to Traffic Operations and track lifecycle updates.'
         }
-        badges={<Badge variant="green">LIVE FIRESTORE</Badge>}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {isOfficer && (

@@ -568,7 +568,16 @@ export const mobilityFirebaseService = {
       if (isAdmin && typeof isPublicAdvisory === 'boolean') {
         const noticeRef = doc(db, COLS.PUBLIC_NOTICES, `PUB-${incidentId}`)
         if (isPublicAdvisory && status !== 'Rejected') {
-          await setDoc(noticeRef, {
+          const isPublishable = ['In Progress', 'Active', 'Approved', 'PUBLISHED'].includes(status)
+          const lifecycleStatus =
+            status === 'Resolved'
+              ? 'ARCHIVED'
+              : status === 'Under Review' || status === 'Submitted' || status === 'Pending'
+                ? 'UNDER_REVIEW'
+                : isPublishable
+                  ? 'PUBLISHED'
+                  : 'DRAFT'
+          const noticePayload = {
             noticeId: `PUB-${incidentId}`,
             sourceIncidentId: incidentId,
             category: existing.category,
@@ -576,12 +585,18 @@ export const mobilityFirebaseService = {
             location: existing.location,
             latitude: existing.latitude ?? null,
             longitude: existing.longitude ?? null,
-            advisoryStatus: status,
-            summary: `${existing.category} reported around ${existing.location} (Current status: ${status}).`,
-            active: status !== 'Resolved',
-            publishedAt: serverTimestamp(),
+            advisoryStatus: lifecycleStatus,
+            summary: `${existing.category} reported around ${existing.location} (Status: ${lifecycleStatus}).`,
+            active: lifecycleStatus === 'PUBLISHED',
             updatedAt: serverTimestamp(),
-          })
+          }
+          if (lifecycleStatus === 'PUBLISHED') {
+            noticePayload.publishedAt = serverTimestamp()
+            await setDoc(noticeRef, noticePayload)
+          } else {
+            // Preserve any existing publishedAt when archiving; omit publishedAt for DRAFT/UNDER_REVIEW
+            await setDoc(noticeRef, noticePayload, { merge: true })
+          }
         } else {
           await setDoc(
             noticeRef,
@@ -591,7 +606,7 @@ export const mobilityFirebaseService = {
               category: existing.category,
               severity: existing.severity,
               location: existing.location,
-              advisoryStatus: status,
+              advisoryStatus: 'ARCHIVED',
               summary: `Advisory archived.`,
               active: false,
               updatedAt: serverTimestamp(),
@@ -1034,7 +1049,14 @@ export const mobilityFirebaseService = {
       const db = requireDb()
       const hasSignedInUser = Boolean(getFirebaseAuth()?.currentUser)
       const [noticesSnap, typesSnap] = await Promise.all([
-        getDocs(query(collection(db, COLS.PUBLIC_NOTICES), limit(50))).catch(() => ({
+        getDocs(
+          query(
+            collection(db, COLS.PUBLIC_NOTICES),
+            where('advisoryStatus', 'in', ['PUBLISHED', 'Active']),
+            where('active', '==', true),
+            limit(50)
+          )
+        ).catch(() => ({
           docs: [],
         })),
         hasSignedInUser
@@ -1043,19 +1065,21 @@ export const mobilityFirebaseService = {
             }))
           : Promise.resolve({ docs: [] }),
       ])
-      const notices = noticesSnap.docs.map((s) => {
-        const d = s.data()
-        return {
-          id: d.noticeId || s.id,
-          category: d.category || 'Traffic Advisory',
-          severity: d.severity || 'Medium',
-          location: d.location || 'City Corridor',
-          advisoryStatus: d.advisoryStatus || 'Active',
-          summary: d.summary || '',
-          active: Boolean(d.active),
-          updatedAt: timestampToLabel(d.updatedAt) || '',
-        }
-      })
+      const notices = noticesSnap.docs
+        .map((s) => {
+          const d = s.data()
+          return {
+            id: d.noticeId || s.id,
+            category: d.category || 'Traffic Advisory',
+            severity: d.severity || 'Medium',
+            location: d.location || 'City Corridor',
+            advisoryStatus: d.advisoryStatus || 'PUBLISHED',
+            summary: d.summary || '',
+            active: Boolean(d.active),
+            updatedAt: timestampToLabel(d.updatedAt) || '',
+          }
+        })
+        .filter((n) => ['PUBLISHED', 'Active'].includes(n.advisoryStatus) && n.active)
       const activeViolationRules = typesSnap.docs
         .map((s) => s.data())
         .filter((t) => t.status === 'Active')

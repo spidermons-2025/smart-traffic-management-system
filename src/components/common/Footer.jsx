@@ -1,6 +1,4 @@
 import { Link } from 'react-router-dom'
-import { ShieldCheck } from 'lucide-react'
-import { hasValidFirebaseConfig } from '../../firebase/firebaseConfig'
 import { getCurrentYear } from '../../utils/dateUtils'
 import { BrandLogo } from './BrandLogo'
 
@@ -9,8 +7,6 @@ import { BrandLogo } from './BrandLogo'
  * and zero fabricated contacts or fake statistics.
  */
 export function Footer() {
-  const configured = hasValidFirebaseConfig()
-
   return (
     <footer className="border-t border-[#087BFF]/25 bg-[#061A3A] text-[#B8CCF0]">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
@@ -22,13 +18,6 @@ export function Footer() {
               Science &amp; Engineering web application using Firebase Authentication and
               Cloud Firestore Security Rules for role-based traffic governance.
             </p>
-            <div className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-slate-200">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#F5A623]" aria-hidden="true" />
-              <span>
-                Academic Software Platform —{' '}
-                {configured ? 'Firebase Spark Ready' : 'Firebase Config Needed'}
-              </span>
-            </div>
           </div>
 
           <div className="md:col-span-2 space-y-3">

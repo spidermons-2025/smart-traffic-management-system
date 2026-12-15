@@ -4,6 +4,8 @@ const STATUS_STYLE_MAP = {
   // Active / Success / Paid / Approved / Verified / Resolved / Completed
   Active: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   Approved: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  APPROVED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  PUBLISHED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   'Approved - Waived': 'bg-emerald-50 text-emerald-800 border-emerald-200',
   Verified: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   Paid: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -39,6 +41,9 @@ const STATUS_STYLE_MAP = {
   Adaptive: 'bg-cyan-50 text-cyan-800 border-cyan-200',
   'In Progress': 'bg-sky-50 text-sky-800 border-sky-200',
   'Under Review': 'bg-indigo-50 text-indigo-800 border-indigo-200',
+  UNDER_REVIEW: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+  DRAFT: 'bg-slate-100 text-slate-700 border-slate-300',
+  ARCHIVED: 'bg-slate-100 text-slate-600 border-slate-300',
   'Emergency Priority': 'bg-purple-50 text-purple-800 border-purple-200',
 
   // Rejected / Suspended / Cancelled / Failed / Expired / High / Critical / All-Red

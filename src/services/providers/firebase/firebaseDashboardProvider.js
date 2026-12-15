@@ -2202,6 +2202,10 @@ export const firebaseDashboardProvider = {
               vehicleId: target.vehicleId,
               ownerId: target.ownerId,
               registrationNumber: target.registrationNumber,
+              normalizedRegistrationNumber: String(target.registrationNumber || '')
+                .trim()
+                .toUpperCase()
+                .replace(/[^A-Z0-9]/g, ''),
               violationTypeId: target.violationTypeId,
               violationType: target.violationType || '',
               violationDescription: target.description || '',

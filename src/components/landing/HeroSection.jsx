@@ -1,7 +1,5 @@
 import { ArrowRight, Compass, LayoutDashboard, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../../context/useAuth'
-import { hasValidFirebaseConfig } from '../../firebase/firebaseConfig'
-import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { SmartCityHeroVisual } from './SmartCityHeroVisual'
 
@@ -10,7 +8,6 @@ import { SmartCityHeroVisual } from './SmartCityHeroVisual'
  * simulation vs live-data disclosures, primary CTAs, and interactive 3D intersection.
  */
 export function HeroSection({ citySampleHotspots = [] }) {
-  const isConfigured = hasValidFirebaseConfig()
   const { isAuthenticated, dashboardPath } = useAuth()
 
   return (
@@ -29,14 +26,9 @@ export function HeroSection({ citySampleHotspots = [] }) {
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
           {/* Left editorial column */}
           <div className="space-y-6 lg:col-span-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="clay-dark-tile inline-flex items-center gap-2 border border-[#20C6D7]/35 bg-[#101B32]/90 px-3 py-1.5 text-xs font-medium text-[#F4F8FF]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#20C6D7]" aria-hidden="true" />
-                <span>MONITOR → ANALYZE → MANAGE → RESPOND</span>
-              </div>
-              <Badge variant={isConfigured ? 'darkEmerald' : 'darkAmber'}>
-                {isConfigured ? 'Firebase Spark Ready' : 'Env Setup Required'}
-              </Badge>
+            <div className="clay-dark-tile inline-flex items-center gap-2 border border-[#20C6D7]/35 bg-[#101B32]/90 px-3 py-1.5 text-xs font-medium text-[#F4F8FF]">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#20C6D7]" aria-hidden="true" />
+              <span>MONITOR → ANALYZE → MANAGE → RESPOND</span>
             </div>
 
             <div className="space-y-3">

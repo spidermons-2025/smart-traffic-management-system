@@ -445,12 +445,7 @@ export function AdminOverviewSection({
         eyebrow="Urban Mobility Operations Command"
         title="Admin Command Center"
         description="Unified oversight across citizens, vehicles, violation queues, E-Challans, incidents, junctions, and Firestore analytics."
-        badges={
-          <>
-            <Badge variant="green">LIVE FIRESTORE</Badge>
-            <Badge variant="navy">{clockLabel}</Badge>
-          </>
-        }
+        badges={<Badge variant="navy">{clockLabel}</Badge>}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button

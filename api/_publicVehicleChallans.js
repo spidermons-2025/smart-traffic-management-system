@@ -1,5 +1,4 @@
-import { cert, getApps, initializeApp } from 'firebase-admin/app'
-import { getFirestore } from 'firebase-admin/firestore'
+import { getSharedAdminServices } from './_firebaseAdmin.js'
 import {
   buildPublicChallanSummary,
   sanitizePublicChallan,
@@ -50,40 +49,7 @@ function checkRateLimit(clientIp, nowMs = Date.now()) {
 }
 
 function getAdminDbFromEnv(env = process.env) {
-  let creds = null
-  if (env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-    try {
-      const p = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON)
-      if (p.project_id && p.client_email && p.private_key) {
-        creds = {
-          projectId: p.project_id,
-          clientEmail: p.client_email,
-          privateKey: String(p.private_key).replace(/\\n/g, '\n'),
-        }
-      }
-    } catch {
-      creds = null
-    }
-  } else if (
-    env.FIREBASE_PROJECT_ID &&
-    env.FIREBASE_CLIENT_EMAIL &&
-    env.FIREBASE_PRIVATE_KEY
-  ) {
-    creds = {
-      projectId: env.FIREBASE_PROJECT_ID,
-      clientEmail: env.FIREBASE_CLIENT_EMAIL,
-      privateKey: String(env.FIREBASE_PRIVATE_KEY).replace(/\\n/g, '\n'),
-    }
-  }
-  if (!creds) return null
-  const existing = getApps().find((a) => a.name === PUBLIC_CHALLAN_APP_NAME)
-  const app =
-    existing ||
-    initializeApp(
-      { credential: cert(creds), projectId: creds.projectId },
-      PUBLIC_CHALLAN_APP_NAME
-    )
-  return getFirestore(app)
+  return getSharedAdminServices(env, PUBLIC_CHALLAN_APP_NAME)?.db || null
 }
 
 function sendJson(res, status, body, extraHeaders = {}) {
@@ -163,12 +129,19 @@ export async function handlePublicVehicleChallansRequest(
     let challanDocs = challanSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
 
     // Fallback query if older records stored registrationNumber without normalizedRegistrationNumber
+    // (check normalized and hyphenated/spaced legacy forms if needed)
     if (challanDocs.length === 0) {
+      const legacyCandidates = [normalized]
+      const m = /^([A-Z]{2})(\d{2})([A-Z]{1,3})(\d{1,4})$/.exec(normalized)
+      if (m) {
+        legacyCandidates.push(`${m[1]}-${m[2]}-${m[3]}-${m[4]}`)
+        legacyCandidates.push(`${m[1]} ${m[2]} ${m[3]} ${m[4]}`)
+      }
       const fallbackSnap = await db
         .collection('users')
         .doc('office')
         .collection('challans')
-        .where('registrationNumber', '==', normalized)
+        .where('registrationNumber', 'in', legacyCandidates.slice(0, 10))
         .limit(50)
         .get()
       challanDocs = fallbackSnap.docs.map((d) => ({ id: d.id, ...d.data() }))

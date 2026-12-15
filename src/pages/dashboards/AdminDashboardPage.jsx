@@ -308,58 +308,16 @@ export function AdminDashboardPage() {
     setRefreshTick((t) => t + 1)
   }
 
+  // Base dashboard initialization (independent of filter keystrokes)
   useEffect(() => {
     let active = true
     Promise.all([
       dashboardDataService.getAdminDashboardData(),
-      dashboardDataService.getUsers({
-        search: userSearch,
-        role: userRoleFilter,
-        status: userStatusFilter,
-      }),
-      dashboardDataService.getOfficers({
-        search: officerSearch,
-        zone: officerZoneFilter,
-      }),
       dashboardDataService.getAllVehicles(),
-      dashboardDataService.searchVehicles({
-        query: vehicleSearch,
-        vehicleType: vehicleTypeFilter,
-        status: vehicleStatusFilter,
-      }),
       dashboardDataService.getAllViolations(),
-      dashboardDataService.getAllViolations({
-        search: violationSearch,
-        violationTypeId: violationTypeFilter,
-        status: violationStatusFilter,
-        officerId: violationOfficerFilter,
-        dateFrom: violationDateFrom,
-        dateTo: violationDateTo,
-      }),
       dashboardDataService.getViolationTypes(),
-      dashboardDataService.getViolationTypes({
-        search: vtSearch,
-        category: vtCategoryFilter,
-        status: vtStatusFilter,
-      }),
-      dashboardDataService.searchChallans({
-        search: challanSearch,
-        status: challanStatusFilter,
-        violationTypeId: challanTypeFilter,
-        paymentStatus: challanPaymentStatusFilter,
-        dateFrom: challanDateFrom,
-        dateTo: challanDateTo,
-      }),
       dashboardDataService.getChallanStatistics(),
-      dashboardDataService.getAllPayments({
-        search: paymentSearch,
-        paymentStatus: paymentStatusFilter,
-        paymentMethod: paymentMethodFilter,
-        dateFrom: paymentDateFrom,
-        dateTo: paymentDateTo,
-      }),
       dashboardDataService.getPaymentStatistics(),
-      analyticsService.getAdminAnalytics(analyticsFilters),
       dashboardDataService.getJunctions().catch(() => []),
       dashboardDataService.getIncidents(user).catch(() => []),
       dashboardDataService.getEmergencyOperations().catch(() => []),
@@ -369,19 +327,11 @@ export function AdminDashboardPage() {
       .then(
         ([
           overview,
-          users,
-          officers,
           allVehicles,
-          filteredVehicles,
           allViolations,
-          filteredViolations,
           allTypes,
-          filteredTypes,
-          challans,
           cStats,
-          payments,
           pStats,
-          adminAnalytics,
           junctions,
           incidents,
           emergencies,
@@ -390,19 +340,11 @@ export function AdminDashboardPage() {
         ]) => {
           if (!active) return
           setOverviewData(overview)
-          setUsersList(users)
-          setOfficersList(officers)
           setAllVehiclesList(allVehicles)
-          setVehiclesList(filteredVehicles)
           setAllViolationsList(allViolations)
-          setViolationsList(filteredViolations)
           setAllViolationTypes(allTypes)
-          setViolationTypesList(filteredTypes)
-          setChallansList(challans)
           setChallanStats(cStats)
-          setPaymentsList(payments)
           setPaymentStats(pStats)
-          setAnalyticsData(adminAnalytics)
           setJunctionsList(junctions)
           setIncidentsList(incidents)
           setEmergenciesList(emergencies)
@@ -421,39 +363,186 @@ export function AdminDashboardPage() {
     return () => {
       active = false
     }
+  }, [user, refreshTick])
+
+  // Scoped, debounced filter effects (preventing 19-query fan-out per keystroke)
+  useEffect(() => {
+    let active = true
+    const timer = setTimeout(() => {
+      dashboardDataService
+        .getUsers({ search: userSearch, role: userRoleFilter, status: userStatusFilter })
+        .then((users) => {
+          if (active) setUsersList(users)
+        })
+        .catch((err) => {
+          if (active) setError(formatAppErrorMessage(err, 'user directory'))
+        })
+    }, userSearch ? 250 : 0)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [userSearch, userRoleFilter, userStatusFilter, refreshTick])
+
+  useEffect(() => {
+    let active = true
+    const timer = setTimeout(() => {
+      dashboardDataService
+        .getOfficers({ search: officerSearch, zone: officerZoneFilter })
+        .then((officers) => {
+          if (active) setOfficersList(officers)
+        })
+        .catch(() => {})
+    }, officerSearch ? 250 : 0)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [officerSearch, officerZoneFilter, refreshTick])
+
+  useEffect(() => {
+    let active = true
+    const timer = setTimeout(() => {
+      dashboardDataService
+        .searchVehicles({
+          query: vehicleSearch,
+          vehicleType: vehicleTypeFilter,
+          status: vehicleStatusFilter,
+        })
+        .then((filteredVehicles) => {
+          if (active) setVehiclesList(filteredVehicles)
+        })
+        .catch(() => {})
+    }, vehicleSearch ? 250 : 0)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [vehicleSearch, vehicleTypeFilter, vehicleStatusFilter, refreshTick])
+
+  useEffect(() => {
+    let active = true
+    const timer = setTimeout(() => {
+      dashboardDataService
+        .getAllViolations({
+          search: violationSearch,
+          violationTypeId: violationTypeFilter,
+          status: violationStatusFilter,
+          officerId: violationOfficerFilter,
+          dateFrom: violationDateFrom,
+          dateTo: violationDateTo,
+        })
+        .then((filteredViolations) => {
+          if (active) setViolationsList(filteredViolations)
+        })
+        .catch(() => {})
+    }, violationSearch ? 250 : 0)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
   }, [
-    userSearch,
-    userRoleFilter,
-    userStatusFilter,
-    officerSearch,
-    officerZoneFilter,
-    vehicleSearch,
-    vehicleTypeFilter,
-    vehicleStatusFilter,
     violationSearch,
     violationTypeFilter,
     violationStatusFilter,
     violationOfficerFilter,
     violationDateFrom,
     violationDateTo,
-    vtSearch,
-    vtCategoryFilter,
-    vtStatusFilter,
+    refreshTick,
+  ])
+
+  useEffect(() => {
+    let active = true
+    const timer = setTimeout(() => {
+      dashboardDataService
+        .getViolationTypes({
+          search: vtSearch,
+          category: vtCategoryFilter,
+          status: vtStatusFilter,
+        })
+        .then((filteredTypes) => {
+          if (active) setViolationTypesList(filteredTypes)
+        })
+        .catch(() => {})
+    }, vtSearch ? 250 : 0)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [vtSearch, vtCategoryFilter, vtStatusFilter, refreshTick])
+
+  useEffect(() => {
+    let active = true
+    const timer = setTimeout(() => {
+      dashboardDataService
+        .searchChallans({
+          search: challanSearch,
+          status: challanStatusFilter,
+          violationTypeId: challanTypeFilter,
+          paymentStatus: challanPaymentStatusFilter,
+          dateFrom: challanDateFrom,
+          dateTo: challanDateTo,
+        })
+        .then((challans) => {
+          if (active) setChallansList(challans)
+        })
+        .catch(() => {})
+    }, challanSearch ? 250 : 0)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [
     challanSearch,
     challanStatusFilter,
     challanTypeFilter,
     challanPaymentStatusFilter,
     challanDateFrom,
     challanDateTo,
+    refreshTick,
+  ])
+
+  useEffect(() => {
+    let active = true
+    const timer = setTimeout(() => {
+      dashboardDataService
+        .getAllPayments({
+          search: paymentSearch,
+          paymentStatus: paymentStatusFilter,
+          paymentMethod: paymentMethodFilter,
+          dateFrom: paymentDateFrom,
+          dateTo: paymentDateTo,
+        })
+        .then((payments) => {
+          if (active) setPaymentsList(payments)
+        })
+        .catch(() => {})
+    }, paymentSearch ? 250 : 0)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [
     paymentSearch,
     paymentStatusFilter,
     paymentMethodFilter,
     paymentDateFrom,
     paymentDateTo,
-    analyticsFilters,
     refreshTick,
-    user,
   ])
+
+  useEffect(() => {
+    let active = true
+    analyticsService
+      .getAdminAnalytics(analyticsFilters)
+      .then((adminAnalytics) => {
+        if (active) setAnalyticsData(adminAnalytics)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [analyticsFilters, refreshTick])
 
   const renderOverview = () => (
     <AdminOverviewSection

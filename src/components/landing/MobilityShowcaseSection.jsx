@@ -36,8 +36,6 @@ const MOBILITY_PILLARS = [
   {
     id: 'citizen-services',
     icon: UserCheck,
-    badge: 'LIVE FIRESTORE',
-    badgeVariant: 'darkEmerald',
     title: 'Citizen Self-Service & Appeals',
     description:
       'Register vehicles, inspect violations and E-Challans with QR verification, submit formal challan appeals with evidence, report road incidents, and settle test payments.',
@@ -90,7 +88,7 @@ export function MobilityShowcaseSection() {
                     <div className="clay-dark-tile flex h-10 w-10 items-center justify-center border border-[#20C6D7]/35 bg-[#0B1220] text-[#20C6D7]">
                       <Icon className="h-5 w-5" aria-hidden="true" />
                     </div>
-                    <Badge variant={item.badgeVariant}>{item.badge}</Badge>
+                    {item.badge ? <Badge variant={item.badgeVariant}>{item.badge}</Badge> : null}
                   </div>
                   <h3 className="text-base font-semibold text-[#F4F8FF]">
                     {item.title}

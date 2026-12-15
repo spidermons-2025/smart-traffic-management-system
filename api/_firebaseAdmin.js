@@ -39,15 +39,56 @@ function parseServiceAccountFromEnv(envSource = process.env) {
   return null
 }
 
+export function getFirebaseAdminDiagnostic(envSource = process.env) {
+  const jsonRaw = String(envSource.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim()
+  const hasProjectId = Boolean(String(envSource.FIREBASE_PROJECT_ID || '').trim())
+  const hasClientEmail = Boolean(String(envSource.FIREBASE_CLIENT_EMAIL || '').trim())
+  const hasPrivateKey = Boolean(String(envSource.FIREBASE_PRIVATE_KEY || '').trim())
+
+  if (jsonRaw) {
+    try {
+      const parsed = JSON.parse(jsonRaw)
+      if (parsed.project_id && parsed.client_email && parsed.private_key) {
+        return { configured: true, method: 'FIREBASE_SERVICE_ACCOUNT_JSON', error: null }
+      }
+      return {
+        configured: false,
+        method: 'FIREBASE_SERVICE_ACCOUNT_JSON',
+        error: 'FIREBASE_SERVICE_ACCOUNT_JSON is missing project_id, client_email, or private_key.',
+      }
+    } catch {
+      return {
+        configured: false,
+        method: 'FIREBASE_SERVICE_ACCOUNT_JSON',
+        error: 'FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON.',
+      }
+    }
+  }
+
+  if (hasProjectId && hasClientEmail && hasPrivateKey) {
+    return { configured: true, method: 'split_env_vars', error: null }
+  }
+
+  const missing = []
+  if (!hasProjectId) missing.push('FIREBASE_PROJECT_ID')
+  if (!hasClientEmail) missing.push('FIREBASE_CLIENT_EMAIL')
+  if (!hasPrivateKey) missing.push('FIREBASE_PRIVATE_KEY')
+  return {
+    configured: false,
+    method: 'none',
+    error: `Missing server credentials: set FIREBASE_SERVICE_ACCOUNT_JSON or (${missing.join(', ')}).`,
+  }
+}
+
 export function isFirebaseAdminConfigured(envSource = process.env) {
   return Boolean(parseServiceAccountFromEnv(envSource))
 }
 
-function getAdminServices(envSource = process.env) {
+export function getSharedAdminServices(envSource = process.env, appName = ADMIN_APP_NAME) {
   const serviceAccount = parseServiceAccountFromEnv(envSource)
   if (!serviceAccount) return null
 
-  const existing = getApps().find((a) => a.name === ADMIN_APP_NAME)
+  const existing = getApps().find((a) => a.name === appName)
   const app =
     existing ||
     initializeApp(
@@ -55,7 +96,7 @@ function getAdminServices(envSource = process.env) {
         credential: cert(serviceAccount),
         projectId: serviceAccount.projectId,
       },
-      ADMIN_APP_NAME
+      appName
     )
 
   return {
@@ -63,6 +104,10 @@ function getAdminServices(envSource = process.env) {
     auth: getAuth(app),
     db: getFirestore(app),
   }
+}
+
+function getAdminServices(envSource = process.env) {
+  return getSharedAdminServices(envSource, ADMIN_APP_NAME)
 }
 
 function buildSlug(name, email, uid) {

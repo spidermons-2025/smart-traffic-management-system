@@ -422,7 +422,15 @@ export function EmergencyCommandCenter({
               <Siren className="h-3 w-3 text-[#FFB547]" aria-hidden="true" />
               Command Center
             </Badge>
-            <Badge variant="emerald">Firestore Connected • Smart Deduplication</Badge>
+            {loading && !lastUpdatedAt ? (
+              <Badge variant="neutral">Checking Firestore Sync...</Badge>
+            ) : loadError || connectionState === 'unavailable' ? (
+              <Badge variant="red">Firestore Sync Failed</Badge>
+            ) : connectionState === 'delayed' ? (
+              <Badge variant="amber">Firestore Sync Delayed</Badge>
+            ) : (
+              <Badge variant="emerald">Firestore Live • Smart Deduplication</Badge>
+            )}
             <Badge variant="neutral">Manual Dispatch Only</Badge>
           </>
         }
