@@ -5,6 +5,7 @@ import { handleAnprHttpRequest } from './api/_anprProxy.js'
 import { handleAdminStaffRequest } from './api/_firebaseAdmin.js'
 import { handleEscalationProcessRequest } from './api/escalations-process.js'
 import { handleEmergencyAdminRequest } from './api/_emergencyAdmin.js'
+import { handlePublicVehicleChallansRequest } from './api/_publicVehicleChallans.js'
 
 function anprDevProxyPlugin() {
   return {
@@ -26,6 +27,10 @@ function anprDevProxyPlugin() {
       server.middlewares.use('/api/emergency-admin', async (req, res) => {
         const env = loadEnv(server.config.mode, process.cwd(), '')
         await handleEmergencyAdminRequest(req, res, { ...process.env, ...env })
+      })
+      server.middlewares.use('/api/public-vehicle-challans', async (req, res) => {
+        const env = loadEnv(server.config.mode, process.cwd(), '')
+        await handlePublicVehicleChallansRequest(req, res, { ...process.env, ...env })
       })
     },
   }
