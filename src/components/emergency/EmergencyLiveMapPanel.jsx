@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
+  CloudRain,
   Compass,
   Filter,
+  Hospital,
   Map as MapIcon,
   MapPin,
   Maximize2,
@@ -15,6 +17,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { loadMapplsSdk, loadMapplsSearchPlugin } from '../../services/mapplsLoader'
+import { googleServices, resolveMapProviderConfig } from '../../services/googleServices'
 import {
   buildEmergencyMapMarkers,
   classifyLocationFreshness,
@@ -111,6 +114,78 @@ export function EmergencyLiveMapPanel({
     if (!selectedIncident) return []
     return assignments.filter((a) => a.incidentId === selectedIncident.id)
   }, [assignments, selectedIncident])
+
+  const providerConfig = useMemo(() => resolveMapProviderConfig(), [])
+  const [nearbyPlaces, setNearbyPlaces] = useState([])
+  const [weatherInfo, setWeatherInfo] = useState(null)
+  const [geocodeQuery, setGeocodeQuery] = useState('')
+  const [geocodeResult, setGeocodeResult] = useState(null)
+  const [googleIntelNotice, setGoogleIntelNotice] = useState('')
+  const [googleIntelLoading, setGoogleIntelLoading] = useState(false)
+
+  const handleLoadCorridorIntelligence = async () => {
+    const lat = Number(selectedIncident?.latitude)
+    const lng = Number(selectedIncident?.longitude)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      setGoogleIntelNotice('Selected incident has no valid coordinates for Places/Weather lookup.')
+      return
+    }
+    setGoogleIntelLoading(true)
+    setGoogleIntelNotice('')
+    const [placesRes, weatherRes] = await Promise.all([
+      googleServices.searchNearbyPlaces({
+        lat,
+        lng,
+        includedTypes: ['hospital', 'police'],
+        radiusMeters: 4000,
+      }),
+      googleServices.fetchCurrentWeather({ lat, lng }),
+    ])
+    setGoogleIntelLoading(false)
+
+    if (placesRes.success) {
+      setNearbyPlaces(placesRes.data?.places || [])
+    } else {
+      setNearbyPlaces([])
+    }
+
+    if (weatherRes.success) {
+      setWeatherInfo(weatherRes.data || null)
+    } else {
+      setWeatherInfo(null)
+    }
+
+    if (!placesRes.success && !weatherRes.success) {
+      setGoogleIntelNotice(
+        placesRes.error || weatherRes.error || 'Google Places/Weather unavailable (using Mappls/Leaflet).'
+      )
+    }
+  }
+
+  const handleGeocodeSearch = async (e) => {
+    e.preventDefault()
+    if (!geocodeQuery.trim()) return
+    setGoogleIntelLoading(true)
+    setGoogleIntelNotice('')
+    const res = await googleServices.geocodeLocation({ address: geocodeQuery.trim() })
+    setGoogleIntelLoading(false)
+    if (!res.success) {
+      setGeocodeResult(null)
+      setGoogleIntelNotice(res.error || 'Google Geocoding unavailable; use Mappls/manual coordinates.')
+      return
+    }
+    const first = res.data?.results?.[0]
+    if (first?.geometry?.location) {
+      setGeocodeResult({
+        address: first.formatted_address,
+        lat: first.geometry.location.lat,
+        lng: first.geometry.location.lng,
+      })
+    } else {
+      setGeocodeResult(null)
+      setGoogleIntelNotice('No matching coordinates found for that address.')
+    }
+  }
 
   const initialCenterRef = useRef([22.5726, 88.3639])
   useEffect(() => {
@@ -515,6 +590,71 @@ export function EmergencyLiveMapPanel({
                           {a.officerName || a.officerId} ({a.assignmentRole || 'Responder'})
                         </span>
                         <span className="font-semibold text-slate-700">{a.status}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t border-slate-100 pt-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500 font-medium flex items-center gap-1">
+                    <Hospital className="w-3.5 h-3.5 text-rose-600" />
+                    Nearby Services &amp; Weather
+                  </span>
+                  <span className="text-[10px] uppercase tracking-wide text-slate-400">
+                    Map: {providerConfig.primary}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLoadCorridorIntelligence}
+                  disabled={googleIntelLoading}
+                  className="w-full py-1.5 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 font-medium hover:bg-slate-100 disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  <CloudRain className="w-3.5 h-3.5 text-sky-600" />
+                  {googleIntelLoading ? 'Checking Google APIs...' : 'Check Nearby Hospitals, Police & Weather'}
+                </button>
+                <form onSubmit={handleGeocodeSearch} className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={geocodeQuery}
+                    onChange={(e) => setGeocodeQuery(e.target.value)}
+                    placeholder="Geocode address..."
+                    className="flex-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={googleIntelLoading}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Lookup
+                  </button>
+                </form>
+                {googleIntelNotice && (
+                  <p className="rounded bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800">
+                    {googleIntelNotice}
+                  </p>
+                )}
+                {geocodeResult && (
+                  <p className="rounded bg-sky-50 border border-sky-200 p-2 text-[11px] text-sky-900">
+                    {geocodeResult.address} ({geocodeResult.lat}, {geocodeResult.lng})
+                  </p>
+                )}
+                {weatherInfo && (
+                  <p className="rounded bg-slate-50 border border-slate-200 p-2 text-[11px] text-slate-700">
+                    Weather: {weatherInfo.weatherCondition?.description?.text || 'Recorded'}{' '}
+                    {weatherInfo.temperature?.degrees !== undefined
+                      ? `(${weatherInfo.temperature.degrees}°${weatherInfo.temperature.unit === 'FAHRENHEIT' ? 'F' : 'C'})`
+                      : ''}
+                  </p>
+                )}
+                {nearbyPlaces.length > 0 && (
+                  <div className="space-y-1 max-h-28 overflow-y-auto">
+                    {nearbyPlaces.slice(0, 4).map((p) => (
+                      <div key={p.id} className="rounded bg-slate-50 px-2 py-1 text-[11px] text-slate-700">
+                        <span className="font-medium">{p.displayName?.text || 'Facility'}</span>
+                        {p.formattedAddress ? ` — ${p.formattedAddress}` : ''}
                       </div>
                     ))}
                   </div>

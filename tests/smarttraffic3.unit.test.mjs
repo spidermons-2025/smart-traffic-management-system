@@ -1603,3 +1603,39 @@ test('regression #6: public vehicle challan lookup matches formatted plates & en
   );
   assert.equal(badRes.statusCode, 400);
 });
+
+test('regression medium #4: system health fails closed (403) when admin profile doc is missing', async () => {
+  const { handleSystemHealthRequest } = await import('../api/_systemHealth.js');
+  const res = {
+    statusCode: 200,
+    headers: {},
+    body: '',
+    setHeader(k, v) {
+      this.headers[k] = v;
+    },
+    end(s) {
+      this.body = s;
+    },
+  };
+  await handleSystemHealthRequest(
+    { method: 'GET', headers: { authorization: 'Bearer tok' } },
+    res,
+    {},
+    {
+      admin: {
+        auth: { verifyIdToken: async () => ({ uid: 'adm-missing' }) },
+        db: {
+          collection: () => ({
+            doc: () => ({
+              get: async () => ({ exists: true, data: () => ({ role: 'admin', profileDocId: 'missing-doc' }) }),
+              collection: () => ({
+                doc: () => ({ get: async () => ({ exists: false }) }),
+              }),
+            }),
+          }),
+        },
+      },
+    }
+  );
+  assert.equal(res.statusCode, 403);
+});

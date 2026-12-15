@@ -52,7 +52,7 @@ export async function handleSystemHealthRequest(req, res, env = process.env, dep
       ? await adminProfileCol.doc(profileId).get()
       : (await adminProfileCol.where('uid', '==', decoded.uid).limit(1).get()).docs[0]
     const profile = profileSnap?.exists ? profileSnap.data() || {} : {}
-    if (profileSnap?.exists && profile.accountStatus !== 'active') {
+    if (!profileSnap?.exists || profile.accountStatus !== 'active') {
       return sendJson(res, 403, { success: false, error: 'Forbidden: Active Admin account required.' })
     }
   } catch {
@@ -105,6 +105,33 @@ export async function handleSystemHealthRequest(req, res, env = process.env, dep
       status: env.CRON_SECRET ? 'Configured' : 'Optional / Unset',
       latencyMs: null,
       detail: env.CRON_SECRET ? 'CRON_SECRET configured' : 'On-demand mode only',
+    },
+    {
+      id: 'google-maps-server',
+      name: 'Google Routes/Places/Geocoding',
+      status: env.GOOGLE_MAPS_SERVER_KEY ? 'Configured' : 'Optional / Unset',
+      latencyMs: null,
+      detail: env.GOOGLE_MAPS_SERVER_KEY
+        ? 'Server key present (requires active billing)'
+        : 'GOOGLE_MAPS_SERVER_KEY unset; Mappls/Leaflet active',
+    },
+    {
+      id: 'google-weather',
+      name: 'Google Weather API',
+      status: env.GOOGLE_WEATHER_API_KEY ? 'Configured' : 'Optional / Unset',
+      latencyMs: null,
+      detail: env.GOOGLE_WEATHER_API_KEY
+        ? 'Weather key present (requires active billing)'
+        : 'GOOGLE_WEATHER_API_KEY unset',
+    },
+    {
+      id: 'gemini-ai',
+      name: 'Gemini AI Studio',
+      status: env.GEMINI_API_KEY ? 'Configured' : 'Optional / Unset',
+      latencyMs: null,
+      detail: env.GEMINI_API_KEY
+        ? 'GEMINI_API_KEY configured'
+        : 'Optional AI assistant disabled',
     },
   ]
 

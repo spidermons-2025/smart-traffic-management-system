@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Construction, MapPin, Plus } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Construction, MapPin, Plus, Route } from 'lucide-react'
+import { googleServices } from '../../services/googleServices'
 import { v4OperationsService } from '../../services/v4OperationsService'
 import {
   resolveRoadClosureEffectiveStatus,
@@ -11,6 +12,9 @@ export function RoadClosureManagerPanel({ currentUser = null, readOnly = false }
   const [closures, setClosures] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [routeEstimate, setRouteEstimate] = useState(null)
+  const [routeNotice, setRouteNotice] = useState('')
+  const [estimatingRoute, setEstimatingRoute] = useState(false)
   const [form, setForm] = useState({
     title: '',
     affectedRoad: '',
@@ -120,11 +124,48 @@ export function RoadClosureManagerPanel({ currentUser = null, readOnly = false }
               />
               Emergency Diversion
             </label>
-            <button type="submit" className="rounded-lg bg-[#101B2D] text-white px-3 py-1.5 font-medium hover:bg-[#182A46] flex items-center gap-1">
-              <Plus className="w-3.5 h-3.5" />
-              Publish
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={estimatingRoute || !form.affectedRoad.trim() || !form.alternativeRoute.trim()}
+                onClick={async () => {
+                  setEstimatingRoute(true)
+                  setRouteNotice('')
+                  setRouteEstimate(null)
+                  const res = await googleServices.computeRoutes({
+                    origin: form.affectedRoad.trim(),
+                    destination: form.alternativeRoute.trim(),
+                  })
+                  setEstimatingRoute(false)
+                  if (!res.success) {
+                    setRouteNotice(res.error || 'Google Routes unavailable; manual diversion active.')
+                    return
+                  }
+                  const primary = res.data?.routes?.[0]
+                  if (primary) {
+                    setRouteEstimate({
+                      distanceKm: ((Number(primary.distanceMeters) || 0) / 1000).toFixed(1),
+                      duration: primary.duration || 'N/A',
+                    })
+                  }
+                }}
+                className="rounded-lg border border-slate-300 bg-white text-slate-700 px-2.5 py-1.5 font-medium hover:bg-slate-100 disabled:opacity-50 flex items-center gap-1"
+              >
+                <Route className="w-3.5 h-3.5" />
+                {estimatingRoute ? 'Estimating...' : 'Estimate Route'}
+              </button>
+              <button type="submit" className="rounded-lg bg-[#101B2D] text-white px-3 py-1.5 font-medium hover:bg-[#182A46] flex items-center gap-1">
+                <Plus className="w-3.5 h-3.5" />
+                Publish
+              </button>
+            </div>
           </div>
+          {routeNotice && <p className="sm:col-span-3 text-amber-800">{routeNotice}</p>}
+          {routeEstimate && (
+            <p className="sm:col-span-3 text-emerald-800 font-medium">
+              Estimated Diversion: {routeEstimate.distanceKm} km (Duration: {routeEstimate.duration})
+            </p>
+          )}
           {error && <p className="sm:col-span-3 text-red-600">{error}</p>}
         </form>
       )}

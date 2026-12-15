@@ -2152,7 +2152,7 @@ export function OfficerDashboardPage() {
                         )
                         setSelfAttSaving(false)
                         pushToast({
-                          variant: res.success ? 'success' : 'error',
+                          type: res.success ? 'success' : 'error',
                           title: res.success ? 'Attendance Logged' : 'Attendance Error',
                           message: res.message || res.error,
                         })
@@ -2278,7 +2278,7 @@ export function OfficerDashboardPage() {
           setSelectedReportVehicle(veh)
           setReportVehicleSearch(veh.registrationNumber)
           pushToast({
-            variant: 'info',
+            type: 'info',
             title: 'Verified Vehicle Selected',
             message: `${veh.registrationNumber} pre-filled for manual violation report.`,
           })

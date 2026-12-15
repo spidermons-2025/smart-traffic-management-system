@@ -8,6 +8,7 @@ import { handleEmergencyAdminRequest } from './api/_emergencyAdmin.js'
 import { handlePublicVehicleChallansRequest } from './api/_publicVehicleChallans.js'
 import { handleSystemHealthRequest } from './api/_systemHealth.js'
 import { handleAppointmentsRequest } from './api/_appointments.js'
+import { handleGoogleServicesRequest } from './api/_googleServices.js'
 
 function anprDevProxyPlugin() {
   return {
@@ -41,6 +42,10 @@ function anprDevProxyPlugin() {
       server.middlewares.use('/api/appointments', async (req, res) => {
         const env = loadEnv(server.config.mode, process.cwd(), '')
         await handleAppointmentsRequest(req, res, { ...process.env, ...env })
+      })
+      server.middlewares.use('/api/google-services', async (req, res) => {
+        const env = loadEnv(server.config.mode, process.cwd(), '')
+        await handleGoogleServicesRequest(req, res, { ...process.env, ...env })
       })
     },
   }

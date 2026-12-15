@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore'
 import { getFirebaseAuth } from '../firebase/firebaseAuth.js'
 import { getFirebaseDb } from '../firebase/firebaseFirestore.js'
+import { googleServices } from './googleServices.js'
 import { normalizePublicRegistrationNumber } from '../utils/publicChallanSanitizer.js'
 import {
   matchStolenVehiclePlate,
@@ -196,10 +197,45 @@ export const v4OperationsService = {
 
     const token = await user.getIdToken()
     const fetchFn = deps.fetchImpl || fetch
-    const res = await fetchFn('/api/system-health', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    const [res, googleStatus] = await Promise.all([
+      fetchFn('/api/system-health', {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+      googleServices.getStatus({ fetchImpl: fetchFn }),
+    ])
     const data = await res.json().catch(() => ({}))
+    const googleServiceCards = googleStatus?.configured
+      ? [
+          {
+            id: 'google-maps-server',
+            name: 'Google Routes/Places/Geocoding',
+            status: googleStatus.configured.mapsServerKey ? 'Configured' : 'Optional / Unset',
+            latencyMs: null,
+            detail: googleStatus.configured.mapsServerKey
+              ? 'Server key(s) present (requires active billing)'
+              : 'Server key unset; Mappls/Leaflet active',
+          },
+          {
+            id: 'google-weather',
+            name: 'Google Weather API',
+            status: googleStatus.configured.weatherKey ? 'Configured' : 'Optional / Unset',
+            latencyMs: null,
+            detail: googleStatus.configured.weatherKey
+              ? 'Weather key present (requires active billing)'
+              : 'GOOGLE_WEATHER_API_KEY unset',
+          },
+          {
+            id: 'gemini-ai',
+            name: 'Gemini AI Studio',
+            status: googleStatus.configured.geminiKey ? 'Configured' : 'Optional / Unset',
+            latencyMs: null,
+            detail: googleStatus.configured.geminiKey
+              ? 'GEMINI_API_KEY configured'
+              : 'Optional AI assistant disabled',
+          },
+        ]
+      : []
+
     if (!res.ok || !data?.success) {
       return {
         success: false,
@@ -232,6 +268,7 @@ export const v4OperationsService = {
             latencyMs: null,
             detail: data?.diagnostic?.error || data?.error || 'Server Admin SDK unavailable',
           },
+          ...googleServiceCards,
         ],
       }
     }

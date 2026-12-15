@@ -37,6 +37,7 @@ import { emergencyDataService } from '../../services/providers/firebase/emergenc
 import { StatCard } from '../dashboard/StatCard'
 import { Alert } from '../ui/Alert'
 import { Badge } from '../ui/Badge'
+import { GeminiTrafficAssistantCard } from '../common/GeminiTrafficAssistantCard'
 import { EmptyState } from '../ui/EmptyState'
 import { PageHeader } from '../ui/PageHeader'
 import { DuplicateReviewQueuePanel } from './DuplicateReviewQueuePanel'
@@ -546,6 +547,10 @@ export function EmergencyCommandCenter({
               })}
             </div>
           </section>
+
+          <GeminiTrafficAssistantCard
+            contextSummary={`Active Incidents: ${metrics.totalActiveIncidents || 0}, Critical: ${metrics.criticalEmergencies || 0}, Pending Assignments: ${metrics.pendingAssignments || 0}, Available Officers: ${metrics.availableOfficers || 0}.`}
+          />
 
           {/* Priority Classification System Legend */}
           <section className="rounded-xl border border-[#DDE5F0] bg-white p-5 space-y-4">

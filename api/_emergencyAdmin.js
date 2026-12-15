@@ -98,12 +98,21 @@ async function readJsonBody(req) {
   for await (const chunk of req) {
     bytes += chunk.length
     if (bytes > 256 * 1024) {
-      throw new Error('Request payload exceeds 256 KB limit.')
+      const err = new Error('Request payload exceeds 256 KB limit.')
+      err.statusCode = 413
+      throw err
     }
     chunks.push(chunk)
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim()
-  return raw ? JSON.parse(raw) : {}
+  if (!raw) return {}
+  try {
+    return JSON.parse(raw)
+  } catch {
+    const err = new Error('Malformed JSON request body.')
+    err.statusCode = 400
+    throw err
+  }
 }
 
 function sanitizeEvidenceList(items = [], maxItems = 50) {
@@ -1695,12 +1704,6 @@ export async function createEmergencyAssignmentTransaction({
     }
   }
 
-  // Pre-query officer's current assignments and incident's existing assignments
-  const [officerAssignmentsSnap, incidentAssignmentsSnap] = await Promise.all([
-    assignmentsCol.where('officerId', '==', officerId).get(),
-    assignmentsCol.where('incidentId', '==', incidentId).get(),
-  ])
-
   const roleSpec = EMERGENCY_RESPONSE_ROLE_MAP[assignedRole]
   const isLeadRole = Boolean(roleSpec?.isLead)
   const assignmentId = generateEmergencyAssignmentId()
@@ -1708,10 +1711,13 @@ export async function createEmergencyAssignmentTransaction({
   try {
     const txResult = await db.runTransaction(async (tx) => {
       const incRef = incidentsCol.doc(incidentId)
-      const [incSnap, officerSnap] = await Promise.all([
-        tx.get(incRef),
-        tx.get(officerRef),
-      ])
+      const [incSnap, officerSnap, officerAssignmentsSnap, incidentAssignmentsSnap] =
+        await Promise.all([
+          tx.get(incRef),
+          tx.get(officerRef),
+          tx.get(assignmentsCol.where('officerId', '==', officerId)),
+          tx.get(assignmentsCol.where('incidentId', '==', incidentId)),
+        ])
 
       if (!incSnap.exists) {
         const e = new Error(`Master Incident ${incidentId} not found.`)
@@ -1997,19 +2003,19 @@ export async function acceptEmergencyAssignmentTransaction({
     }
   }
 
-  const officerAsnsSnap = await assignmentsCol
-    .where('officerId', '==', caller.uid)
-    .where('status', '==', ASSIGNMENT_STATUS.ACCEPTED)
-    .get()
-  const currentAcceptedIds = officerAsnsSnap.docs.map((d) => d.id)
-
   try {
     const txResult = await db.runTransaction(async (tx) => {
       const asnRef = assignmentsCol.doc(assignmentId)
-      const [asnSnap, officerSnap] = await Promise.all([
+      const [asnSnap, officerSnap, officerAsnsSnap] = await Promise.all([
         tx.get(asnRef),
         tx.get(officerRef),
+        tx.get(
+          assignmentsCol
+            .where('officerId', '==', caller.uid)
+            .where('status', '==', ASSIGNMENT_STATUS.ACCEPTED)
+        ),
       ])
+      const currentAcceptedIds = officerAsnsSnap.docs.map((d) => d.id)
 
       if (!asnSnap.exists) {
         const e = new Error(`Assignment ${assignmentId} not found.`)
@@ -2977,10 +2983,19 @@ export async function handleEmergencyAdminRequest(req, res, envSource = process.
       error: `Unknown emergency-admin action "${action}".`,
     })
   } catch (err) {
-    const statusCode = String(err?.message || '').startsWith('Forbidden:') ? 403 : 500
+    const isForbidden = String(err?.message || '').startsWith('Forbidden:')
+    const statusCode =
+      Number.isInteger(err?.statusCode) && err.statusCode >= 400 && err.statusCode < 500
+        ? err.statusCode
+        : isForbidden
+          ? 403
+          : 500
     return sendJson(res, statusCode, {
       success: false,
-      error: err?.message || 'Unexpected emergency backend error.',
+      error:
+        statusCode < 500
+          ? err?.message || 'Request rejected.'
+          : 'Unexpected emergency backend error.',
     })
   }
 }
