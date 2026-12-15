@@ -75,6 +75,23 @@ export async function handleEscalationProcessRequest(req, res, env = process.env
       if (!idxSnap.exists || !['admin', 'office'].includes(idx.role)) {
         return sendJson(res, 403, { success: false, error: 'Forbidden: Admin or Senior Officer required.' })
       }
+      const profileCol = admin.db.collection('users').doc(idx.role).collection('users')
+      const profileSnap = idx.slug
+        ? await profileCol.doc(idx.slug).get()
+        : (await profileCol.where('uid', '==', decoded.uid).limit(1).get()).docs[0]
+      const profile = profileSnap?.exists ? profileSnap.data() || {} : {}
+      const isActive = profile.accountStatus === 'active'
+      const staffRole = String(profile.staffRole || decoded.staffRole || '').toLowerCase()
+      const isAuthorized =
+        isActive &&
+        (idx.role === 'admin' ||
+          ['super_admin', 'admin', 'senior_officer', 'department_manager'].includes(staffRole))
+      if (!isAuthorized) {
+        return sendJson(res, 403, {
+          success: false,
+          error: 'Forbidden: Active Admin or Senior Officer / Department Manager role required.',
+        })
+      }
       actorLabel = `On-Demand Escalation (${decoded.email || decoded.uid})`
     } catch {
       return sendJson(res, 401, { success: false, error: 'Invalid Firebase ID Token or Cron Secret.' })

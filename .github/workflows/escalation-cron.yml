@@ -11,11 +11,17 @@ permissions:
 jobs:
   process-escalations:
     runs-on: ubuntu-latest
-    if: ${{ secrets.APP_URL != '' && secrets.CRON_SECRET != '' }}
     steps:
       - name: Trigger Escalation Processor Endpoint
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
+          if [ -z "${APP_URL:-}" ] || [ -z "${CRON_SECRET:-}" ]; then
+            echo "Skipping escalation cron: APP_URL or CRON_SECRET repository secret is not configured."
+            exit 0
+          fi
           curl --fail --show-error --silent -X POST \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
             -H "Content-Type: application/json" \
-            "${{ secrets.APP_URL }}/api/escalations-process"
+            "${APP_URL%/}/api/escalations-process"
