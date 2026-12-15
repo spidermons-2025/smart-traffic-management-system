@@ -30,7 +30,6 @@ import {
   EMERGENCY_STATUS,
   EMERGENCY_STATUS_LABELS,
   OFFICER_AVAILABILITY_STATUS,
-  TERMINAL_OR_RESOLVED_EMERGENCY_STATUSES,
 } from '../../constants/emergencyConstants'
 import { normalizeOfficerAvailability } from '../../services/emergencyDispatchEngine'
 import { adminGovernanceService } from '../../services/providers/firebase/adminGovernanceService'
@@ -129,17 +128,13 @@ export function EmergencyCommandCenter({
     if (!currentUser?.uid) return
     let active = true
     Promise.all([
-      emergencyDataService.getIncidents(currentUser),
       emergencyDataService.getAllEmergencyReports(currentUser),
       adminGovernanceService.getStaffDirectory({ includeAdmins: false }).catch(() => []),
-      emergencyDataService.getAllAssignments(currentUser).catch(() => []),
     ])
-      .then(([fetchedIncidents, fetchedReports, fetchedOfficers, fetchedAssignments]) => {
+      .then(([fetchedReports, fetchedOfficers]) => {
         if (!active) return
-        setIncidents(fetchedIncidents)
         setReports(fetchedReports)
         setOfficers(fetchedOfficers)
-        setAssignments(fetchedAssignments)
         setLoadError('')
         setLoading(false)
       })
@@ -197,16 +192,6 @@ export function EmergencyCommandCenter({
         )
       ),
     [canonicalIncidents]
-  )
-
-  const resolvedOrClosedIncidents = useMemo(
-    () =>
-      incidents.filter(
-        (inc) =>
-          Boolean(inc.mergedInto) ||
-          TERMINAL_OR_RESOLVED_EMERGENCY_STATUSES.includes(inc.status)
-      ),
-    [incidents]
   )
 
   const duplicateReviewQueue = useMemo(

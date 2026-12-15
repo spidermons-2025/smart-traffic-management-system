@@ -33,12 +33,11 @@ export function CitizenEmergencyTrackingPanel({ currentUser = null }) {
   const [selectedReportId, setSelectedReportId] = useState('')
   const [connectionState, setConnectionState] = useState('live')
   const [lastUpdatedAt, setLastUpdatedAt] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => Boolean(currentUser?.uid))
   const [error, setError] = useState('')
 
   useEffect(() => {
     if (!currentUser?.uid) {
-      setLoading(false)
       return () => {}
     }
 

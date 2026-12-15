@@ -2787,9 +2787,18 @@ export function AdminDashboardPage() {
                 onNavigate={(path) => navigate(path)}
               />
               <EscalationCenterPanel
-                incidents={adminData?.incidents || []}
+                incidents={incidentsList || []}
                 currentUser={user}
                 canEditPolicy={true}
+                onSelectIncident={() =>
+                  navigate('/dashboard/admin/emergency-management/incidents')
+                }
+                onAssignSupervisor={() =>
+                  navigate('/dashboard/admin/emergency-management/dispatch')
+                }
+                onRequestReassignment={() =>
+                  navigate('/dashboard/admin/emergency-management/dispatch')
+                }
               />
             </div>
           </div>

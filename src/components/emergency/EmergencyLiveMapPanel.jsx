@@ -47,11 +47,12 @@ export function EmergencyLiveMapPanel({
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [zoneFilter, setZoneFilter] = useState('ALL')
   const [selectedIncidentId, setSelectedIncidentId] = useState('')
-  const [mapStatus, setMapStatus] = useState('loading') // 'loading' | 'ready' | 'fallback'
-  const [mapError, setMapError] = useState('')
-  const [searchAvailable, setSearchAvailable] = useState(false)
-
   const mapplsKey = import.meta.env.VITE_MAPPLS_API_KEY || ''
+  const [mapStatus, setMapStatus] = useState(() => (mapplsKey ? 'loading' : 'fallback')) // 'loading' | 'ready' | 'fallback'
+  const [mapError, setMapError] = useState(() =>
+    mapplsKey ? '' : 'VITE_MAPPLS_API_KEY is not configured. Showing coordinate & incident fallback.'
+  )
+  const [searchAvailable, setSearchAvailable] = useState(false)
 
   const categories = useMemo(
     () => [...new Set(incidents.map((i) => i.category).filter(Boolean))],
@@ -102,12 +103,17 @@ export function EmergencyLiveMapPanel({
     return assignments.filter((a) => a.incidentId === selectedIncident.id)
   }, [assignments, selectedIncident])
 
+  const initialCenterRef = useRef([22.5726, 88.3639])
+  useEffect(() => {
+    if (markers[0]) {
+      initialCenterRef.current = [markers[0].lat, markers[0].lng]
+    }
+  }, [markers])
+
   // Initialize Mappls SDK once
   useEffect(() => {
     let cancelled = false
     if (!mapplsKey) {
-      setMapStatus('fallback')
-      setMapError('VITE_MAPPLS_API_KEY is not configured. Showing coordinate & incident fallback.')
       return () => {
         cancelled = true
       }
@@ -116,8 +122,7 @@ export function EmergencyLiveMapPanel({
     loadMapplsSdk(mapplsKey)
       .then((mappls) => {
         if (cancelled || !mapContainerRef.current) return
-        const first = markers[0]
-        const center = first ? [first.lat, first.lng] : [22.5726, 88.3639]
+        const center = initialCenterRef.current
         const map = new mappls.Map(mapContainerRef.current, {
           center,
           zoom: 12,
