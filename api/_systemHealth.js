@@ -79,6 +79,15 @@ export async function handleSystemHealthRequest(req, res, env = process.env, dep
     if (!idxSnap.exists || idx.role !== 'admin') {
       return sendJson(res, 403, { success: false, error: 'Forbidden: Admin access required.' })
     }
+    const adminProfileCol = admin.db.collection('users').doc('admin').collection('users')
+    const profileId = idx.profileDocId || idx.slug
+    const profileSnap = profileId
+      ? await adminProfileCol.doc(profileId).get()
+      : (await adminProfileCol.where('uid', '==', decoded.uid).limit(1).get()).docs[0]
+    const profile = profileSnap?.exists ? profileSnap.data() || {} : {}
+    if (profileSnap?.exists && profile.accountStatus !== 'active') {
+      return sendJson(res, 403, { success: false, error: 'Forbidden: Active Admin account required.' })
+    }
   } catch {
     return sendJson(res, 401, { success: false, error: 'Invalid or expired authentication token.' })
   }

@@ -56,7 +56,7 @@ export function EmergencyResponseHistoryPanel({
   )
 
   const categories = useMemo(
-    () => [...new Set(incidents.map((i) => i.category).filter(Boolean))],
+    () => [...new Set(incidents.map((i) => i.incidentType || i.category).filter(Boolean))],
     [incidents]
   )
   const officers = useMemo(
@@ -72,9 +72,10 @@ export function EmergencyResponseHistoryPanel({
   const reportsByIncidentId = useMemo(() => {
     const map = {}
     reports.forEach((r) => {
-      if (!r.masterIncidentId) return
-      if (!map[r.masterIncidentId]) map[r.masterIncidentId] = []
-      map[r.masterIncidentId].push(r)
+      const incId = r.incidentId || r.masterIncidentId
+      if (!incId) return
+      if (!map[incId]) map[incId] = []
+      map[incId].push(r)
     })
     return map
   }, [reports])
@@ -106,7 +107,7 @@ export function EmergencyResponseHistoryPanel({
         if (!matchesInc && !matchesReport) return false
       }
 
-      if (categoryFilter !== 'ALL' && inc.category !== categoryFilter) return false
+      if (categoryFilter !== 'ALL' && (inc.incidentType || inc.category) !== categoryFilter) return false
       if (
         priorityFilter !== 'ALL' &&
         String(inc.priority || '').toLowerCase() !== priorityFilter.toLowerCase()
@@ -121,7 +122,7 @@ export function EmergencyResponseHistoryPanel({
       }
       if (officerFilter !== 'ALL') {
         const hasOfficer =
-          (inc.assignedOfficerName || inc.assignedOfficerId) === officerFilter ||
+          (inc.assignedOfficerName || inc.leadOfficerId || inc.assignedOfficerId) === officerFilter ||
           incAssignments.some((a) => (a.officerName || a.officerId) === officerFilter)
         if (!hasOfficer) return false
       }
@@ -191,13 +192,9 @@ export function EmergencyResponseHistoryPanel({
         currentUser
       )
       if (!res.success) {
-        onNotify?.({ type: 'error', title: 'Review Failed', message: res.error })
+        onNotify?.('error', res.error || 'Resolution review failed.')
       } else {
-        onNotify?.({
-          type: 'success',
-          title: 'Resolution Reviewed',
-          message: `Incident ${selectedIncident.id} updated (${decision}).`,
-        })
+        onNotify?.('success', `Incident ${selectedIncident.id} updated (${decision}).`)
         setReviewNotes('')
         onRefresh?.()
         await handleSelectIncident(selectedIncident.id)

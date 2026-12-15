@@ -29,6 +29,15 @@ const ASSIGNMENT_STATE_LABELS = {
   resolved: 'Resolved / Closed',
 }
 
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 export function EmergencyLiveMapPanel({
   incidents = [],
   assignments = [],
@@ -55,17 +64,17 @@ export function EmergencyLiveMapPanel({
   const [searchAvailable, setSearchAvailable] = useState(false)
 
   const categories = useMemo(
-    () => [...new Set(incidents.map((i) => i.category).filter(Boolean))],
+    () => [...new Set(incidents.map((i) => i.incidentType || i.category).filter(Boolean))],
     [incidents]
   )
   const zones = useMemo(
-    () => [...new Set(incidents.map((i) => i.zone || i.trafficZone).filter(Boolean))],
+    () => [...new Set(incidents.map((i) => i.assignedZone || i.zone || i.trafficZone).filter(Boolean))],
     [incidents]
   )
 
   const filteredIncidents = useMemo(() => {
     return incidents.filter((inc) => {
-      if (categoryFilter !== 'ALL' && inc.category !== categoryFilter) return false
+      if (categoryFilter !== 'ALL' && (inc.incidentType || inc.category) !== categoryFilter) return false
       if (
         priorityFilter !== 'ALL' &&
         String(inc.priority || '').toLowerCase() !== priorityFilter.toLowerCase()
@@ -80,7 +89,7 @@ export function EmergencyLiveMapPanel({
       }
       if (
         zoneFilter !== 'ALL' &&
-        (inc.zone || inc.trafficZone || '') !== zoneFilter
+        (inc.assignedZone || inc.zone || inc.trafficZone || '') !== zoneFilter
       ) {
         return false
       }
@@ -182,9 +191,9 @@ export function EmergencyLiveMapPanel({
           fitbounds: false,
           popupHtml: `
             <div style="font-family:Inter,sans-serif;min-width:190px">
-              <div style="font-weight:700;font-size:12px;color:#101B2D">${pt.id} · ${pt.priority.toUpperCase()}</div>
-              <div style="font-size:12px;margin-top:2px">${pt.title}</div>
-              <div style="font-size:11px;color:#64748B;margin-top:4px">${pt.status} · ${pt.totalReports} report(s)</div>
+              <div style="font-weight:700;font-size:12px;color:#101B2D">${escapeHtml(pt.id)} · ${escapeHtml(pt.priority.toUpperCase())}</div>
+              <div style="font-size:12px;margin-top:2px">${escapeHtml(pt.title)}</div>
+              <div style="font-size:11px;color:#64748B;margin-top:4px">${escapeHtml(pt.status)} · ${escapeHtml(pt.totalReports)} report(s)</div>
             </div>
           `,
         })
@@ -209,9 +218,9 @@ export function EmergencyLiveMapPanel({
           position: { lat: Number(loc.lat), lng: Number(loc.lng) },
           popupHtml: `
             <div style="font-family:Inter,sans-serif;font-size:12px">
-              <strong>Officer: ${loc.officerName || loc.officerId}</strong><br/>
+              <strong>Officer: ${escapeHtml(loc.officerName || loc.officerId)}</strong><br/>
               Status: ${freshness === 'live' ? 'Live GPS' : 'Stale GPS'}<br/>
-              Incident: ${loc.activeIncidentId || '—'}
+              Incident: ${escapeHtml(loc.activeIncidentId || '—')}
             </div>
           `,
         })

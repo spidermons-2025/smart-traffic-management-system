@@ -212,14 +212,6 @@
       ]
     },
     {
-      "collectionGroup": "emergencyReports",
-      "queryScope": "COLLECTION",
-      "fields": [
-        { "fieldPath": "citizenId", "order": "ASCENDING" },
-        { "fieldPath": "submittedAt", "order": "DESCENDING" }
-      ]
-    },
-    {
       "collectionGroup": "emergencyAssignments",
       "queryScope": "COLLECTION",
       "fields": [

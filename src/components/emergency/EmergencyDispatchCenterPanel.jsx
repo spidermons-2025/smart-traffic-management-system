@@ -518,15 +518,15 @@ export function EmergencyDispatchCenterPanel({
                         {asn.cancellationReason && (
                           <p>Cancelled: {asn.cancellationReason}</p>
                         )}
-                        {asn.workloadOverrideUsed && (
+                        {(asn.overrideWorkloadLimit || asn.workloadOverrideUsed) && (
                           <p className="text-amber-800 font-medium">
-                            Workload Override: {asn.workloadOverrideReason}
+                            Workload Override: {asn.overrideReason || asn.workloadOverrideReason}
                           </p>
                         )}
                         {!asn.rejectionReason &&
                           !asn.reassignmentReason &&
                           !asn.cancellationReason &&
-                          !asn.workloadOverrideUsed &&
+                          !(asn.overrideWorkloadLimit || asn.workloadOverrideUsed) &&
                           '—'}
                       </td>
                     </tr>

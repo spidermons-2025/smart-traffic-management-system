@@ -76,8 +76,9 @@ export async function handleEscalationProcessRequest(req, res, env = process.env
         return sendJson(res, 403, { success: false, error: 'Forbidden: Admin or Senior Officer required.' })
       }
       const profileCol = admin.db.collection('users').doc(idx.role).collection('users')
-      const profileSnap = idx.slug
-        ? await profileCol.doc(idx.slug).get()
+      const profileId = idx.profileDocId || idx.slug
+      const profileSnap = profileId
+        ? await profileCol.doc(profileId).get()
         : (await profileCol.where('uid', '==', decoded.uid).limit(1).get()).docs[0]
       const profile = profileSnap?.exists ? profileSnap.data() || {} : {}
       const isActive = profile.accountStatus === 'active'
@@ -103,10 +104,10 @@ export async function handleEscalationProcessRequest(req, res, env = process.env
   try {
     const result = await processEscalationsWithAdminSdk(admin.db, actorLabel)
     return sendJson(res, 200, { success: true, ...result })
-  } catch (err) {
+  } catch {
     return sendJson(res, 500, {
       success: false,
-      error: `Escalation processor failed: ${err?.message || 'Unexpected error'}`,
+      error: 'Escalation processor failed due to an internal server error.',
     })
   }
 }

@@ -1186,7 +1186,18 @@ test('v4: system health endpoint enforces Admin RBAC & never leaks secrets', asy
         auth: { verifyIdToken: async () => ({ uid: 'adm-1' }) },
         db: {
           collection: () => ({
-            doc: () => ({ get: async () => ({ exists: true, data: () => ({ role: 'admin' }) }) }),
+            doc: () => ({
+              get: async () => ({ exists: true, data: () => ({ role: 'admin', accountStatus: 'active' }) }),
+              collection: () => ({
+                where: () => ({
+                  limit: () => ({
+                    get: async () => ({
+                      docs: [{ exists: true, data: () => ({ accountStatus: 'active' }) }],
+                    }),
+                  }),
+                }),
+              }),
+            }),
             limit: () => ({ get: async () => ({ docs: [] }) }),
           }),
         },

@@ -265,7 +265,12 @@ async function readUploadFromRequest(req) {
     }
   }
 
-  const parsed = JSON.parse(rawBody.toString('utf8') || '{}')
+  let parsed = {}
+  try {
+    parsed = JSON.parse(rawBody.toString('utf8') || '{}')
+  } catch {
+    return { error: 'Malformed JSON request body.', status: 400 }
+  }
   const rawB64 = String(parsed.imageBase64 || '').replace(/^data:[^;]+;base64,/, '')
   if (!rawB64) return { error: 'Missing image payload in request.' }
   const fileBuffer = Buffer.from(rawB64, 'base64')

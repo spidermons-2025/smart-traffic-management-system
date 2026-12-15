@@ -1532,7 +1532,7 @@ service cloud.firestore {
              (fromStatus == 'VERIFIED' && toStatus in ['PENDING_ASSIGNMENT', 'ASSIGNED', 'CANCELLED']) ||
              (fromStatus == 'PENDING_ASSIGNMENT' && toStatus in ['ASSIGNED', 'CANCELLED']) ||
              (fromStatus == 'ASSIGNED' && toStatus in ['ACCEPTED', 'PENDING_ASSIGNMENT', 'CANCELLED']) ||
-             (fromStatus == 'ACCEPTED' && toStatus in ['RESPONDING', 'ASSIGNED', 'CANCELLED']) ||
+             (fromStatus == 'ACCEPTED' && toStatus in ['RESPONDING', 'RESOLVED', 'ASSIGNED', 'CANCELLED']) ||
              (fromStatus == 'RESPONDING' && toStatus in ['ON_SCENE', 'RESOLVED', 'CANCELLED']) ||
              (fromStatus == 'ON_SCENE' && toStatus in ['RESOLVED', 'CANCELLED']) ||
              (fromStatus == 'RESOLVED' && toStatus in ['CLOSED', 'ON_SCENE']);
@@ -1562,6 +1562,7 @@ service cloud.firestore {
                'resolutionSubmittedBy', 'resolutionSubmittedAt',
                'resolutionApprovalStatus', 'resolutionReviewedBy',
                'resolutionReviewedAt', 'resolutionReviewNotes',
+               'escalationLevel', 'lastEscalatedAt', 'resolvedAt',
                'closedAt', 'closedBy'
              ]) &&
              data.incidentId == incidentId &&
@@ -1595,6 +1596,9 @@ service cloud.firestore {
              (!('mergedInto' in data) || data.mergedInto == null || data.mergedInto is string) &&
              (!('mergedFromIncidentIds' in data) || data.mergedFromIncidentIds is list) &&
              (!('duplicateReviewCount' in data) || (data.duplicateReviewCount is int && data.duplicateReviewCount >= 0)) &&
+             (!('reassignmentRequired' in data) || data.reassignmentRequired is bool) &&
+             (!('escalationLevel' in data) || data.escalationLevel == null || (data.escalationLevel is int && data.escalationLevel >= 0 && data.escalationLevel <= 4)) &&
+             (!('lastEscalatedAt' in data) || data.lastEscalatedAt == null || data.lastEscalatedAt is timestamp) &&
              (!('respondingAt' in data) || data.respondingAt == null || data.respondingAt is timestamp) &&
              (!('onSceneAt' in data) || data.onSceneAt == null || data.onSceneAt is timestamp) &&
              (!('handlingStartedAt' in data) || data.handlingStartedAt == null || data.handlingStartedAt is timestamp) &&
@@ -1606,10 +1610,11 @@ service cloud.firestore {
              isOptionalNullableString(data, 'resolutionNotes', 2000) &&
              isOptionalNullableString(data, 'resolutionSubmittedBy', 128) &&
              (!('resolutionSubmittedAt' in data) || data.resolutionSubmittedAt == null || data.resolutionSubmittedAt is timestamp) &&
-             (!('resolutionApprovalStatus' in data) || data.resolutionApprovalStatus == null || data.resolutionApprovalStatus in ['PENDING', 'APPROVED', 'REJECTED']) &&
+             (!('resolutionApprovalStatus' in data) || data.resolutionApprovalStatus == null || data.resolutionApprovalStatus in ['PENDING', 'APPROVED', 'REJECTED', 'INFO_REQUESTED']) &&
              isOptionalNullableString(data, 'resolutionReviewedBy', 128) &&
              (!('resolutionReviewedAt' in data) || data.resolutionReviewedAt == null || data.resolutionReviewedAt is timestamp) &&
              isOptionalNullableString(data, 'resolutionReviewNotes', 1000) &&
+             (!('resolvedAt' in data) || data.resolvedAt == null || data.resolvedAt is timestamp) &&
              (!('closedAt' in data) || data.closedAt == null || data.closedAt is timestamp) &&
              isOptionalNullableString(data, 'closedBy', 128);
     }
@@ -1681,17 +1686,21 @@ service cloud.firestore {
     function isValidEmergencyAssignment(data, assignmentId) {
       return hasRequiredFields(data, [
                'assignmentId', 'incidentId', 'officerId', 'assignedRole',
-               'assignedBy', 'status', 'offeredAt', 'createdAt', 'updatedAt'
+               'assignedBy', 'status', 'offeredAt', 'updatedAt'
              ]) &&
              hasOnlyAllowedFields(data, [
                'assignmentId', 'incidentId', 'officerId', 'officerName',
                'officerEmployeeId', 'officerDesignation', 'officerDepartment',
                'officerZone', 'assignedRole', 'isLeadRole', 'assignedBy',
-               'assignedByName', 'status', 'offeredAt', 'respondedAt',
-               'acceptedAt', 'rejectedAt', 'rejectionReason',
-               'overrideWorkloadLimit', 'overrideReason', 'idempotencyKey',
-               'history', 'incidentType', 'incidentPriority', 'incidentTitle',
-               'incidentAddress', 'incidentDescription', 'incidentTotalReports',
+               'assignedByName', 'assignedByRole', 'status', 'offeredAt',
+               'respondedAt', 'acceptedAt', 'rejectedAt', 'rejectionReason',
+               'cancellationReason', 'reassignmentReason',
+               'overrideWorkloadLimit', 'overrideReason',
+               'workloadOverrideUsed', 'workloadOverrideReason',
+               'recommendationScore', 'recommendationReasons',
+               'idempotencyKey', 'history', 'incidentType', 'incidentPriority',
+               'incidentTitle', 'incidentAddress', 'incidentDescription',
+               'incidentTotalReports', 'linkedReportCount',
                'respondingAt', 'onSceneAt', 'handlingStartedAt',
                'additionalAssistanceRequested', 'additionalAssistanceNote',
                'resolutionSubmittedAt', 'completedAt',
@@ -1710,9 +1719,17 @@ service cloud.firestore {
                'CANCELLED', 'REASSIGNMENT_REQUIRED', 'COMPLETED'
              ] &&
              data.offeredAt is timestamp &&
-             data.createdAt is timestamp &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
              data.updatedAt is timestamp &&
              (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 500)) &&
+             isOptionalNullableString(data, 'cancellationReason', 500) &&
+             isOptionalNullableString(data, 'reassignmentReason', 500) &&
+             (!('linkedReportCount' in data) || data.linkedReportCount == null || (data.linkedReportCount is int && data.linkedReportCount >= 0 && data.linkedReportCount <= 10000)) &&
+             isOptionalNullableString(data, 'assignedByRole', 60) &&
+             (!('recommendationScore' in data) || data.recommendationScore == null || data.recommendationScore is number) &&
+             (!('recommendationReasons' in data) || data.recommendationReasons == null || (data.recommendationReasons is list && data.recommendationReasons.size() <= 20)) &&
+             (!('workloadOverrideUsed' in data) || data.workloadOverrideUsed is bool) &&
+             isOptionalNullableString(data, 'workloadOverrideReason', 500) &&
              (!('history' in data) || (data.history is list && data.history.size() <= 40)) &&
              (!('respondingAt' in data) || data.respondingAt == null || data.respondingAt is timestamp) &&
              (!('onSceneAt' in data) || data.onSceneAt == null || data.onSceneAt is timestamp) &&
@@ -3004,6 +3021,7 @@ service cloud.firestore {
     match /emergencyIncidents/{incidentId} {
       allow read: if isAdmin() ||
                      isDepartmentManager() ||
+                     isSeniorOfficer() ||
                      (isOffice() && (
                        request.auth.uid in resource.data.assignedOfficers ||
                        ('offeredOfficerIds' in resource.data && request.auth.uid in resource.data.offeredOfficerIds)
@@ -3042,7 +3060,7 @@ service cloud.firestore {
                              'resolutionCategory', 'resolutionWorkPerformed',
                              'resolutionActionTaken', 'resolutionNotes',
                              'resolutionSubmittedBy', 'resolutionSubmittedAt',
-                             'resolutionApprovalStatus'
+                             'resolutionApprovalStatus', 'resolvedAt'
                            ]) &&
                            (request.resource.data.status == resource.data.status ||
                             (request.resource.data.status in ['ACCEPTED', 'RESPONDING', 'ON_SCENE', 'RESOLVED'] &&

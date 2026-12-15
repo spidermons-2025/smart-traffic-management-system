@@ -12,6 +12,7 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
+  Timestamp,
   where,
   writeBatch,
 } from 'firebase/firestore'
@@ -139,9 +140,10 @@ function buildAuditLogRecord({
   performedByRole,
   previousValue = null,
   newValue = null,
+  metadata = null,
   timestampFn = serverTimestamp,
 }) {
-  return {
+  const record = {
     logId,
     incidentId: incidentId || null,
     action,
@@ -155,6 +157,10 @@ function buildAuditLogRecord({
       newValue === null || newValue === undefined ? '' : String(newValue).slice(0, 500),
     timestamp: timestampFn(),
   }
+  if (metadata && typeof metadata === 'object') {
+    record.metadata = metadata
+  }
+  return record
 }
 
 /**
@@ -1735,7 +1741,7 @@ export const emergencyDataService = {
         const profileUpdates = {
           availabilityStatus: nextStatus,
           availabilityUpdatedAt: serverTimestamp(),
-          availabilityNote: String(availabilityNote || '').trim().slice(0, 240),
+          availabilityNote: String(availabilityNote || '').trim().slice(0, 200),
           updatedAt: serverTimestamp(),
         }
 
@@ -1763,6 +1769,7 @@ export const emergencyDataService = {
 
         const flaggedAssignments = []
         if (
+          isSupervisor &&
           (nextStatus === OFFICER_AVAILABILITY_STATUS.OFF_DUTY ||
             nextStatus === OFFICER_AVAILABILITY_STATUS.UNAVAILABLE) &&
           assignmentSnaps.length > 0
@@ -1776,6 +1783,13 @@ export const emergencyDataService = {
               reassignmentReason: `Officer switched availability to ${nextStatus}`,
               updatedAt: serverTimestamp(),
             })
+            if (aData.incidentId) {
+              tx.update(getEmergencyIncidentDocRef(db, aData.incidentId), {
+                reassignmentRequired: true,
+                leadOfficerId: null,
+                updatedAt: serverTimestamp(),
+              })
+            }
             flaggedAssignments.push(aData.assignmentId || aSnap.id)
           }
         }
@@ -1917,6 +1931,7 @@ export const emergencyDataService = {
           incidentAddress: String(incData.address || '').slice(0, 300),
           incidentDescription: String(incData.description || '').slice(0, 500),
           linkedReportCount: Number(incData.totalReports || 0),
+          incidentTotalReports: Number(incData.totalReports || 0),
           officerId,
           officerName: String(officerData.fullName || officerData.name || 'Traffic Official').slice(0, 100),
           officerEmployeeId: String(officerData.employeeId || officerData.badgeNumber || '').slice(0, 40),
@@ -1930,6 +1945,7 @@ export const emergencyDataService = {
           assignedByName: String(currentUser.fullName || currentUser.name || 'Supervisor').slice(0, 100),
           assignedByRole: actorRole,
           offeredAt: serverTimestamp(),
+          createdAt: serverTimestamp(),
           respondedAt: null,
           completedAt: null,
           updatedAt: serverTimestamp(),
@@ -1940,6 +1956,8 @@ export const emergencyDataService = {
           recommendationReasons: evaluation.reasons.slice(0, 8),
           workloadOverrideUsed: Boolean(overrideWorkloadLimit && evaluation.requiresWorkloadOverride),
           workloadOverrideReason: overrideWorkloadLimit ? cleanOverrideReason : '',
+          overrideWorkloadLimit: Boolean(overrideWorkloadLimit && evaluation.requiresWorkloadOverride),
+          overrideReason: overrideWorkloadLimit ? cleanOverrideReason : '',
           idempotencyKey: String(idempotencyKey || '').trim().slice(0, 128),
         }
 
@@ -2046,11 +2064,6 @@ export const emergencyDataService = {
         }
 
         if (asnData.isLeadRole && incData.leadOfficerId && incData.leadOfficerId !== uid) {
-          tx.update(asnRef, {
-            status: ASSIGNMENT_STATUS.CANCELLED,
-            cancellationReason: `Lead role already claimed by ${incData.leadOfficerId}`,
-            updatedAt: serverTimestamp(),
-          })
           const err = new Error('This lead assignment has already been accepted by another officer.')
           err.code = 'ASSIGNMENT_ALREADY_TAKEN'
           throw err
@@ -2190,12 +2203,29 @@ export const emergencyDataService = {
           throw new Error(`Assignment ${assignmentId} is in ${asnData.status} status and cannot be rejected.`)
         }
 
+        const incidentRef = getEmergencyIncidentDocRef(db, asnData.incidentId)
+        const incSnap = await tx.get(incidentRef)
+
         tx.update(asnRef, {
           status: ASSIGNMENT_STATUS.REJECTED,
           rejectionReason: cleanReason,
           respondedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         })
+
+        if (incSnap.exists()) {
+          const incData = incSnap.data() || {}
+          const nextOffered = (incData.offeredOfficerIds || []).filter((id) => id !== uid)
+          const incPatch = {
+            offeredOfficerIds: nextOffered,
+            reassignmentRequired: true,
+            updatedAt: serverTimestamp(),
+          }
+          if (incData.status === EMERGENCY_STATUS.ASSIGNED) {
+            incPatch.status = EMERGENCY_STATUS.PENDING_ASSIGNMENT
+          }
+          tx.update(incidentRef, incPatch)
+        }
 
         tx.set(
           getEmergencyAuditLogDocRef(db, logId),
@@ -2490,9 +2520,13 @@ export const emergencyDataService = {
       return () => {}
     }
     const actorRole = resolveActorRole(currentUser)
-    if (actorRole !== 'admin' && actorRole !== 'office') {
+    const staffRole = String(currentUser?.staffRole || '').toLowerCase()
+    const isDispatchSupervisor =
+      actorRole === 'admin' ||
+      ['super_admin', 'admin', 'department_manager', 'senior_officer'].includes(staffRole)
+    if (!isDispatchSupervisor) {
       if (typeof onError === 'function') {
-        onError(new Error('Unauthorized: Admin or Officer role required.'))
+        onError(new Error('Unauthorized: Admin or Dispatch Supervisor role required.'))
       }
       return () => {}
     }
@@ -2562,7 +2596,7 @@ export const emergencyDataService = {
         try {
           const reports = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
           const incidentIds = [
-            ...new Set(reports.map((r) => r.masterIncidentId).filter(Boolean)),
+            ...new Set(reports.map((r) => r.incidentId || r.masterIncidentId).filter(Boolean)),
           ]
           const incidentsById = {}
           await Promise.all(
@@ -2575,13 +2609,14 @@ export const emergencyDataService = {
                   incidentsById[incId] = {
                     id: incSnap.id,
                     title: data.title,
-                    category: data.category,
+                    category: data.incidentType || data.category,
+                    incidentType: data.incidentType || data.category,
                     priority: data.priority,
                     status: data.status,
                     address: data.address || data.locationName || '',
-                    zone: data.zone || '',
+                    zone: data.assignedZone || data.zone || '',
                     totalReports: data.totalReports || 1,
-                    assignedOfficerId: data.assignedOfficerId || null,
+                    assignedOfficerId: data.leadOfficerId || data.assignedOfficerId || null,
                     assignedOfficerName: data.assignedOfficerName || null,
                     assignedAt: data.assignedAt || null,
                     acceptedAt: data.acceptedAt || null,
@@ -2905,8 +2940,8 @@ export const emergencyDataService = {
       return { success: false, error: 'Authentication and Firestore required.' }
     }
     const actorRole = resolveActorRole(currentUser)
-    if (actorRole !== 'office' && actorRole !== 'admin') {
-      return { success: false, error: 'Unauthorized: Officer role required.' }
+    if (actorRole !== 'office') {
+      return { success: false, error: 'Unauthorized: Officer role required for field location sharing.' }
     }
 
     const locRef = doc(db, 'officerOperationalLocations', currentUser.uid)
@@ -2921,7 +2956,6 @@ export const emergencyDataService = {
 
     await setDoc(locRef, {
       officerId: currentUser.uid,
-      officerName: currentUser.name || currentUser.displayName || 'Officer',
       sharingEnabled: true,
       activeIncidentId: activeIncidentId || null,
       activeAssignmentId: activeAssignmentId || null,
@@ -2930,7 +2964,7 @@ export const emergencyDataService = {
       accuracyMeters: Number.isFinite(Number(accuracyMeters)) ? Math.round(Number(accuracyMeters)) : null,
       shareApproximateWithCitizen: Boolean(shareApproximateWithCitizen),
       updatedAt: serverTimestamp(),
-      expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      expiresAt: Timestamp.fromMillis(Date.now() + 15 * 60 * 1000),
     })
 
     return { success: true, sharingEnabled: true }

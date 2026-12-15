@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -85,6 +85,14 @@ export function OfficerEmergencyAssignmentsPanel({
   const [availabilityNote, setAvailabilityNote] = useState(
     currentUser?.availabilityNote || ''
   )
+
+  useEffect(() => {
+    setSelectedAvailability(currentAvailability)
+  }, [currentAvailability])
+
+  useEffect(() => {
+    setAvailabilityNote(currentUser?.availabilityNote || '')
+  }, [currentUser?.availabilityNote])
   const [savingAvailability, setSavingAvailability] = useState(false)
   const [activeActionId, setActiveActionId] = useState('')
   const [rejectingId, setRejectingId] = useState('')
@@ -366,7 +374,7 @@ export function OfficerEmergencyAssignmentsPanel({
                         />
                         <Badge variant="navy">{asn.assignedRole}</Badge>
                         <Badge variant="emerald">
-                          {asn.linkedReportCount || 0} Citizen Report(s)
+                          {asn.incidentTotalReports ?? asn.linkedReportCount ?? 0} Citizen Report(s)
                         </Badge>
                       </div>
                       <h3 className="text-sm font-bold text-[#101B2D]">
@@ -525,9 +533,9 @@ export function OfficerEmergencyAssignmentsPanel({
                       )
                       setActiveActionId('')
                       if (!res.success) {
-                        setStatusFeedback({ type: 'error', message: res.error })
+                        setStatusFeedback({ type: 'error', title: 'Response Update Failed', message: res.error })
                       } else {
-                        setStatusFeedback({ type: 'success', message: `Started responding to ${asn.incidentId}.` })
+                        setStatusFeedback({ type: 'success', title: 'Response Updated', message: `Started responding to ${asn.incidentId}.` })
                         onRefresh?.()
                       }
                     }}
@@ -548,9 +556,9 @@ export function OfficerEmergencyAssignmentsPanel({
                       )
                       setActiveActionId('')
                       if (!res.success) {
-                        setStatusFeedback({ type: 'error', message: res.error })
+                        setStatusFeedback({ type: 'error', title: 'Response Update Failed', message: res.error })
                       } else {
-                        setStatusFeedback({ type: 'success', message: `Marked on scene at ${asn.incidentId}.` })
+                        setStatusFeedback({ type: 'success', title: 'Response Updated', message: `Marked on scene at ${asn.incidentId}.` })
                         onRefresh?.()
                       }
                     }}
@@ -571,9 +579,9 @@ export function OfficerEmergencyAssignmentsPanel({
                       )
                       setActiveActionId('')
                       if (!res.success) {
-                        setStatusFeedback({ type: 'error', message: res.error })
+                        setStatusFeedback({ type: 'error', title: 'Response Update Failed', message: res.error })
                       } else {
-                        setStatusFeedback({ type: 'success', message: `Handling started for ${asn.incidentId}.` })
+                        setStatusFeedback({ type: 'success', title: 'Response Updated', message: `Handling started for ${asn.incidentId}.` })
                         onRefresh?.()
                       }
                     }}
@@ -598,9 +606,9 @@ export function OfficerEmergencyAssignmentsPanel({
                       )
                       setActiveActionId('')
                       if (!res.success) {
-                        setStatusFeedback({ type: 'error', message: res.error })
+                        setStatusFeedback({ type: 'error', title: 'Assistance Request Failed', message: res.error })
                       } else {
-                        setStatusFeedback({ type: 'success', message: `Assistance requested for ${asn.incidentId}.` })
+                        setStatusFeedback({ type: 'success', title: 'Assistance Requested', message: `Assistance requested for ${asn.incidentId}.` })
                         onRefresh?.()
                       }
                     }}
@@ -637,10 +645,11 @@ export function OfficerEmergencyAssignmentsPanel({
               )
               setSubmittingResolution(false)
               if (!res.success) {
-                setStatusFeedback({ type: 'error', message: res.error })
+                setStatusFeedback({ type: 'error', title: 'Resolution Failed', message: res.error })
               } else {
                 setStatusFeedback({
                   type: 'success',
+                  title: 'Resolution Submitted',
                   message: `Resolution submitted for ${resolvingAssignment.incidentId} (pending Supervisor/Admin approval).`,
                 })
                 setResolvingAssignment(null)
@@ -769,7 +778,7 @@ export function OfficerEmergencyAssignmentsPanel({
                 }
                 const activeAsn = acceptedAssignments[0]
                 setLocationStatusMsg('Requesting GPS permission...')
-                navigator.geolocation.getCurrentPosition(
+                const watchId = navigator.geolocation.watchPosition(
                   async (pos) => {
                     const check = validateOfficerLocationUpdate({
                       lat: pos.coords.latitude,
@@ -780,7 +789,7 @@ export function OfficerEmergencyAssignmentsPanel({
                       lastWriteMs: lastLocationWriteMsRef.current,
                     })
                     if (!check.valid) {
-                      setLocationStatusMsg(check.error)
+                      if (!check.rateLimited) setLocationStatusMsg(check.error)
                       return
                     }
                     lastLocationWriteMsRef.current = Date.now()
@@ -810,8 +819,9 @@ export function OfficerEmergencyAssignmentsPanel({
                         : 'GPS signal unavailable. Assignment status remains active.'
                     )
                   },
-                  { enableHighAccuracy: false, timeout: 10000 }
+                  { enableHighAccuracy: false, timeout: 10000, maximumAge: 15000 }
                 )
+                geoWatchIdRef.current = watchId
               }}
             >
               {locationSharingEnabled ? 'Stop Sharing Location' : 'Start Sharing Location'}

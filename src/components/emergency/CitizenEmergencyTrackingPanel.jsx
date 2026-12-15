@@ -71,8 +71,9 @@ export function CitizenEmergencyTrackingPanel({ currentUser = null }) {
     [reports, selectedReportId]
   )
 
-  const selectedIncident = selectedReport?.masterIncidentId
-    ? incidentsById[selectedReport.masterIncidentId] || null
+  const selectedIncidentId = selectedReport?.incidentId || selectedReport?.masterIncidentId
+  const selectedIncident = selectedIncidentId
+    ? incidentsById[selectedIncidentId] || null
     : null
 
   const timeline = useMemo(
@@ -131,9 +132,8 @@ export function CitizenEmergencyTrackingPanel({ currentUser = null }) {
           {/* Citizen Report List */}
           <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 max-h-[520px] overflow-y-auto">
             {reports.map((rep) => {
-              const inc = rep.masterIncidentId
-                ? incidentsById[rep.masterIncidentId]
-                : null
+              const incId = rep.incidentId || rep.masterIncidentId
+              const inc = incId ? incidentsById[incId] : null
               return (
                 <button
                   key={rep.id}
@@ -152,13 +152,13 @@ export function CitizenEmergencyTrackingPanel({ currentUser = null }) {
                     <EmergencyPriorityBadge priority={inc?.priority || rep.priority} />
                   </div>
                   <p className="text-xs font-medium text-slate-800 mt-1">
-                    {rep.category || inc?.category || 'Emergency Report'}
+                    {rep.incidentType || rep.category || inc?.incidentType || inc?.category || 'Emergency Report'}
                   </p>
                   <div className="flex items-center justify-between mt-1.5 text-[11px] text-slate-500">
                     <span>
-                      Master: <span className="font-mono">{rep.masterIncidentId || 'Pending'}</span>
+                      Master: <span className="font-mono">{incId || 'Pending'}</span>
                     </span>
-                    <span>{formatTs(rep.createdAt)}</span>
+                    <span>{formatTs(rep.submittedAt || rep.createdAt)}</span>
                   </div>
                 </button>
               )

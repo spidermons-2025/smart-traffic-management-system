@@ -42,6 +42,7 @@ export function evaluateIncidentEscalationTransitions(
     const currentLevel = Number(inc.escalationLevel || 0)
 
     const assignedOfficerId =
+      inc.leadOfficerId ||
       inc.assignedOfficerId ||
       (Array.isArray(inc.assignedOfficers) && inc.assignedOfficers[0]) ||
       null
@@ -87,7 +88,7 @@ export function evaluateIncidentEscalationTransitions(
         assignedOfficerId,
         supervisorId: inc.supervisorId || null,
         location: inc.address || inc.locationName || inc.location || 'Reported Corridor',
-        category: inc.category || 'Traffic Incident',
+        category: inc.incidentType || inc.category || 'Traffic Incident',
       })
     }
   }
@@ -113,6 +114,16 @@ export async function processEscalationsWithAdminSdk(adminDb, actorLabel = 'Sche
 
   const incSnap = await adminDb
     .collection('emergencyIncidents')
+    .where('status', 'in', [
+      'REPORTED',
+      'UNDER_REVIEW',
+      'VERIFIED',
+      'PENDING_ASSIGNMENT',
+      'ASSIGNED',
+      'ACCEPTED',
+      'RESPONDING',
+      'ON_SCENE',
+    ])
     .limit(150)
     .get()
 

@@ -23,7 +23,7 @@ export const RESOLUTION_CATEGORIES = [
 
 export const RESOLUTION_APPROVAL_STATUS = {
   PENDING_REVIEW: 'PENDING',
-  INFO_REQUESTED: 'PENDING',
+  INFO_REQUESTED: 'INFO_REQUESTED',
   APPROVED: 'APPROVED',
   REJECTED: 'REJECTED',
 }
@@ -73,6 +73,7 @@ export function resolveMarkerVisualState(incident) {
   ) {
     assignmentState = 'responding'
   } else if (
+    incident?.leadOfficerId ||
     incident?.assignedOfficerId ||
     status === EMERGENCY_STATUS.ASSIGNED ||
     status === EMERGENCY_STATUS.ACCEPTED
@@ -115,16 +116,16 @@ export function buildEmergencyMapMarkers(incidents = []) {
       incidentId: inc.id,
       lat: coords.lat,
       lng: coords.lng,
-      title: inc.title || inc.category || 'Emergency Incident',
-      category: inc.category || 'Emergency',
+      title: inc.title || inc.incidentType || inc.category || 'Emergency Incident',
+      category: inc.incidentType || inc.category || 'Emergency',
       priority: visual.priority,
       assignmentState: visual.assignmentState,
       color: visual.color,
       status: inc.status || EMERGENCY_STATUS.REPORTED,
       totalReports: Number(inc.totalReports || 1),
-      address: inc.address || inc.locationName || inc.zone || 'Address not provided',
-      zone: inc.zone || inc.trafficZone || 'Unassigned Zone',
-      assignedOfficerId: inc.assignedOfficerId || null,
+      address: inc.address || inc.locationName || inc.assignedZone || inc.zone || 'Address not provided',
+      zone: inc.assignedZone || inc.zone || inc.trafficZone || 'Unassigned Zone',
+      assignedOfficerId: inc.leadOfficerId || inc.assignedOfficerId || null,
       assignedOfficerName: inc.assignedOfficerName || null,
       updatedAt: inc.updatedAt || inc.createdAt || null,
     })

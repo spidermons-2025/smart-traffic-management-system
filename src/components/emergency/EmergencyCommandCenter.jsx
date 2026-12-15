@@ -121,6 +121,7 @@ export function EmergencyCommandCenter({
   const [refreshTick, setRefreshTick] = useState(0)
 
   const loadEmergencyData = useCallback(() => {
+    setLoading(true)
     setRefreshTick((t) => t + 1)
   }, [])
 
