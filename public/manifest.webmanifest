@@ -1,0 +1,17 @@
+{
+  "name": "SmartTraffic — Smart Traffic Management System",
+  "short_name": "SmartTraffic",
+  "description": "Smart Traffic Violation & Road Safety Management System",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1220",
+  "theme_color": "#0B1220",
+  "icons": [
+    {
+      "src": "/app-icon.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
