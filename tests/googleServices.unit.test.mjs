@@ -293,3 +293,28 @@ test('v4OperationsService.fetchSystemHealth includes Google configuration cards 
   assert.equal(health.services.find((s) => s.id === 'google-maps-server')?.status, 'Configured')
   assert.equal(health.services.find((s) => s.id === 'gemini-ai')?.status, 'Optional / Unset')
 })
+
+test('/api/google-services supports GOOGLE_PLACES_LEGACY_API_KEY fallback without exposing key', async () => {
+  resetGoogleServicesCacheForTests()
+  const res = makeRes()
+  await handleGoogleServicesRequest(
+    {
+      method: 'POST',
+      headers: { authorization: 'Bearer ok', 'x-real-ip': '10.2.3.4' },
+      body: { action: 'places', lat: 22.57, lng: 88.36, includedTypes: ['hospital'] },
+    },
+    res,
+    { GOOGLE_PLACES_LEGACY_API_KEY: 'SECRET_LEGACY_PLACES_KEY' },
+    {
+      verifyToken: async () => true,
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ places: [{ id: 'p1', displayName: { text: 'Medical College' } }] }),
+      }),
+    }
+  )
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.body.includes('SECRET_LEGACY_PLACES_KEY'), false)
+  assert.equal(JSON.parse(res.body).data.places.length, 1)
+})
