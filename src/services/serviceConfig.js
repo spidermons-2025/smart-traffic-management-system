@@ -22,6 +22,11 @@ export const SERVICE_CONFIG = {
     EMERGENCIES: 'users/office/emergencies',
     EVIDENCE_VAULT: 'users/office/evidenceVault',
     APPEALS: 'users/citizen/appeals',
+    GRIEVANCES: 'users/citizen/grievances',
+    DEPARTMENTS: 'users/admin/departments',
+    DESIGNATIONS: 'users/admin/designations',
+    STAFF_DUTIES: 'users/office/staffDuties',
+    ATTENDANCE: 'users/office/attendance',
     PUBLIC_NOTICES: 'publicNotices',
   },
   SPARK_QUERY_LIMITS: {

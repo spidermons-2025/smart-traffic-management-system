@@ -169,3 +169,79 @@ export function getPublicNoticesCollection(db) {
 export function getPublicNoticeDocRef(db, noticeId) {
   return doc(db, 'publicNotices', noticeId)
 }
+
+// Citizen Complaints & Grievances + Admin Departments/Designations + Official Duties/Attendance
+export function getGrievancesCollection(db) {
+  return collection(db, 'users', 'citizen', 'grievances')
+}
+
+export function getGrievanceDocRef(db, grievanceId) {
+  return doc(db, 'users', 'citizen', 'grievances', grievanceId)
+}
+
+export function getDepartmentsCollection(db) {
+  return collection(db, 'users', 'admin', 'departments')
+}
+
+export function getDepartmentDocRef(db, deptId) {
+  return doc(db, 'users', 'admin', 'departments', deptId)
+}
+
+export function getDesignationsCollection(db) {
+  return collection(db, 'users', 'admin', 'designations')
+}
+
+export function getDesignationDocRef(db, designationId) {
+  return doc(db, 'users', 'admin', 'designations', designationId)
+}
+
+export function getStaffDutiesCollection(db) {
+  return collection(db, 'users', 'office', 'staffDuties')
+}
+
+export function getStaffDutyDocRef(db, dutyId) {
+  return doc(db, 'users', 'office', 'staffDuties', dutyId)
+}
+
+export function getAttendanceCollection(db) {
+  return collection(db, 'users', 'office', 'attendance')
+}
+
+export function getAttendanceDocRef(db, attendanceId) {
+  return doc(db, 'users', 'office', 'attendance', attendanceId)
+}
+
+// ============================================================================
+// Emergency Management System (Root Collections — Step 2 Architecture)
+// ============================================================================
+export function getEmergencyIncidentsCollection(db) {
+  return collection(db, 'emergencyIncidents')
+}
+
+export function getEmergencyIncidentDocRef(db, incidentId) {
+  return doc(db, 'emergencyIncidents', incidentId)
+}
+
+export function getEmergencyReportsCollection(db) {
+  return collection(db, 'emergencyReports')
+}
+
+export function getEmergencyReportDocRef(db, reportId) {
+  return doc(db, 'emergencyReports', reportId)
+}
+
+export function getEmergencyAuditLogsCollection(db) {
+  return collection(db, 'emergencyAuditLogs')
+}
+
+export function getEmergencyAuditLogDocRef(db, logId) {
+  return doc(db, 'emergencyAuditLogs', logId)
+}
+
+export function getEmergencyAssignmentsCollection(db) {
+  return collection(db, 'emergencyAssignments')
+}
+
+export function getEmergencyAssignmentDocRef(db, assignmentId) {
+  return doc(db, 'emergencyAssignments', assignmentId)
+}

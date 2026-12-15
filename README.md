@@ -37,6 +37,17 @@ PLATE_RECOGNIZER_API_TOKEN=your_server_side_plate_recognizer_token
 - Locally, `vite.config.js` exposes the same `/api/anpr-scan` handler during `npm run dev` (`vite`).
 - Extracted plates, confidence scores, and vehicle metadata assist officer verification and vehicle registry lookup only — **E-Challans are never automatically issued from recognition results**.
 
+### 4. Firebase Admin SDK (Privileged Employee Onboarding & RBAC Backend)
+```env
+# Server-side ONLY (do NOT prefix with VITE_)
+FIREBASE_SERVICE_ACCOUNT_JSON=
+# Or provide split credentials:
+# FIREBASE_PROJECT_ID=
+# FIREBASE_CLIENT_EMAIL=
+# FIREBASE_PRIVATE_KEY=
+```
+- Used strictly by `/api/admin-staff` (`api/admin-staff.js` + `api/_firebaseAdmin.js`) to create Firebase Auth employee accounts without storing plaintext passwords in Firestore, set 5-role RBAC custom claims (`super_admin`, `admin`, `department_manager`, `senior_officer`, `traffic_police_officer`), generate password setup links (`generatePasswordResetLink`), and disable/revoke tokens on account suspension or removal.
+
 ## Local Development & Verification
 
 ```bash
@@ -47,3 +58,11 @@ npm test
 npm run test:rules
 npm run build
 ```
+
+
+## Step 6: Real-Time Emergency Notifications, Sound Alerts & Automatic Escalation
+
+- **Real-Time Notification Center**: Role-scoped Firestore `onSnapshot` listeners (`PersistentNotificationCenter`) in Admin, Senior Officer, Officer, and Citizen dashboards with unread badges, type/priority filters, Mark as Read, Mark All as Read, and Acknowledge actions.
+- **Sound Alerts**: Local Web Audio API tone generator (`src/utils/soundAlertEngine.js`) requiring an explicit user click (`Enable Emergency Sound`) to unlock browser audio, with Sound On/Off, volume control, and alert acknowledgment deduplication.
+- **Browser & Web Push Alerts**: Foreground Browser Notification API + optional FCM Web Push (`/firebase-messaging-sw.js`). Set `VITE_FIREBASE_VAPID_KEY` (public VAPID key from Firebase Console -> Cloud Messaging) to enable background push token registration.
+- **Automatic Escalation**: Configurable project escalation policy (`users/admin/escalationPolicies/default`) and trusted backend processor (`POST /api/escalations-process`) using Firestore transactions and idempotency keys (`ESC-${incidentId}-L${level}`). Free GitHub Actions cron (`.github/workflows/escalation-cron.yml`) runs every 15 minutes when `APP_URL` and `CRON_SECRET` GitHub repository secrets are configured.

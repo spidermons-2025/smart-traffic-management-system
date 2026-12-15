@@ -124,7 +124,14 @@ export function MapplsHotspotMap({
       const lngs = pts.map((p) => p.longitude)
       const sw = [Math.min(...lngs), Math.min(...lats)]
       const ne = [Math.max(...lngs), Math.max(...lats)]
-      if (typeof map.fitBounds === 'function') {
+      if (typeof window.mappls?.fitBounds === 'function') {
+        new window.mappls.fitBounds({
+          map,
+          cType: 1,
+          bounds: pts.map((p) => [p.longitude, p.latitude]),
+          options: { padding: 70, duration: 600, maxZoom: 15 },
+        })
+      } else if (typeof map.fitBounds === 'function') {
         map.fitBounds([sw, ne], { padding: 50, maxZoom: 15 })
       } else {
         const avgLat = lats.reduce((a, b) => a + b, 0) / lats.length

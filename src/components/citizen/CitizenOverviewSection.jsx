@@ -15,6 +15,7 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { ErrorState } from '../ui/ErrorState'
 import { PageHeader } from '../ui/PageHeader'
+import { CitizenSosButton } from '../emergency/CitizenSosButton'
 
 /**
  * Modular Citizen Portal Overview section highlighting owned vehicles, pending
@@ -55,15 +56,27 @@ export function CitizenOverviewSection({
         description="Track your registered vehicles, inspect violation notices, test demo E-Challan settlement, and save printable receipts."
         badges={<Badge variant="emerald">Connected: Firebase Spark</Badge>}
         actions={
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => onNavigate('/dashboard/citizen/vehicles')}
-          >
-            <Car className="h-4 w-4" aria-hidden="true" />
-            Manage My Vehicles
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <CitizenSosButton
+              variant="compact"
+              onConfirm={() => onNavigate('/dashboard/citizen/emergency-sos')}
+            />
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => onNavigate('/dashboard/citizen/vehicles')}
+            >
+              <Car className="h-4 w-4" aria-hidden="true" />
+              Manage My Vehicles
+            </Button>
+          </div>
         }
+      />
+
+      {/* Prominent Citizen Emergency SOS Access Banner (requires confirmation) */}
+      <CitizenSosButton
+        variant="banner"
+        onConfirm={() => onNavigate('/dashboard/citizen/emergency-sos')}
       />
 
       {/* Newly registered citizen onboarding banner */}

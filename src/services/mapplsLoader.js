@@ -84,7 +84,7 @@ export function loadMapplsSdk(apiKey, { timeoutMs = 12000 } = {}) {
       sdkLoadPromise = null
       reject(
         new Error(
-          'Unable to load Mappls Web Maps SDK. Check that VITE_MAPPLS_API_KEY is valid and your domain is authorized in Mappls Console.'
+          'Unable to load Mappls Web Maps SDK (HTTP 401/ORB/CORS). Verify VITE_MAPPLS_API_KEY is an active Web Maps JS v3.0 SDK key and whitelist http://localhost:5173/* and https://smart-traffic-management-system-kappa.vercel.app/* under Allowed Referrers in Mappls Console.'
         )
       )
     }

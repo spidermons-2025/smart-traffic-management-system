@@ -1,0 +1,21 @@
+name: Emergency Escalation Cron
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  process-escalations:
+    runs-on: ubuntu-latest
+    if: ${{ secrets.APP_URL != '' && secrets.CRON_SECRET != '' }}
+    steps:
+      - name: Trigger Escalation Processor Endpoint
+        run: |
+          curl --fail --show-error --silent -X POST \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json" \
+            "${{ secrets.APP_URL }}/api/escalations-process"

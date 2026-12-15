@@ -537,6 +537,75 @@ export function AdminOverviewSection({
         </Alert>
       )}
 
+      {/* Two Distinct Administrative Governance Modules (Citizen vs Official Separation) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#087BFF]">
+                Module A • Citizen Governance
+              </span>
+              <h2 className="text-base font-bold text-[#101B2D] mt-0.5">
+                Citizen Management
+              </h2>
+              <p className="text-xs text-[#64748B] mt-1">
+                Public portal Citizen accounts, profiles, road complaints, grievances, E-Challans, payments, and activation/suspension controls.
+              </p>
+            </div>
+            <Badge variant="navy">
+              {metrics.totalCitizens ?? 0} Citizens
+            </Badge>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" size="sm" onClick={() => onNavigate('/dashboard/admin/citizens/directory')}>
+              All Registered Citizens
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('/dashboard/admin/citizens/complaints')}>
+              Complaints
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('/dashboard/admin/citizens/grievances')}>
+              Grievances
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('/dashboard/admin/citizens/status')}>
+              Account Status
+            </Button>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-700">
+                Module B • Staff &amp; HR Governance
+              </span>
+              <h2 className="text-base font-bold text-[#101B2D] mt-0.5">
+                Official Management
+              </h2>
+              <p className="text-xs text-[#64748B] mt-1">
+                Employee onboarding (Admin SDK), Employee IDs, RBAC roles, departments, designations, traffic zones, duties, attendance &amp; performance.
+              </p>
+            </div>
+            <Badge variant="amber">
+              {metrics.totalOfficers ?? 0} Officials
+            </Badge>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" size="sm" onClick={() => onNavigate('/dashboard/admin/officials/onboarding')}>
+              Add New Employee
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('/dashboard/admin/officials/directory')}>
+              All Officials
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('/dashboard/admin/officials/duties')}>
+              Duty Assignment
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('/dashboard/admin/officials/attendance')}>
+              Attendance
+            </Button>
+          </div>
+        </div>
+      </div>
+
       {widgets.filter((w) => w.visible).map((w) => renderWidget(w.id))}
     </div>
   )

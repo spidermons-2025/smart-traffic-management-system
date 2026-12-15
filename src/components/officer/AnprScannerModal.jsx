@@ -52,10 +52,15 @@ export function AnprScannerModal({ open, onClose, onSelectVerifiedVehicle }) {
     }
   }, [open])
 
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+    }
+  }, [previewUrl])
+
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
-    if (previewUrl) URL.revokeObjectURL(previewUrl)
     setImageFile(file)
     setPreviewUrl(URL.createObjectURL(file))
     setLookupResult(null)

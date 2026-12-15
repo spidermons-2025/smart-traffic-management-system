@@ -19,6 +19,7 @@ import {
   MapPin,
   MessageSquarePlus,
   QrCode,
+  Radio,
   ScanLine,
   Search,
   ShieldAlert,
@@ -34,6 +35,8 @@ import { EvidenceVaultPanel } from '../../components/evidence/EvidenceVaultPanel
 import { IncidentManagementPanel } from '../../components/mobility/IncidentManagementPanel'
 import { AnprScannerModal } from '../../components/officer/AnprScannerModal'
 import { OfflineDraftQueuePanel } from '../../components/officer/OfflineDraftQueuePanel'
+import { OfficerEmergencyAssignmentsPanel } from '../../components/officer/OfficerEmergencyAssignmentsPanel'
+import PersistentNotificationCenter from '../../components/notifications/PersistentNotificationCenter'
 import { OfficerEvidenceWorkspace } from '../../components/officer/OfficerEvidenceWorkspace'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SectionErrorBoundary } from '../../components/common/SectionErrorBoundary'
@@ -50,9 +53,13 @@ import { ViolationDetailsModal } from '../../components/violations/ViolationDeta
 import { useAuth } from '../../context/useAuth'
 import { useLanguage } from '../../context/useLanguage'
 import { DashboardLayout } from '../../layouts/DashboardLayout'
+import { hasPermission } from '../../constants/rbacConstants'
 import { CHALLAN_STATUSES } from '../../constants/challanConstants'
+import { ASSIGNMENT_STATUS } from '../../constants/emergencyConstants'
 import { analyticsService } from '../../services/analyticsService'
 import { dashboardDataService } from '../../services/dashboardDataService'
+import { adminGovernanceService } from '../../services/providers/firebase/adminGovernanceService'
+import { emergencyDataService } from '../../services/providers/firebase/emergencyDataService'
 import {
   EVIDENCE_TYPES,
   evidenceStorageService,
@@ -68,6 +75,7 @@ const SmartCityDigitalTwin = lazy(() =>
 
 const SECTION_TITLES = {
   overview: 'Overview',
+  'emergency-dispatch': 'Emergency Dispatch',
   'digital-twin': '3D Smart City Digital Twin',
   'report-violation': 'Report Violation',
   assigned: 'Assigned Violations',
@@ -78,6 +86,7 @@ const SECTION_TITLES = {
   incidents: 'Field Incidents',
   evidence: 'Evidence Vault',
   'offline-queue': 'Offline Field Queue',
+  duties: 'Duties & Attendance',
   analytics: 'Performance Analytics',
   vehicles: 'Vehicle Lookup',
   profile: 'Profile',
@@ -114,6 +123,12 @@ export function OfficerDashboardPage() {
   const [officerIncidents, setOfficerIncidents] = useState([])
   const [officerJunctions, setOfficerJunctions] = useState([])
   const [officerEmergencies, setOfficerEmergencies] = useState([])
+  const [officerEmergencyAssignments, setOfficerEmergencyAssignments] = useState([])
+  const [officerDuties, setOfficerDuties] = useState([])
+  const [officerAttendance, setOfficerAttendance] = useState([])
+  const [deptStaffList, setDeptStaffList] = useState([])
+  const [selfAttSaving, setSelfAttSaving] = useState(false)
+  const canManageDeptOps = hasPermission(user, 'department.ops')
   const [evidenceRecords, setEvidenceRecords] = useState([])
   const [anprOpen, setAnprOpen] = useState(false)
   const [qrBadgeTarget, setQrBadgeTarget] = useState(null)
@@ -166,8 +181,14 @@ export function OfficerDashboardPage() {
       dashboardDataService.getEvidenceVaultRecords(user).catch(() => []),
       dashboardDataService.getJunctions().catch(() => []),
       dashboardDataService.getEmergencyOperations().catch(() => []),
+      adminGovernanceService.getStaffDuties(user).catch(() => []),
+      adminGovernanceService.getAttendanceRecords(user).catch(() => []),
+      hasPermission(user, 'department.ops')
+        ? adminGovernanceService.getStaffDirectory({ includeAdmins: false }).catch(() => [])
+        : Promise.resolve([]),
+      emergencyDataService.getOfficerAssignments(user).catch(() => []),
     ])
-      .then(([data, perfAnalytics, incList, evdList, jncList, emgList]) => {
+      .then(([data, perfAnalytics, incList, evdList, jncList, emgList, dutiesList, attList, deptStaff, emergencyAsnList]) => {
         if (!active) return
         setOfficerData(data)
         setOfficerAnalytics(perfAnalytics)
@@ -175,6 +196,10 @@ export function OfficerDashboardPage() {
         setEvidenceRecords(evdList)
         setOfficerJunctions(jncList)
         setOfficerEmergencies(emgList)
+        setOfficerDuties(dutiesList)
+        setOfficerAttendance(attList)
+        setDeptStaffList(deptStaff)
+        setOfficerEmergencyAssignments(emergencyAsnList)
         setError('')
         setLoading(false)
       })
@@ -228,8 +253,18 @@ export function OfficerDashboardPage() {
     }
   }, [reportVehicleSearch, refreshTick])
 
+  const pendingEmergencyOffers = officerEmergencyAssignments.filter(
+    (a) => a.status === ASSIGNMENT_STATUS.OFFERED
+  ).length
+
   const navItems = [
     { label: 'Overview', to: '/dashboard/office', end: true, icon: LayoutDashboard },
+    {
+      label: 'Emergency Dispatch',
+      to: '/dashboard/office/emergency-dispatch',
+      icon: Radio,
+      badge: pendingEmergencyOffers,
+    },
     { label: '3D Digital Twin', to: '/dashboard/office/digital-twin', icon: Box },
     { label: 'Assigned Cases', to: '/dashboard/office/assigned', icon: ShieldAlert },
     {
@@ -250,6 +285,7 @@ export function OfficerDashboardPage() {
     { label: 'Field Incidents', to: '/dashboard/office/incidents', icon: AlertTriangle },
     { label: 'Evidence Vault', to: '/dashboard/office/evidence', icon: FileCheck2 },
     { label: 'Offline Queue', to: '/dashboard/office/offline-queue', icon: CloudOff },
+    { label: canManageDeptOps ? 'Department Ops & Duties' : 'Duties & Attendance', to: '/dashboard/office/duties', icon: Clock },
     { label: 'Performance Analytics', to: '/dashboard/office/analytics', icon: BarChart3 },
     { label: 'Profile', to: '/dashboard/office/profile', icon: UserCircle },
   ]
@@ -658,9 +694,9 @@ export function OfficerDashboardPage() {
     return (
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Enforcement Operations"
+          eyebrow={user?.staffRoleLabel || 'Enforcement Operations'}
           title="Traffic Official Enforcement Desk"
-          description={`${officerProfile.name} • ${officerProfile.assignedZone}`}
+          description={`${officerProfile.name}${user?.employeeId ? ` (${user.employeeId})` : ''} • ${user?.designation || officerProfile.role || 'Official'} • ${user?.department || 'Traffic Enforcement'} • ${officerProfile.assignedZone}`}
           actions={
             <div className="flex flex-wrap gap-2">
               <Button
@@ -1806,9 +1842,21 @@ export function OfficerDashboardPage() {
 
           <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-sm">
             <div>
-              <dt className="text-xs font-medium text-slate-500">Officer ID</dt>
+              <dt className="text-xs font-medium text-slate-500">Officer UID / Employee ID</dt>
               <dd className="mt-1 font-mono font-semibold text-[#101B2D]">
-                {profile?.id || 'OFF-204'}
+                {user?.employeeId || profile?.id || 'OFF-204'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">RBAC Role &amp; Designation</dt>
+              <dd className="mt-1 font-semibold text-[#101B2D]">
+                {user?.staffRoleLabel || 'Traffic Police Officer'} — {user?.designation || 'Official'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Department</dt>
+              <dd className="mt-1 font-medium text-slate-800">
+                {user?.department || 'Traffic Enforcement'}
               </dd>
             </div>
             <div>
@@ -1952,6 +2000,23 @@ export function OfficerDashboardPage() {
         )}
 
         {activeSection === 'challans' && renderChallansSection()}
+        {activeSection === 'emergency-dispatch' && (
+          <div className="space-y-6">
+            <PersistentNotificationCenter
+              userId={user?.uid}
+              role={user?.role || 'officer'}
+              enableSoundControls={true}
+              onNavigate={(path) => navigate(path)}
+            />
+            <OfficerEmergencyAssignmentsPanel
+              currentUser={user}
+              assignments={officerEmergencyAssignments}
+              loading={loading}
+              onRefresh={loadOfficerData}
+              onNotify={pushToast}
+            />
+          </div>
+        )}
         {activeSection === 'incidents' && (
           <IncidentManagementPanel
             incidents={officerIncidents}
@@ -1982,6 +2047,110 @@ export function OfficerDashboardPage() {
             onSynced={loadOfficerData}
             onNotify={pushToast}
           />
+        )}
+        {activeSection === 'duties' && (
+          <div className="space-y-6">
+            <PageHeader
+              eyebrow={user?.staffRoleLabel || 'Shift & Attendance'}
+              title={canManageDeptOps ? 'Department Operations, Duties & Attendance' : 'My Duties & Daily Attendance'}
+              description={
+                canManageDeptOps
+                  ? `Department Manager oversight for ${user?.department || 'Traffic Enforcement'} — manage team duties and attendance alongside self check-in.`
+                  : 'Log daily shift check-in and update assigned patrol/junction duty status.'
+              }
+              actions={
+                <div className="flex flex-wrap gap-2">
+                  {['On Duty', 'Present', 'Off Duty'].map((st) => (
+                    <Button
+                      key={st}
+                      variant={st === 'On Duty' ? 'primary' : 'secondary'}
+                      size="sm"
+                      disabled={selfAttSaving}
+                      onClick={async () => {
+                        setSelfAttSaving(true)
+                        const res = await adminGovernanceService.recordAttendance(
+                          {
+                            officerUid: user?.uid || user?.id,
+                            officerName: user?.fullName,
+                            employeeId: user?.employeeId || '',
+                            department: user?.department || 'Traffic Enforcement',
+                            assignedZone: user?.assignedZone || '',
+                            date: getTodayIsoDate(),
+                            shift: user?.shift || 'Morning',
+                            status: st,
+                          },
+                          user
+                        )
+                        setSelfAttSaving(false)
+                        pushToast({
+                          variant: res.success ? 'success' : 'error',
+                          title: res.success ? 'Attendance Logged' : 'Attendance Error',
+                          message: res.message || res.error,
+                        })
+                        if (res.success) loadOfficerData()
+                      }}
+                    >
+                      Mark {st}
+                    </Button>
+                  ))}
+                </div>
+              }
+            />
+
+            {canManageDeptOps && (
+              <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-[#101B2D]">
+                    Department Staff Roster ({deptStaffList.length} Officials)
+                  </h2>
+                  <Badge variant="navy">Department Manager RBAC Active</Badge>
+                </div>
+                <DataTable
+                  rows={deptStaffList}
+                  rowKey="uid"
+                  paginate={true}
+                  pageSize={6}
+                  columns={[
+                    { key: 'fullName', label: 'Official' },
+                    { key: 'employeeId', label: 'Employee ID', render: (o) => o.employeeId || o.badgeNumber },
+                    { key: 'staffRoleLabel', label: 'Role' },
+                    { key: 'assignedZone', label: 'Zone' },
+                    { key: 'attendanceStatus', label: 'Attendance', render: (o) => <StatusBadge status={o.attendanceStatus || 'On Duty'} /> },
+                  ]}
+                />
+              </div>
+            )}
+
+            <DataTable
+              loading={loading}
+              rows={officerDuties}
+              rowKey="dutyId"
+              emptyTitle="No scheduled duties assigned"
+              emptyDescription="Assigned patrol, junction, or violation audit duties appear here."
+              columns={[
+                { key: 'dutyId', label: 'Duty ID', render: (d) => <span className="font-mono text-xs">{d.dutyId}</span> },
+                { key: 'officerName', label: 'Official' },
+                { key: 'dutyType', label: 'Duty Type' },
+                { key: 'junctionName', label: 'Zone / Junction' },
+                { key: 'dutyDate', label: 'Date / Shift', render: (d) => `${d.dutyDate} (${d.shift})` },
+                { key: 'status', label: 'Status', render: (d) => <StatusBadge status={d.status} /> },
+              ]}
+            />
+
+            <DataTable
+              loading={loading}
+              rows={officerAttendance}
+              rowKey="attendanceId"
+              emptyTitle="No attendance logs recorded"
+              columns={[
+                { key: 'date', label: 'Date', render: (a) => <span className="font-mono text-xs">{a.date}</span> },
+                { key: 'officerName', label: 'Official' },
+                { key: 'shift', label: 'Shift' },
+                { key: 'checkInTime', label: 'Check-In' },
+                { key: 'status', label: 'Status', render: (a) => <StatusBadge status={a.status} /> },
+              ]}
+            />
+          </div>
         )}
         {activeSection === 'analytics' && renderAnalyticsSection()}
         {activeSection === 'vehicles' && renderVehicleLookupSection()}

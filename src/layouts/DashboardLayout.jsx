@@ -121,37 +121,48 @@ export function DashboardLayout({
       aria-label={`${portalLabel} navigation`}
       className="flex-1 space-y-1 px-2.5 py-4 overflow-y-auto"
     >
-      {navItems.map((item) => {
+      {navItems.map((item, idx) => {
         const Icon = item.icon
+        const prevGroup = idx > 0 ? navItems[idx - 1]?.sectionGroup : ''
+        const showGroupHeader =
+          item.sectionGroup &&
+          item.sectionGroup !== prevGroup &&
+          (!sidebarCollapsed || isMobile)
         return (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            onClick={() => {
-              if (isMobile) setMobileDrawerOpen(false)
-            }}
-            className={({ isActive }) =>
-              cn(
-                'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
-                isActive
-                  ? 'bg-gradient-to-r from-[#087BFF]/35 to-[#7047FF]/25 text-[#F4F8FF] border border-[#00E5FF]/40 shadow-[4px_6px_14px_rgba(2,8,24,0.5),inset_0_1.5px_2px_rgba(244,248,255,0.2),inset_0_-3px_6px_rgba(3,10,28,0.45)]'
-                  : 'text-[#B8CCF0] hover:bg-white/8 hover:text-[#F4F8FF]',
-                sidebarCollapsed && !isMobile ? 'justify-center px-2' : ''
-              )
-            }
-            title={sidebarCollapsed && !isMobile ? tLabel(item.label) : undefined}
-          >
-            <Icon className="h-4 w-4 shrink-0 text-[#F5A623]" aria-hidden="true" />
-            {(!sidebarCollapsed || isMobile) && (
-              <span className="flex-1 truncate">{tLabel(item.label)}</span>
+          <div key={item.to}>
+            {showGroupHeader && (
+              <p className="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#60A5FA]/85">
+                {item.sectionGroup}
+              </p>
             )}
-            {(!sidebarCollapsed || isMobile) && item.badge !== undefined && item.badge > 0 && (
-              <span className="rounded bg-[#F5A623]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#F5A623]">
-                {item.badge}
-              </span>
-            )}
-          </NavLink>
+            <NavLink
+              to={item.to}
+              end={item.end}
+              onClick={() => {
+                if (isMobile) setMobileDrawerOpen(false)
+              }}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
+                  isActive
+                    ? 'bg-gradient-to-r from-[#087BFF]/35 to-[#7047FF]/25 text-[#F4F8FF] border border-[#00E5FF]/40 shadow-[4px_6px_14px_rgba(2,8,24,0.5),inset_0_1.5px_2px_rgba(244,248,255,0.2),inset_0_-3px_6px_rgba(3,10,28,0.45)]'
+                    : 'text-[#B8CCF0] hover:bg-white/8 hover:text-[#F4F8FF]',
+                  sidebarCollapsed && !isMobile ? 'justify-center px-2' : ''
+                )
+              }
+              title={sidebarCollapsed && !isMobile ? tLabel(item.label) : undefined}
+            >
+              <Icon className="h-4 w-4 shrink-0 text-[#F5A623]" aria-hidden="true" />
+              {(!sidebarCollapsed || isMobile) && (
+                <span className="flex-1 truncate">{tLabel(item.label)}</span>
+              )}
+              {(!sidebarCollapsed || isMobile) && item.badge !== undefined && item.badge > 0 && (
+                <span className="rounded bg-[#F5A623]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#F5A623]">
+                  {item.badge}
+                </span>
+              )}
+            </NavLink>
+          </div>
         )
       })}
     </nav>

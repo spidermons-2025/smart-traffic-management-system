@@ -112,6 +112,14 @@ function App() {
                     </ProtectedRoute>
                   }
                 />
+                <Route
+                  path="/dashboard/admin/:section/:subSection"
+                  element={
+                    <ProtectedRoute allowedRoles={['admin']}>
+                      <AdminDashboardPage />
+                    </ProtectedRoute>
+                  }
+                />
 
                 <Route
                   path="/dashboard/office"

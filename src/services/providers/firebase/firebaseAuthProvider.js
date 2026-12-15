@@ -16,8 +16,11 @@ import {
 } from '../../../firebase/firebaseAuth.js'
 import {
   formatRoleLabel,
+  formatStaffRoleLabel,
   getDashboardPathForRole,
+  getPermissionsForRole,
   normalizeRoleKey,
+  normalizeStaffRole,
 } from '../../../utils/roleUtils.js'
 import { clearRegisteredSessionCaches } from '../../sessionCacheRegistry.js'
 
@@ -44,24 +47,33 @@ async function loadFsDeps() {
 
 function buildSessionUser(fbUser, profileDoc, profileDocId = '', timestampToIsoDateFn) {
   const roleKey = normalizeRoleKey(profileDoc.role)
+  const staffRole = normalizeStaffRole(profileDoc.staffRole, roleKey)
   return {
     id: fbUser.uid,
     uid: fbUser.uid,
     profileDocId: profileDocId || profileDoc.docId || fbUser.uid,
+    employeeId: profileDoc.employeeId || null,
     fullName: profileDoc.name || fbUser.displayName || fbUser.email,
     email: profileDoc.email || fbUser.email,
     phone: profileDoc.phone || '',
     role: formatRoleLabel(roleKey),
     roleKey,
+    staffRole,
+    staffRoleLabel: formatStaffRoleLabel(staffRole),
+    permissions: getPermissionsForRole(staffRole),
+    designation: profileDoc.designation || null,
     department:
-      roleKey === 'admin'
+      profileDoc.department ||
+      (roleKey === 'admin'
         ? 'Central Command Authority'
         : roleKey === 'office'
           ? profileDoc.assignedZone || 'Traffic Enforcement Unit'
-          : 'Public Portal User',
+          : 'Public Portal User'),
     assignedZone: profileDoc.assignedZone || null,
     badgeNumber: profileDoc.badgeNumber || null,
     shift: profileDoc.shift || null,
+    joiningDate: profileDoc.joiningDate || null,
+    attendanceStatus: profileDoc.attendanceStatus || null,
     address: profileDoc.address || '',
     accountStatus: String(profileDoc.accountStatus || '').toLowerCase(),
     status:
