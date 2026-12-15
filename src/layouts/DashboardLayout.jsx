@@ -288,6 +288,8 @@ export function DashboardLayout({
                   aria-hidden="true"
                 />
                 <input
+                  id="dashboard-quick-jump-search"
+                  name="quickJumpSearch"
                   ref={searchInputRef}
                   type="search"
                   aria-label="Quick jump to dashboard section"

@@ -1,19 +1,24 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
+  AlertTriangle,
   BarChart3,
   Camera,
   Car,
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  CloudOff,
   Eye,
+  FileCheck2,
   FilePlus2,
   FileText,
   LayoutDashboard,
   Lock,
   MapPin,
   MessageSquarePlus,
+  QrCode,
+  ScanLine,
   Search,
   ShieldAlert,
   Timer,
@@ -23,8 +28,14 @@ import {
 } from 'lucide-react'
 import { getTodayIsoDate } from '../../utils/dateUtils'
 import { DigitalChallanModal } from '../../components/challans/DigitalChallanModal'
+import { QrBadgeModal } from '../../components/common/QrBadgeModal'
+import { EvidenceVaultPanel } from '../../components/evidence/EvidenceVaultPanel'
+import { IncidentManagementPanel } from '../../components/mobility/IncidentManagementPanel'
+import { AnprScannerModal } from '../../components/officer/AnprScannerModal'
+import { OfflineDraftQueuePanel } from '../../components/officer/OfflineDraftQueuePanel'
 import { OfficerEvidenceWorkspace } from '../../components/officer/OfficerEvidenceWorkspace'
 import { PageHeader } from '../../components/ui/PageHeader'
+import { SectionErrorBoundary } from '../../components/common/SectionErrorBoundary'
 import { useToast } from '../../context/useToast'
 import { DataTable } from '../../components/dashboard/DataTable'
 import { StatCard } from '../../components/dashboard/StatCard'
@@ -55,6 +66,9 @@ const SECTION_TITLES = {
   approved: 'Approved Cases',
   rejected: 'Rejected Cases',
   challans: 'Issued Challans',
+  incidents: 'Field Incidents',
+  evidence: 'Evidence Vault',
+  'offline-queue': 'Offline Field Queue',
   analytics: 'Performance Analytics',
   vehicles: 'Vehicle Lookup',
   profile: 'Profile',
@@ -87,11 +101,16 @@ export function OfficerDashboardPage() {
   // Phase 6 Officer Performance Analytics state
   const [analyticsTimeRange, setAnalyticsTimeRange] = useState('all')
   const [officerAnalytics, setOfficerAnalytics] = useState(null)
+  const [officerIncidents, setOfficerIncidents] = useState([])
+  const [evidenceRecords, setEvidenceRecords] = useState([])
+  const [anprOpen, setAnprOpen] = useState(false)
+  const [qrBadgeTarget, setQrBadgeTarget] = useState(null)
 
   // Read-only Vehicle Lookup state
   const [vehicleQuery, setVehicleQuery] = useState('')
   const [vehicleResults, setVehicleResults] = useState([])
   const [vehicleLookupLoading, setVehicleLookupLoading] = useState(true)
+  const [vehicleLookupError, setVehicleLookupError] = useState('')
   const [selectedVehicleDetails, setSelectedVehicleDetails] = useState(null)
 
   // Phase 4 Manual Violation Reporting state
@@ -131,11 +150,15 @@ export function OfficerDashboardPage() {
       analyticsService.getOfficerPerformanceAnalytics(user, {
         timeRange: analyticsTimeRange,
       }),
+      dashboardDataService.getIncidents(user).catch(() => []),
+      dashboardDataService.getEvidenceVaultRecords(user).catch(() => []),
     ])
-      .then(([data, perfAnalytics]) => {
+      .then(([data, perfAnalytics, incList, evdList]) => {
         if (!active) return
         setOfficerData(data)
         setOfficerAnalytics(perfAnalytics)
+        setOfficerIncidents(incList)
+        setEvidenceRecords(evdList)
         setError('')
         setLoading(false)
       })
@@ -156,10 +179,12 @@ export function OfficerDashboardPage() {
       .then((results) => {
         if (!active) return
         setVehicleResults(results)
+        setVehicleLookupError('')
         setVehicleLookupLoading(false)
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return
+        setVehicleLookupError(formatAppErrorMessage(err, 'Vehicle Lookup'))
         setVehicleLookupLoading(false)
       })
     return () => {
@@ -205,6 +230,9 @@ export function OfficerDashboardPage() {
     { label: 'Rejected Cases', to: '/dashboard/office/rejected', icon: XCircle },
     { label: 'Vehicle Lookup', to: '/dashboard/office/vehicles', icon: Car },
     { label: 'Issued Challans', to: '/dashboard/office/challans', icon: FileText },
+    { label: 'Field Incidents', to: '/dashboard/office/incidents', icon: AlertTriangle },
+    { label: 'Evidence Vault', to: '/dashboard/office/evidence', icon: FileCheck2 },
+    { label: 'Offline Queue', to: '/dashboard/office/offline-queue', icon: CloudOff },
     { label: 'Performance Analytics', to: '/dashboard/office/analytics', icon: BarChart3 },
     { label: 'Profile', to: '/dashboard/office/profile', icon: UserCircle },
   ]
@@ -812,6 +840,8 @@ export function OfficerDashboardPage() {
           </div>
           <div className="sm:col-span-4">
             <select
+              id="officer-challan-status-filter"
+              name="challanStatusFilter"
               aria-label="Filter issued challans by status"
               value={challanStatusFilter}
               onChange={(e) => setChallanStatusFilter(e.target.value)}
@@ -909,6 +939,11 @@ export function OfficerDashboardPage() {
   }
 
   const renderReportViolationSection = () => {
+    const selectedType =
+      activeViolationTypes.find((t) => t.typeId === reportForm.violationTypeId) ||
+      activeViolationTypes[0] ||
+      null
+
     return (
       <div className="space-y-6 max-w-5xl">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -938,9 +973,20 @@ export function OfficerDashboardPage() {
               <h2 className="text-sm font-semibold uppercase tracking-wider text-[#101B2D]">
                 A. Verified Vehicle Selection
               </h2>
-              <span className="text-xs text-slate-500">
-                Only Verified vehicles are eligible
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">
+                  Only Verified vehicles are eligible
+                </span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setAnprOpen(true)}
+                >
+                  <ScanLine className="h-3.5 w-3.5 text-[#20C6D7]" aria-hidden="true" />
+                  ANPR Scan / Lookup
+                </Button>
+              </div>
             </div>
 
             <InputField
@@ -1017,10 +1063,18 @@ export function OfficerDashboardPage() {
           </div>
 
           {/* Section B: Violation Information */}
-          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+          <div className="clay-card p-5 space-y-4">
             <h2 className="border-b border-slate-100 pb-3 text-sm font-semibold uppercase tracking-wider text-[#101B2D]">
               B. Violation Details
             </h2>
+
+            {activeViolationTypes.length === 0 && (
+              <Alert variant="warning" title="No Active Violation Categories Configured">
+                An Administrator must create at least one Active Violation Category in
+                Admin Portal → Violation Categories before manual reports can be
+                submitted.
+              </Alert>
+            )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="sm:col-span-1 space-y-1.5">
@@ -1261,7 +1315,7 @@ export function OfficerDashboardPage() {
               type="submit"
               variant="primary"
               size="lg"
-              disabled={isSubmittingReport}
+              disabled={isSubmittingReport || !selectedType}
             >
               <FilePlus2 className="h-4 w-4 text-[#F5A623]" aria-hidden="true" />
               {isSubmittingReport ? 'Submitting Report...' : 'Submit Manual Violation Report'}
@@ -1307,6 +1361,8 @@ export function OfficerDashboardPage() {
 
       <DataTable
         loading={vehicleLookupLoading}
+        error={vehicleLookupError}
+        onRetry={loadOfficerData}
         rows={vehicleResults}
         emptyTitle="No matching vehicles found"
         emptyDescription="Verify the registration number and try again."
@@ -1365,14 +1421,31 @@ export function OfficerDashboardPage() {
             key: 'actions',
             label: 'Details',
             render: (v) => (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setSelectedVehicleDetails(v)}
-              >
-                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                View Details
-              </Button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setSelectedVehicleDetails(v)}
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  View Details
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    setQrBadgeTarget({
+                      kind: 'vehicle',
+                      recordId: v.vehicleId,
+                      displayTitle: `Vehicle QR — ${v.registrationNumber}`,
+                      subtitle: `${v.manufacturer} ${v.model} (${v.status})`,
+                    })
+                  }
+                >
+                  <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                  QR
+                </Button>
+              </div>
             ),
           },
         ]}
@@ -1413,6 +1486,8 @@ export function OfficerDashboardPage() {
           </div>
           <div className="flex items-center gap-2">
             <select
+              id="officer-analytics-time-range"
+              name="analyticsTimeRange"
               aria-label="Officer analytics time range"
               value={analyticsTimeRange}
               onChange={(e) => setAnalyticsTimeRange(e.target.value)}
@@ -1760,106 +1835,156 @@ export function OfficerDashboardPage() {
         </Alert>
       )}
 
-      {activeSection === 'overview' && renderOverview()}
-      {activeSection === 'report-violation' && renderReportViolationSection()}
+      <SectionErrorBoundary
+        key={activeSection}
+        sectionTitle={SECTION_TITLES[activeSection]}
+        onRetry={loadOfficerData}
+        onReturnOverview={() => navigate('/dashboard/office')}
+      >
+        {activeSection === 'overview' && renderOverview()}
+        {activeSection === 'report-violation' && renderReportViolationSection()}
 
-      {activeSection === 'assigned' && (
-        <div className="space-y-5">
-          {renderSearchHeader(
-            'Assigned Violations',
-            'All violation captures routed to your jurisdiction, including pending and processed items.'
-          )}
-          {renderReviewQueueCards(
-            officerData?.assignedViolations || [],
-            'No assigned violations match your search',
-            'Clear the search filter to inspect all assigned cases.'
-          )}
-        </div>
-      )}
+        {activeSection === 'assigned' && (
+          <div className="space-y-5">
+            {renderSearchHeader(
+              'Assigned Violations',
+              'All violation captures routed to your jurisdiction, including pending and processed items.'
+            )}
+            {renderReviewQueueCards(
+              officerData?.assignedViolations || [],
+              'No assigned violations match your search',
+              'Clear the search filter to inspect all assigned cases.'
+            )}
+          </div>
+        )}
 
-      {activeSection === 'pending' && (
-        <div className="space-y-5">
-          <PageHeader
-            eyebrow="Evidence Review Workspace"
-            title="Pending Violation Reviews"
-            description="Inspect captured evidence, verify vehicle metadata, record internal vs citizen-visible notes, and finalize approvals or rejections."
-          />
-          <div className="clay-card p-4">
-            <InputField
-              id="officer-pending-search"
-              placeholder="Filter pending review queue by Violation ID, Plate, Offense, or Location..."
-              leftIcon={Search}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+        {activeSection === 'pending' && (
+          <div className="space-y-5">
+            <PageHeader
+              eyebrow="Evidence Review Workspace"
+              title="Pending Violation Reviews"
+              description="Inspect captured evidence, verify vehicle metadata, record internal vs citizen-visible notes, and finalize approvals or rejections."
+            />
+            <div className="clay-card p-4">
+              <InputField
+                id="officer-pending-search"
+                placeholder="Filter pending review queue by Violation ID, Plate, Offense, or Location..."
+                leftIcon={Search}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <OfficerEvidenceWorkspace
+              violations={filterBySearch(officerData?.pendingReviews || [])}
+              officerId={officerData?.officerProfile?.id}
+              loading={loading}
+              error={error}
+              onRetry={loadOfficerData}
+              isMutating={isMutating}
+              onMarkUnderReview={handleMarkUnderReview}
+              onApprove={handleApproveViolation}
+              onReject={handleRejectViolation}
+              onInspectFullModal={(record) => setSelectedViolationDetails(record)}
+              emptyTitle="All pending reviews cleared"
+              emptyDescription="Every violation assigned to your queue has been reviewed."
             />
           </div>
-          <OfficerEvidenceWorkspace
-            violations={filterBySearch(officerData?.pendingReviews || [])}
-            officerId={officerData?.officerProfile?.id}
+        )}
+
+        {activeSection === 'approved' && (
+          <div className="space-y-5">
+            {renderSearchHeader(
+              'Approved Cases',
+              'Verified violations that generated digital E-Challan records.'
+            )}
+            {renderReviewQueueCards(
+              officerData?.approvedCases || [],
+              'No approved cases match your filter',
+              'Approved violations will appear here once verified.'
+            )}
+          </div>
+        )}
+
+        {activeSection === 'rejected' && (
+          <div className="space-y-5">
+            {renderSearchHeader(
+              'Rejected Cases',
+              'Dismissed captures with recorded officer rejection rationale.'
+            )}
+            {renderReviewQueueCards(
+              officerData?.rejectedCases || [],
+              'No rejected cases match your filter',
+              'Rejected captures will appear here.'
+            )}
+          </div>
+        )}
+
+        {activeSection === 'challans' && renderChallansSection()}
+        {activeSection === 'incidents' && (
+          <IncidentManagementPanel
+            incidents={officerIncidents}
             loading={loading}
             error={error}
             onRetry={loadOfficerData}
-            isMutating={isMutating}
-            onMarkUnderReview={handleMarkUnderReview}
-            onApprove={handleApproveViolation}
-            onReject={handleRejectViolation}
-            onInspectFullModal={(record) => setSelectedViolationDetails(record)}
-            emptyTitle="All pending reviews cleared"
-            emptyDescription="Every violation assigned to your queue has been reviewed."
+            currentUser={user}
+            onChanged={loadOfficerData}
+            onNotify={pushToast}
           />
-        </div>
-      )}
+        )}
+        {activeSection === 'evidence' && (
+          <EvidenceVaultPanel
+            records={evidenceRecords}
+            violations={officerData?.assignedViolations || []}
+            incidents={officerIncidents}
+            loading={loading}
+            error={error}
+            onRetry={loadOfficerData}
+            currentUser={user}
+            onChanged={loadOfficerData}
+            onNotify={pushToast}
+          />
+        )}
+        {activeSection === 'offline-queue' && (
+          <OfflineDraftQueuePanel
+            currentUser={user}
+            onSynced={loadOfficerData}
+            onNotify={pushToast}
+          />
+        )}
+        {activeSection === 'analytics' && renderAnalyticsSection()}
+        {activeSection === 'vehicles' && renderVehicleLookupSection()}
+        {activeSection === 'profile' && renderProfileSection()}
+      </SectionErrorBoundary>
 
-      {activeSection === 'approved' && (
-        <div className="space-y-5">
-          {renderSearchHeader(
-            'Approved Cases',
-            'Verified violations that generated digital E-Challan records.'
-          )}
-          {renderReviewQueueCards(
-            officerData?.approvedCases || [],
-            'No approved cases match your filter',
-            'Approved violations will appear here once verified.'
-          )}
-        </div>
-      )}
+      <SectionErrorBoundary
+        key={`vio-modal-${selectedViolationDetails?.violationId || 'none'}`}
+        sectionTitle="Violation Details Drawer"
+        onRetry={() => setSelectedViolationDetails(null)}
+      >
+        <ViolationDetailsModal
+          key={`officer-vio-${selectedViolationDetails?.violationId || 'none'}`}
+          violation={selectedViolationDetails}
+          viewerRole="office"
+          currentOfficerId={officerData?.officerProfile?.id}
+          isSubmitting={isMutating}
+          onClose={() => setSelectedViolationDetails(null)}
+          onMarkUnderReview={handleMarkUnderReview}
+          onApprove={handleApproveViolation}
+          onReject={handleRejectViolation}
+        />
+      </SectionErrorBoundary>
 
-      {activeSection === 'rejected' && (
-        <div className="space-y-5">
-          {renderSearchHeader(
-            'Rejected Cases',
-            'Dismissed captures with recorded officer rejection rationale.'
-          )}
-          {renderReviewQueueCards(
-            officerData?.rejectedCases || [],
-            'No rejected cases match your filter',
-            'Rejected captures will appear here.'
-          )}
-        </div>
-      )}
-
-      {activeSection === 'challans' && renderChallansSection()}
-      {activeSection === 'analytics' && renderAnalyticsSection()}
-      {activeSection === 'vehicles' && renderVehicleLookupSection()}
-      {activeSection === 'profile' && renderProfileSection()}
-
-      <ViolationDetailsModal
-        key={`officer-vio-${selectedViolationDetails?.violationId || 'none'}`}
-        violation={selectedViolationDetails}
-        viewerRole="office"
-        currentOfficerId={officerData?.officerProfile?.id}
-        isSubmitting={isMutating}
-        onClose={() => setSelectedViolationDetails(null)}
-        onMarkUnderReview={handleMarkUnderReview}
-        onApprove={handleApproveViolation}
-        onReject={handleRejectViolation}
-      />
-
-      <VehicleDetailsModal
-        vehicle={selectedVehicleDetails}
-        onClose={() => setSelectedVehicleDetails(null)}
-        showOwnerDetails={true}
-      />
+      <SectionErrorBoundary
+        key={`veh-modal-${selectedVehicleDetails?.vehicleId || 'none'}`}
+        sectionTitle="Vehicle Details Drawer"
+        onRetry={() => setSelectedVehicleDetails(null)}
+      >
+        <VehicleDetailsModal
+          vehicle={selectedVehicleDetails}
+          onClose={() => setSelectedVehicleDetails(null)}
+          showOwnerDetails={true}
+        />
+      </SectionErrorBoundary>
 
       <DigitalChallanModal
         challan={selectedChallanDetails}
@@ -1874,6 +1999,29 @@ export function OfficerDashboardPage() {
             setSelectedViolationDetails(match)
           }
         }}
+      />
+
+      <AnprScannerModal
+        open={anprOpen}
+        onClose={() => setAnprOpen(false)}
+        onSelectVerifiedVehicle={(veh) => {
+          setSelectedReportVehicle(veh)
+          setReportVehicleSearch(veh.registrationNumber)
+          pushToast({
+            variant: 'info',
+            title: 'Verified Vehicle Selected',
+            message: `${veh.registrationNumber} pre-filled for manual violation report.`,
+          })
+        }}
+      />
+
+      <QrBadgeModal
+        open={Boolean(qrBadgeTarget)}
+        onClose={() => setQrBadgeTarget(null)}
+        kind={qrBadgeTarget?.kind}
+        recordId={qrBadgeTarget?.recordId}
+        displayTitle={qrBadgeTarget?.displayTitle}
+        subtitle={qrBadgeTarget?.subtitle}
       />
     </DashboardLayout>
   )

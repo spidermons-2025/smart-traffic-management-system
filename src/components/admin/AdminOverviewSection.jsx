@@ -1,13 +1,18 @@
+import { useEffect, useState } from 'react'
 import {
   Activity,
+  Ambulance,
   ArrowRight,
+  BarChart3,
   Car,
   Clock,
   CreditCard,
   Eye,
   FileText,
+  Map as MapIcon,
   ShieldAlert,
   ShieldCheck,
+  TrafficCone,
   Users,
 } from 'lucide-react'
 import { formatInr } from '../../utils/formatters'
@@ -20,11 +25,12 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { ErrorState } from '../ui/ErrorState'
 import { PageHeader } from '../ui/PageHeader'
+import { SkeletonTable } from '../ui/Skeleton'
 
 /**
- * Admin Command Center Overview (Section 4):
- * Features a unified high-density KPI command strip, pending-review priority lane,
- * violation & challan visual analytics, recent violation table, and system activity log.
+ * Admin Command Center Overview:
+ * Features live command clock, operational status strip, high-density KPI row,
+ * Quick Actions bar, violation & challan visual analytics, and live audit stream.
  */
 export function AdminOverviewSection({
   overviewData,
@@ -34,8 +40,27 @@ export function AdminOverviewSection({
   onNavigate,
   onInspectViolation,
 }) {
+  const [clockLabel, setClockLabel] = useState(() =>
+    new Date().toLocaleString('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    })
+  )
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setClockLabel(
+        new Date().toLocaleString('en-IN', {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        })
+      )
+    }, 30000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   if (!overviewData && loading) {
-    return <DataTable loading rows={[]} />
+    return <SkeletonTable rows={6} />
   }
   if (error || !overviewData) {
     return (
@@ -62,42 +87,81 @@ export function AdminOverviewSection({
       value: `${metrics.totalCitizens ?? metrics.totalUsers} / ${metrics.totalOfficers ?? 0}`,
       detail: `${metrics.totalUsers} active directory accounts`,
       icon: Users,
-      accentClass: 'bg-[#101B2D] text-white',
+      accentClass: 'bg-[#101B32] text-[#F4F8FF]',
       onClick: () => onNavigate('/dashboard/admin/users'),
     },
     {
       label: 'Vehicle Registry',
       value: metrics.totalVehicles,
-      detail: 'Registered & verified fleet records',
+      detail: `${metrics.pendingVehiclesCount ?? 0} pending approvals`,
       icon: Car,
-      accentClass: 'bg-[#F5F7FA] text-[#101B2D] border border-[#E2E8F0]',
+      accentClass: 'bg-[#F5F7FB] text-[#101B32] border border-[#DDE5F0]',
       onClick: () => onNavigate('/dashboard/admin/vehicles'),
     },
     {
-      label: 'Pending Reviews',
+      label: 'Violations & Incidents',
       value: metrics.pendingApprovals,
-      detail: `${metrics.totalViolations} total violation events logged`,
+      detail: `${metrics.totalViolations} violations • ${metrics.activeIncidentsCount ?? 0} active incidents`,
       icon: Clock,
-      accentClass: 'bg-[#FEF3D9] text-[#8F5A00] border border-[#F5A623]/40',
+      accentClass: 'bg-[#FEF3D9] text-[#8F5A00] border border-[#FFB547]/45',
       onClick: () => onNavigate('/dashboard/admin/violations'),
     },
     {
       label: 'Challans & Collection',
       value: formatInr(metrics.totalFineCollection),
-      detail: `${metrics.challansIssued} valid E-Challans issued (Demo)`,
+      detail: `${metrics.challansIssued} E-Challans • ${metrics.totalJunctionsCount ?? 0} junctions`,
       icon: CreditCard,
       accentClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
       onClick: () => onNavigate('/dashboard/admin/payments'),
     },
   ]
 
+  const quickActions = [
+    {
+      label: 'Review Vehicles',
+      to: '/dashboard/admin/vehicles',
+      icon: Car,
+    },
+    {
+      label: 'Review Violations',
+      to: '/dashboard/admin/violations',
+      icon: ShieldAlert,
+    },
+    {
+      label: 'Manage Officers',
+      to: '/dashboard/admin/officers',
+      icon: Users,
+    },
+    {
+      label: 'View Reports',
+      to: '/dashboard/admin/analytics',
+      icon: BarChart3,
+    },
+  ]
+
+  if (metrics.supportsMobilityOps) {
+    quickActions.splice(
+      2,
+      0,
+      { label: 'Manage Incidents', to: '/dashboard/admin/incidents', icon: Activity },
+      { label: 'View Live Traffic', to: '/dashboard/admin/traffic-map', icon: MapIcon },
+      { label: 'Signal Simulator', to: '/dashboard/admin/signal-simulator', icon: TrafficCone },
+      { label: 'Emergency Ops', to: '/dashboard/admin/emergency', icon: Ambulance }
+    )
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Operations Command"
+        eyebrow="Urban Mobility Operations Command"
         title="Admin Command Center"
-        description="Unified oversight across user roles, vehicle onboarding, violation queues, E-Challans, and Firestore analytics."
-        badges={<Badge variant="emerald">Connected: Firebase Spark</Badge>}
+        description="Unified oversight across citizens, vehicles, violation queues, E-Challans, incidents, junctions, and Firestore analytics."
+        badges={
+          <>
+            <Badge variant="green">LIVE FIRESTORE</Badge>
+            <Badge variant="navy">{clockLabel}</Badge>
+          </>
+        }
         actions={
           <div className="flex flex-wrap gap-2">
             <Button
@@ -125,6 +189,27 @@ export function AdminOverviewSection({
           {dataCoverage.notice}
         </Alert>
       )}
+
+      {/* Quick Actions Strip */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#DDE5F0] bg-white px-4 py-3">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#74839A] mr-1">
+          Quick Actions:
+        </span>
+        {quickActions.map((qa) => {
+          const QIcon = qa.icon
+          return (
+            <Button
+              key={qa.to}
+              variant="secondary"
+              size="sm"
+              onClick={() => onNavigate(qa.to)}
+            >
+              <QIcon className="h-3.5 w-3.5 text-[#182A46]" aria-hidden="true" />
+              {qa.label}
+            </Button>
+          )
+        })}
+      </div>
 
       {/* High-density segmented Executive Command Strip (avoids oversized repetitive boxes) */}
       <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-2xs">

@@ -1,20 +1,23 @@
 @import "tailwindcss";
 
 @theme {
-  --color-navy-950: #061a3a;
-  --color-navy-900: #0a193c;
-  --color-navy-800: #112755;
+  --color-navy-950: #0b1220;
+  --color-navy-900: #101b32;
+  --color-navy-800: #182a46;
   --color-navy-700: #1b3873;
 
-  --color-amber-500: #f5a623;
+  --color-cyan-electric: #20c6d7;
+  --color-traffic-green: #37d6a0;
+  --color-amber-500: #ffb547;
   --color-amber-600: #d98d12;
   --color-amber-100: #fef3d9;
+  --color-danger-red: #f46b78;
 
-  --color-canvas: #eef2f7;
+  --color-canvas: #f5f7fb;
   --color-surface: #ffffff;
   --color-border-subtle: #dde5f0;
   --color-text-primary: #17243a;
-  --color-text-secondary: #64748b;
+  --color-text-secondary: #74839a;
 
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -212,12 +215,33 @@
       inset 0 -3px 7px rgba(3, 10, 28, 0.5);
   }
 
+  .st-skeleton {
+    position: relative;
+    overflow: hidden;
+    background: #e2e8f0;
+  }
+
+  .st-skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+    animation: st-shimmer 1.5s infinite;
+  }
+
   .clay-dark-inset {
     background: rgba(6, 26, 58, 0.82);
     border-radius: 14px;
     box-shadow:
       inset 3px 4px 8px rgba(2, 8, 24, 0.72),
       inset -1px -1px 4px rgba(0, 229, 255, 0.08);
+  }
+}
+
+@keyframes st-shimmer {
+  100% {
+    transform: translateX(100%);
   }
 }
 
@@ -439,6 +463,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .st-skeleton::after,
   .st-animate-page,
   .st-animate-modal,
   .st-animate-drawer,

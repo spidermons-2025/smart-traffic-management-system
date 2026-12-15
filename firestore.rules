@@ -201,6 +201,128 @@ rules_version = '2';
 //   - read: bool (required)
 //   - createdAt: timestamp (required, immutable)
 //
+// Collection: users/office/junctions
+// Document ID: {junctionId}
+// Fields:
+//   - junctionId: string (required, immutable, == junctionId, 1..64 chars)
+//   - name: string (required, 3..120 chars)
+//   - corridor: string (required, 1..150 chars)
+//   - latitude: number (required, -90..90)
+//   - longitude: number (required, -180..180)
+//   - signalModes: list (required, 1..10 items)
+//   - currentSignalState: string (required, enum: 'Adaptive' | 'NS-Green' | 'EW-Green' | 'Emergency Priority' | 'All-Red')
+//   - operationalStatus: string (required, enum: 'Active' | 'Maintenance' | 'Offline')
+//   - trafficDensity: string (required, enum: 'Low' | 'Moderate' | 'Heavy' | 'Severe')
+//   - densityMode: string (required, == 'Simulated')
+//   - createdBy: string (required, immutable, 1..128 chars)
+//   - updatedBy: string (required, 1..128 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: users/citizen/incidents
+// Document ID: {incidentId}
+// Fields:
+//   - incidentId: string (required, immutable, == incidentId, 1..64 chars)
+//   - reporterId: string (required, immutable, 1..128 chars)
+//   - reporterRole: string (required, immutable, enum: 'admin' | 'office' | 'citizen')
+//   - reporterName: string (required, <= 100 chars)
+//   - category: string (required, enum of INCIDENT_CATEGORIES)
+//   - severity: string (required, enum: 'Low' | 'Medium' | 'High' | 'Critical')
+//   - location: string (required, 3..200 chars)
+//   - latitude: number | null (required, -90..90)
+//   - longitude: number | null (required, -180..180)
+//   - description: string (required, 10..1000 chars)
+//   - evidenceHash: string (required, <= 128 chars)
+//   - evidenceFileName: string (required, <= 200 chars)
+//   - status: string (required, enum: 'Submitted' | 'Under Review' | 'Assigned' | 'In Progress' | 'Resolved' | 'Rejected')
+//   - assignedOfficerId: string | null (required, <= 128 chars)
+//   - assignedOfficerName: string (required, <= 100 chars)
+//   - resolutionNotes: string (required, <= 1000 chars)
+//   - isPublicAdvisory: bool (required)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: users/office/emergencies
+// Document ID: {emergencyId}
+// Fields:
+//   - emergencyId: string (required, immutable, == emergencyId, 1..64 chars)
+//   - vehicleCategory: string (required, enum: 'Ambulance' | 'Fire Service' | 'Emergency Response Unit')
+//   - originName: string (required, 2..150 chars)
+//   - originLat: number (required, -90..90)
+//   - originLng: number (required, -180..180)
+//   - destinationName: string (required, 2..150 chars)
+//   - destinationLat: number (required, -90..90)
+//   - destinationLng: number (required, -180..180)
+//   - junctionIds: list (required, <= 100 items)
+//   - junctionNames: list (required, <= 100 items)
+//   - routeCoordinates: list (required, <= 500 items)
+//   - distanceKm: number (required, 0..10000)
+//   - estimatedMinutes: number (required, 0..10000)
+//   - routingSource: string (required, 1..120 chars)
+//   - status: string (required, enum: 'Active' | 'Completed' | 'Cancelled')
+//   - createdBy: string (required, immutable, 1..128 chars)
+//   - createdByName: string (required, <= 100 chars)
+//   - prioritySimulationOnly: bool (required, == true)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: users/office/evidenceVault
+// Document ID: {evidenceId}
+// Fields:
+//   - evidenceId: string (required, immutable, == evidenceId, 1..64 chars)
+//   - relatedType: string (required, enum: 'Violation' | 'Incident' | 'Challan' | 'Appeal')
+//   - relatedId: string (required, 1..64 chars)
+//   - fileName: string (required, 1..200 chars)
+//   - fileType: string (required, 1..100 chars)
+//   - fileSize: number (required, 0..1073741824)
+//   - sha256Hash: string (required, 64 hex chars)
+//   - capturedLat: number | null (required, -90..90)
+//   - capturedLng: number | null (required, -180..180)
+//   - uploadedBy: string (required, immutable, 1..128 chars)
+//   - uploadedByRole: string (required, immutable, enum: 'admin' | 'office')
+//   - uploadedByName: string (required, <= 100 chars)
+//   - verificationStatus: string (required, 1..100 chars)
+//   - storageNote: string (required, 1..400 chars)
+//   - accessCount: int (required, >= 0)
+//   - lastAccessedAt: timestamp | null (required)
+//   - createdAt: timestamp (required, immutable)
+//
+// Collection: users/citizen/appeals
+// Document ID: {appealId}
+// Fields:
+//   - appealId: string (required, immutable, == appealId, 1..64 chars)
+//   - challanId: string (required, immutable, 1..64 chars)
+//   - challanNumber: string (required, immutable, 1..40 chars)
+//   - violationId: string (required, immutable, 1..64 chars)
+//   - ownerId: string (required, immutable, 1..128 chars)
+//   - ownerName: string (required, <= 100 chars)
+//   - registrationNumber: string (required, 4..20 chars)
+//   - reason: string (required, 15..1000 chars)
+//   - evidenceReference: string (required, <= 200 chars)
+//   - evidenceHash: string (required, <= 128 chars)
+//   - status: string (required, enum: 'Submitted' | 'Under Review' | 'Approved - Waived' | 'Rejected')
+//   - adminDecisionNotes: string (required, <= 1000 chars)
+//   - reviewedBy: string | null (required, <= 128 chars)
+//   - reviewedAt: timestamp | null (required)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: publicNotices
+// Document ID: {noticeId}
+// Fields (strictly anonymized, non-PII):
+//   - noticeId: string (required, immutable, == noticeId, 1..80 chars)
+//   - sourceIncidentId: string (required, immutable, 1..64 chars)
+//   - category: string (required, enum of INCIDENT_CATEGORIES)
+//   - severity: string (required, enum: 'Low' | 'Medium' | 'High' | 'Critical')
+//   - location: string (required, 3..200 chars)
+//   - latitude: number | null (optional, -90..90)
+//   - longitude: number | null (optional, -180..180)
+//   - advisoryStatus: string (required, enum of INCIDENT_STATUSES)
+//   - summary: string (required, 3..400 chars)
+//   - active: bool (required)
+//   - publishedAt: timestamp (optional)
+//   - updatedAt: timestamp (required)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -266,6 +388,10 @@ service cloud.firestore {
 
     function isActiveUser() {
       return isAdmin() || isOffice() || isCitizen();
+    }
+
+    function callerRole() {
+      return isAdmin() ? 'admin' : (isOffice() ? 'office' : (isCitizen() ? 'citizen' : ''));
     }
 
     function isOwner(ownerId) {
@@ -633,6 +759,180 @@ service cloud.firestore {
              data.createdAt is timestamp;
     }
 
+    function isValidJunction(data, junctionId) {
+      return validKeys(data, [
+               'junctionId', 'name', 'corridor', 'latitude', 'longitude',
+               'signalModes', 'currentSignalState', 'operationalStatus',
+               'trafficDensity', 'densityMode', 'createdBy', 'updatedBy',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.junctionId, 1, 64) &&
+             data.junctionId == junctionId &&
+             isNonEmptyString(data.name, 3, 120) &&
+             isNonEmptyString(data.corridor, 1, 150) &&
+             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             data.signalModes is list && data.signalModes.size() >= 1 && data.signalModes.size() <= 10 &&
+             data.currentSignalState in ['Adaptive', 'NS-Green', 'EW-Green', 'Emergency Priority', 'All-Red'] &&
+             data.operationalStatus in ['Active', 'Maintenance', 'Offline'] &&
+             data.trafficDensity in ['Low', 'Moderate', 'Heavy', 'Severe'] &&
+             data.densityMode == 'Simulated' &&
+             isNonEmptyString(data.createdBy, 1, 128) &&
+             isNonEmptyString(data.updatedBy, 1, 128) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidIncident(data, incidentId) {
+      return validKeys(data, [
+               'incidentId', 'reporterId', 'reporterRole', 'reporterName',
+               'category', 'severity', 'location', 'latitude', 'longitude',
+               'description', 'evidenceHash', 'evidenceFileName', 'status',
+               'assignedOfficerId', 'assignedOfficerName', 'resolutionNotes',
+               'isPublicAdvisory', 'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.incidentId, 1, 64) &&
+             data.incidentId == incidentId &&
+             isNonEmptyString(data.reporterId, 1, 128) &&
+             data.reporterRole in ['admin', 'office', 'citizen'] &&
+             isBoundedString(data.reporterName, 100) &&
+             data.category in [
+               'Road Accident', 'Traffic Congestion', 'Broken Traffic Signal',
+               'Road Damage', 'Road Blockage', 'Public Safety Hazard',
+               'Emergency Situation', 'Other'
+             ] &&
+             data.severity in ['Low', 'Medium', 'High', 'Critical'] &&
+             isNonEmptyString(data.location, 3, 200) &&
+             (data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             isNonEmptyString(data.description, 10, 1000) &&
+             isBoundedString(data.evidenceHash, 128) &&
+             isBoundedString(data.evidenceFileName, 200) &&
+             data.status in ['Submitted', 'Under Review', 'Assigned', 'In Progress', 'Resolved', 'Rejected'] &&
+             isNullableString(data.assignedOfficerId, 1, 128) &&
+             isBoundedString(data.assignedOfficerName, 100) &&
+             isBoundedString(data.resolutionNotes, 1000) &&
+             data.isPublicAdvisory is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidEmergency(data, emergencyId) {
+      return validKeys(data, [
+               'emergencyId', 'vehicleCategory', 'originName', 'originLat', 'originLng',
+               'destinationName', 'destinationLat', 'destinationLng', 'junctionIds',
+               'junctionNames', 'routeCoordinates', 'distanceKm', 'estimatedMinutes',
+               'routingSource', 'status', 'createdBy', 'createdByName',
+               'prioritySimulationOnly', 'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.emergencyId, 1, 64) &&
+             data.emergencyId == emergencyId &&
+             data.vehicleCategory in ['Ambulance', 'Fire Service', 'Emergency Response Unit'] &&
+             isNonEmptyString(data.originName, 2, 150) &&
+             data.originLat is number && data.originLat >= -90 && data.originLat <= 90 &&
+             data.originLng is number && data.originLng >= -180 && data.originLng <= 180 &&
+             isNonEmptyString(data.destinationName, 2, 150) &&
+             data.destinationLat is number && data.destinationLat >= -90 && data.destinationLat <= 90 &&
+             data.destinationLng is number && data.destinationLng >= -180 && data.destinationLng <= 180 &&
+             data.junctionIds is list && data.junctionIds.size() <= 100 &&
+             data.junctionNames is list && data.junctionNames.size() <= 100 &&
+             data.routeCoordinates is list && data.routeCoordinates.size() <= 500 &&
+             data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 10000 &&
+             data.estimatedMinutes is number && data.estimatedMinutes >= 0 && data.estimatedMinutes <= 10000 &&
+             isNonEmptyString(data.routingSource, 1, 120) &&
+             data.status in ['Active', 'Completed', 'Cancelled'] &&
+             isNonEmptyString(data.createdBy, 1, 128) &&
+             isBoundedString(data.createdByName, 100) &&
+             data.prioritySimulationOnly == true &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidEvidenceVaultRecord(data, evidenceId) {
+      return validKeys(data, [
+               'evidenceId', 'relatedType', 'relatedId', 'fileName', 'fileType',
+               'fileSize', 'sha256Hash', 'capturedLat', 'capturedLng',
+               'uploadedBy', 'uploadedByRole', 'uploadedByName',
+               'verificationStatus', 'storageNote', 'accessCount',
+               'lastAccessedAt', 'createdAt'
+             ]) &&
+             isNonEmptyString(data.evidenceId, 1, 64) &&
+             data.evidenceId == evidenceId &&
+             data.relatedType in ['Violation', 'Incident', 'Challan', 'Appeal'] &&
+             isNonEmptyString(data.relatedId, 1, 64) &&
+             isNonEmptyString(data.fileName, 1, 200) &&
+             isNonEmptyString(data.fileType, 1, 100) &&
+             data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 1073741824 &&
+             data.sha256Hash is string && data.sha256Hash.size() == 64 &&
+             data.sha256Hash.matches("^[a-fA-F0-9]{64}$") &&
+             (data.capturedLat == null || (data.capturedLat is number && data.capturedLat >= -90 && data.capturedLat <= 90)) &&
+             (data.capturedLng == null || (data.capturedLng is number && data.capturedLng >= -180 && data.capturedLng <= 180)) &&
+             isNonEmptyString(data.uploadedBy, 1, 128) &&
+             data.uploadedByRole in ['admin', 'office'] &&
+             isBoundedString(data.uploadedByName, 100) &&
+             isNonEmptyString(data.verificationStatus, 1, 100) &&
+             isNonEmptyString(data.storageNote, 1, 400) &&
+             data.accessCount is int && data.accessCount >= 0 &&
+             (data.lastAccessedAt == null || data.lastAccessedAt is timestamp) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidAppeal(data, appealId) {
+      return validKeys(data, [
+               'appealId', 'challanId', 'challanNumber', 'violationId',
+               'ownerId', 'ownerName', 'registrationNumber', 'reason',
+               'evidenceReference', 'evidenceHash', 'status',
+               'adminDecisionNotes', 'reviewedBy', 'reviewedAt',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.appealId, 1, 64) &&
+             data.appealId == appealId &&
+             isNonEmptyString(data.challanId, 1, 64) &&
+             isNonEmptyString(data.challanNumber, 1, 40) &&
+             isNonEmptyString(data.violationId, 1, 64) &&
+             isNonEmptyString(data.ownerId, 1, 128) &&
+             isBoundedString(data.ownerName, 100) &&
+             isNonEmptyString(data.registrationNumber, 4, 20) &&
+             isNonEmptyString(data.reason, 15, 1000) &&
+             isBoundedString(data.evidenceReference, 200) &&
+             isBoundedString(data.evidenceHash, 128) &&
+             data.status in ['Submitted', 'Under Review', 'Approved - Waived', 'Rejected'] &&
+             isBoundedString(data.adminDecisionNotes, 1000) &&
+             isNullableString(data.reviewedBy, 1, 128) &&
+             (data.reviewedAt == null || data.reviewedAt is timestamp) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidPublicNotice(data, noticeId) {
+      return hasRequiredFields(data, [
+               'noticeId', 'sourceIncidentId', 'category', 'severity',
+               'location', 'advisoryStatus', 'summary', 'active', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'noticeId', 'sourceIncidentId', 'category', 'severity',
+               'location', 'latitude', 'longitude', 'advisoryStatus',
+               'summary', 'active', 'publishedAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.noticeId, 1, 80) &&
+             data.noticeId == noticeId &&
+             isNonEmptyString(data.sourceIncidentId, 1, 64) &&
+             data.category in [
+               'Road Accident', 'Traffic Congestion', 'Broken Traffic Signal',
+               'Road Damage', 'Road Blockage', 'Public Safety Hazard',
+               'Emergency Situation', 'Other'
+             ] &&
+             data.severity in ['Low', 'Medium', 'High', 'Critical'] &&
+             isNonEmptyString(data.location, 3, 200) &&
+             (!('latitude' in data) || data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             data.advisoryStatus in ['Submitted', 'Under Review', 'Assigned', 'In Progress', 'Resolved', 'Rejected'] &&
+             isNonEmptyString(data.summary, 3, 400) &&
+             data.active is bool &&
+             (!('publishedAt' in data) || data.publishedAt is timestamp) &&
+             data.updatedAt is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules (roleIndex + 3-Role Nested Hierarchy)
     // ===============================================================
@@ -922,7 +1222,28 @@ service cloud.firestore {
 
     // 4c. E-Challans (under users/office; 1-to-1 deterministic CHL-{violationId} locked to approved violation)
     match /users/office/challans/{challanId} {
-      allow read: if isAdmin() ||
+      // Allow get on non-existent deterministic CHL-{violationId} ONLY for an Official related to
+      // the linked existing violation (required by _finalizeReview tx.get(challanRef) before creation).
+      allow get: if isAdmin() ||
+                    (resource == null &&
+                     isOffice() &&
+                     challanId.size() > 4 &&
+                     challanId[0:4] == 'CHL-' &&
+                     exists(/databases/$(database)/documents/users/office/violations/$(challanId[4:challanId.size()])) &&
+                     isOfficeRelatedToViolationData(
+                       get(/databases/$(database)/documents/users/office/violations/$(challanId[4:challanId.size()])).data
+                     )) ||
+                    (resource != null &&
+                     ((isCitizen() && isOwner(resource.data.ownerId)) ||
+                      (isOffice() && (
+                        resource.data.createdBy == request.auth.uid ||
+                        (exists(/databases/$(database)/documents/users/office/violations/$(resource.data.violationId)) &&
+                         isOfficeRelatedToViolationData(
+                           get(/databases/$(database)/documents/users/office/violations/$(resource.data.violationId)).data
+                         ))
+                      ))));
+
+      allow list: if isAdmin() ||
                      (isCitizen() && isOwner(resource.data.ownerId)) ||
                      (isOffice() && (
                        resource.data.createdBy == request.auth.uid ||
@@ -1096,6 +1417,155 @@ service cloud.firestore {
                        isValidNotification(request.resource.data, notificationId) &&
                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
                        request.resource.data.read == true;
+
+      allow delete: if false;
+    }
+
+    // 6a. Traffic junctions & signal nodes (under users/office)
+    match /users/office/junctions/{junctionId} {
+      allow read: if isAdmin() || isOffice();
+
+      allow create: if isAdmin() &&
+                       isValidJunction(request.resource.data, junctionId) &&
+                       request.resource.data.createdBy == request.auth.uid &&
+                       request.resource.data.updatedBy == request.auth.uid;
+
+      allow update: if isAdmin() &&
+                       isValidJunction(request.resource.data, junctionId) &&
+                       request.resource.data.updatedBy == request.auth.uid &&
+                       areImmutableFieldsUnchanged(['junctionId', 'createdBy', 'createdAt']);
+
+      allow delete: if false;
+    }
+
+    // 6b. Citizen & officer road incident reports (under users/citizen)
+    match /users/citizen/incidents/{incidentId} {
+      allow read: if isAdmin() ||
+                     (isActiveUser() && resource.data.reporterId == request.auth.uid) ||
+                     (isOffice() && resource.data.assignedOfficerId == request.auth.uid);
+
+      allow create: if isActiveUser() &&
+                       isValidIncident(request.resource.data, incidentId) &&
+                       request.resource.data.incidentId == incidentId &&
+                       request.resource.data.reporterId == request.auth.uid &&
+                       request.resource.data.reporterRole == callerRole() &&
+                       request.resource.data.status == 'Submitted' &&
+                       request.resource.data.assignedOfficerId == null &&
+                       request.resource.data.isPublicAdvisory == false;
+
+      allow update: if (isAdmin() &&
+                        isValidIncident(request.resource.data, incidentId) &&
+                        areImmutableFieldsUnchanged(['incidentId', 'reporterId', 'reporterRole', 'createdAt']) &&
+                        (request.resource.data.assignedOfficerId == resource.data.assignedOfficerId ||
+                         request.resource.data.assignedOfficerId == null ||
+                         adminHasRoleForUid(request.resource.data.assignedOfficerId, 'office'))) ||
+                       (isOffice() &&
+                        isValidIncident(request.resource.data, incidentId) &&
+                        resource.data.assignedOfficerId == request.auth.uid &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'status', 'resolutionNotes', 'updatedAt'
+                        ]) &&
+                        request.resource.data.status in ['In Progress', 'Resolved']);
+
+      allow delete: if false;
+    }
+
+    // 6c. Emergency green corridor operations (under users/office; citizens strictly blocked)
+    match /users/office/emergencies/{emergencyId} {
+      allow read: if isAdmin() || isOffice();
+
+      allow create: if (isAdmin() || isOffice()) &&
+                       isValidEmergency(request.resource.data, emergencyId) &&
+                       request.resource.data.emergencyId == emergencyId &&
+                       request.resource.data.status == 'Active' &&
+                       request.resource.data.createdBy == request.auth.uid &&
+                       request.resource.data.prioritySimulationOnly == true;
+
+      allow update: if (isAdmin() || isOffice()) &&
+                       isValidEmergency(request.resource.data, emergencyId) &&
+                       resource.data.status == 'Active' &&
+                       request.resource.data.status in ['Completed', 'Cancelled'] &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'status', 'updatedAt'
+                       ]);
+
+      allow delete: if false;
+    }
+
+    // 6d. Digital evidence vault metadata & SHA-256 hashes (under users/office; citizens strictly blocked)
+    match /users/office/evidenceVault/{evidenceId} {
+      allow read: if isAdmin() ||
+                     (isOffice() && resource.data.uploadedBy == request.auth.uid);
+
+      allow create: if (isAdmin() || isOffice()) &&
+                       isValidEvidenceVaultRecord(request.resource.data, evidenceId) &&
+                       request.resource.data.evidenceId == evidenceId &&
+                       request.resource.data.uploadedBy == request.auth.uid &&
+                       request.resource.data.uploadedByRole == callerRole() &&
+                       request.resource.data.accessCount == 0 &&
+                       request.resource.data.lastAccessedAt == null;
+
+      allow update: if (isAdmin() || (isOffice() && resource.data.uploadedBy == request.auth.uid)) &&
+                       isValidEvidenceVaultRecord(request.resource.data, evidenceId) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'accessCount', 'lastAccessedAt'
+                       ]) &&
+                       request.resource.data.accessCount == resource.data.accessCount + 1 &&
+                       request.resource.data.lastAccessedAt is timestamp;
+
+      allow delete: if false;
+    }
+
+    // 6e. Citizen E-Challan appeals & administrative adjudication (under users/citizen)
+    match /users/citizen/appeals/{appealId} {
+      allow read: if isAdmin() || (isCitizen() && isOwner(resource.data.ownerId));
+
+      allow create: if isCitizen() &&
+                       isValidAppeal(request.resource.data, appealId) &&
+                       request.resource.data.appealId == appealId &&
+                       request.resource.data.ownerId == request.auth.uid &&
+                       request.resource.data.status == 'Submitted' &&
+                       request.resource.data.reviewedBy == null &&
+                       request.resource.data.reviewedAt == null &&
+                       request.resource.data.adminDecisionNotes == '' &&
+                       exists(/databases/$(database)/documents/users/office/challans/$(request.resource.data.challanId)) &&
+                       get(/databases/$(database)/documents/users/office/challans/$(request.resource.data.challanId)).data.ownerId == request.auth.uid &&
+                       get(/databases/$(database)/documents/users/office/challans/$(request.resource.data.challanId)).data.status != 'Cancelled' &&
+                       get(/databases/$(database)/documents/users/office/challans/$(request.resource.data.challanId)).data.violationId == request.resource.data.violationId &&
+                       get(/databases/$(database)/documents/users/office/challans/$(request.resource.data.challanId)).data.challanNumber == request.resource.data.challanNumber;
+
+      allow update: if isAdmin() &&
+                       isValidAppeal(request.resource.data, appealId) &&
+                       resource.data.status in ['Submitted', 'Under Review'] &&
+                       request.resource.data.status in ['Under Review', 'Approved - Waived', 'Rejected'] &&
+                       isNonEmptyString(request.resource.data.adminDecisionNotes, 5, 1000) &&
+                       request.resource.data.reviewedBy == request.auth.uid &&
+                       request.resource.data.reviewedAt is timestamp &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'status', 'adminDecisionNotes', 'reviewedBy', 'reviewedAt', 'updatedAt'
+                       ]) &&
+                       areImmutableFieldsUnchanged([
+                         'appealId', 'challanId', 'challanNumber', 'violationId',
+                         'ownerId', 'ownerName', 'registrationNumber', 'reason',
+                         'evidenceReference', 'evidenceHash', 'createdAt'
+                       ]) &&
+                       (request.resource.data.status != 'Approved - Waived' ||
+                        (existsAfter(/databases/$(database)/documents/users/office/challans/$(resource.data.challanId)) &&
+                         getAfter(/databases/$(database)/documents/users/office/challans/$(resource.data.challanId)).data.status == 'Cancelled'));
+
+      allow delete: if false;
+    }
+
+    // 7. Anonymized public transparency advisories (root collection; strictly non-PII)
+    match /publicNotices/{noticeId} {
+      allow read: if true;
+
+      allow create: if isAdmin() &&
+                       isValidPublicNotice(request.resource.data, noticeId);
+
+      allow update: if isAdmin() &&
+                       isValidPublicNotice(request.resource.data, noticeId) &&
+                       areImmutableFieldsUnchanged(['noticeId', 'sourceIncidentId']);
 
       allow delete: if false;
     }

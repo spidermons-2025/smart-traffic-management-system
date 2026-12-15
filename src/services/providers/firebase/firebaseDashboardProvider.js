@@ -604,8 +604,12 @@ function enrichViolationRecord(v, usersMap, officersMap, vehiclesMap, typesMap, 
     ownerName: owner?.fullName || 'Registered Citizen',
     ownerEmail: owner?.email || '',
     ownerPhone: owner?.phone || '',
-    officerName: assignedOfficer?.fullName || 'Unassigned',
-    assignedOfficerName: assignedOfficer?.fullName || 'Unassigned',
+    officerName:
+      assignedOfficer?.fullName ||
+      (v.assignedOfficerId ? 'Assigned Official' : 'Unassigned'),
+    assignedOfficerName:
+      assignedOfficer?.fullName ||
+      (v.assignedOfficerId ? 'Assigned Official' : 'Unassigned'),
     assignedOfficerBadge: assignedOfficer?.badgeNumber || '',
     createdByOfficerName:
       createdByOfficer?.fullName || v.reportedBy || 'System',
@@ -740,6 +744,21 @@ export const firebaseDashboardProvider = {
         (u) => u.roleKey === 'citizen' || u.role === 'Citizen'
       ).length
       const totalOfficers = scoped.officers.length
+      const pendingVehiclesCount = scoped.vehicles.filter(
+        (v) => v.status === 'Pending Verification'
+      ).length
+
+      const [junctionsSnap, incidentsSnap] = await Promise.all([
+        getDocs(query(collection(db, COLS.JUNCTIONS), limit(LIMITS.DEFAULT_LIST_LIMIT))).catch(
+          () => ({ docs: [] })
+        ),
+        getDocs(query(collection(db, COLS.INCIDENTS), limit(LIMITS.DEFAULT_LIST_LIMIT))).catch(
+          () => ({ docs: [] })
+        ),
+      ])
+      const activeIncidentsCount = incidentsSnap.docs.filter(
+        (d) => !['Resolved', 'Rejected'].includes(d.data()?.status)
+      ).length
 
       return {
         metrics: {
@@ -747,10 +766,14 @@ export const firebaseDashboardProvider = {
           totalCitizens,
           totalOfficers,
           totalVehicles: scoped.vehicles.length,
+          pendingVehiclesCount,
           totalViolations: scoped.violations.length,
           pendingApprovals,
           challansIssued,
           totalFineCollection,
+          activeIncidentsCount,
+          totalJunctionsCount: junctionsSnap.docs.length,
+          supportsMobilityOps: true,
         },
         challanStatusOverview: challanCounts,
         violationTrends,
@@ -794,8 +817,12 @@ export const firebaseDashboardProvider = {
 
     return officers
       .map((off) => {
-        const assignedCases = violations.filter(
+        const assignedList = violations.filter(
           (v) => v.assignedOfficerId === off.id
+        )
+        const assignedCases = assignedList.length
+        const pendingCases = assignedList.filter((v) =>
+          ['Pending Review', 'Assigned', 'Under Review'].includes(v.reviewStatus)
         ).length
         const reviewedCases = violations.filter(
           (v) =>
@@ -805,6 +832,7 @@ export const firebaseDashboardProvider = {
         return {
           ...off,
           assignedCases,
+          pendingCases,
           reviewedCases,
         }
       })
@@ -1138,13 +1166,19 @@ export const firebaseDashboardProvider = {
 
       await setDoc(doc(db, COLS.VEHICLES, vehicleId), newVehicle)
       await writeActivityAndNotification(db, {
-        actorId: currentUser.id,
+        actorId: ownerId,
         actorRole: 'citizen',
         actorName: currentUser.fullName,
         action: 'Vehicle Registered',
         targetId: vehicleId,
         targetType: 'Vehicle Registry',
         description: `Registered vehicle ${formatted} (${newVehicle.manufacturer} ${newVehicle.model}) for verification.`,
+        notification: {
+          userId: ownerId,
+          title: `Vehicle Submitted: ${formatted}`,
+          message: `Your registration for ${formatted} (${newVehicle.manufacturer} ${newVehicle.model}) is Pending Verification.`,
+          type: 'info',
+        },
       })
 
       invalidateCache()
@@ -1839,7 +1873,7 @@ export const firebaseDashboardProvider = {
         targetType: 'Violation Queue',
         description: `${isReassign ? 'Reassigned' : 'Assigned'} ${violationId} (${violation.registrationNumber}) to ${officer.fullName}.`,
         notification: {
-          userId: officerId,
+          userId: assignedOfficerUid,
           title: `Case Assigned: ${violation.registrationNumber}`,
           message: `Violation ${violationId} (${violation.violationType}) assigned to you for review.`,
           type: 'warning',
@@ -2526,8 +2560,11 @@ export const firebaseDashboardProvider = {
     if (!paymentIdOrTxn) return null
     try {
       const db = requireDb()
-      let snap = await getDoc(doc(db, COLS.PAYMENTS, paymentIdOrTxn))
-      if (!snap.exists()) {
+      let snap = null
+      if (String(paymentIdOrTxn).startsWith('PAY-')) {
+        snap = await getDoc(doc(db, COLS.PAYMENTS, paymentIdOrTxn))
+      }
+      if (!snap || !snap.exists()) {
         const constraints = [where('transactionId', '==', paymentIdOrTxn), limit(1)]
         if (viewerUser?.roleKey === 'citizen') {
           constraints.unshift(where('ownerId', '==', viewerUser.uid || viewerUser.id))
@@ -2932,8 +2969,11 @@ export const firebaseDashboardProvider = {
   async generateDemoReceipt(paymentIdOrChallanId, viewerUser = null) {
     try {
       const db = requireDb()
-      let paymentSnap = await getDoc(doc(db, COLS.PAYMENTS, paymentIdOrChallanId))
-      if (!paymentSnap.exists()) {
+      let paymentSnap = null
+      if (String(paymentIdOrChallanId || '').startsWith('PAY-')) {
+        paymentSnap = await getDoc(doc(db, COLS.PAYMENTS, paymentIdOrChallanId))
+      }
+      if (!paymentSnap || !paymentSnap.exists()) {
         const constraints = [
           where('challanId', '==', paymentIdOrChallanId),
           where('paymentStatus', '==', 'Successful'),

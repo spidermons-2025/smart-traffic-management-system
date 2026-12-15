@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
+  AlertTriangle,
   BarChart3,
   Bell,
   Car,
@@ -9,11 +10,14 @@ import {
   CreditCard,
   Eye,
   FileText,
+  Gavel,
   IndianRupee,
   LayoutDashboard,
   Lock,
   Pencil,
   Plus,
+  QrCode,
+  Radio,
   Receipt,
   Search,
   ShieldAlert,
@@ -23,14 +27,20 @@ import {
   XCircle,
 } from 'lucide-react'
 import { CitizenOverviewSection } from '../../components/citizen/CitizenOverviewSection'
+import { ChallanAppealsPanel } from '../../components/challans/ChallanAppealsPanel'
 import { DemoPaymentCheckout } from '../../components/challans/DemoPaymentCheckout'
 import { DemoReceiptModal } from '../../components/challans/DemoReceiptModal'
 import { DigitalChallanModal } from '../../components/challans/DigitalChallanModal'
+import { QrBadgeModal } from '../../components/common/QrBadgeModal'
 import { DataTable } from '../../components/dashboard/DataTable'
 import { EvidenceModal } from '../../components/dashboard/EvidenceModal'
 import { StatCard } from '../../components/dashboard/StatCard'
 import { StatusBadge } from '../../components/dashboard/StatusBadge'
+import { IncidentManagementPanel } from '../../components/mobility/IncidentManagementPanel'
 import { PageHeader } from '../../components/ui/PageHeader'
+import { SectionErrorBoundary } from '../../components/common/SectionErrorBoundary'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { useToast } from '../../context/useToast'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -53,7 +63,10 @@ const SECTION_TITLES = {
   vehicles: 'My Vehicles',
   violations: 'Violation History',
   challans: 'My Challans',
+  appeals: 'Challan Appeals',
   payments: 'Payments & Receipts',
+  incidents: 'Report Incident',
+  'road-alerts': 'Road Alerts',
   insights: 'Personal Insights',
   notifications: 'Notifications',
   profile: 'Profile & Settings',
@@ -68,6 +81,7 @@ export function CitizenDashboardPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const { user } = useAuth()
+  const { pushToast } = useToast()
   const activeSection = SECTION_TITLES[section] ? section : 'overview'
   const preselectedChallanId = searchParams.get('challanId') || ''
 
@@ -92,6 +106,10 @@ export function CitizenDashboardPage() {
   const [preferenceSavedBanner, setPreferenceSavedBanner] = useState(false)
   const [insightsTimeRange, setInsightsTimeRange] = useState('all')
   const [personalInsights, setPersonalInsights] = useState(null)
+  const [citizenIncidents, setCitizenIncidents] = useState([])
+  const [citizenAppeals, setCitizenAppeals] = useState([])
+  const [roadAlerts, setRoadAlerts] = useState([])
+  const [qrBadgeTarget, setQrBadgeTarget] = useState(null)
   const [refreshTick, setRefreshTick] = useState(0)
 
   // Phase 3 Citizen Vehicle Management state
@@ -117,11 +135,17 @@ export function CitizenDashboardPage() {
       analyticsService.getCitizenPersonalAnalytics(user, {
         timeRange: insightsTimeRange,
       }),
+      dashboardDataService.getIncidents(user).catch(() => []),
+      dashboardDataService.getAppeals(user).catch(() => []),
+      dashboardDataService.getPublicTransparencyData().catch(() => ({ notices: [] })),
     ])
-      .then(([data, insights]) => {
+      .then(([data, insights, incList, aplList, pubData]) => {
         if (!active) return
         setCitizenData(data)
         setPersonalInsights(insights)
+        setCitizenIncidents(incList)
+        setCitizenAppeals(aplList)
+        setRoadAlerts(pubData?.notices || [])
         setError('')
         setLoading(false)
       })
@@ -144,7 +168,10 @@ export function CitizenDashboardPage() {
     { label: 'My Vehicles', to: '/dashboard/citizen/vehicles', icon: Car },
     { label: 'Violation History', to: '/dashboard/citizen/violations', icon: ShieldAlert },
     { label: 'My Challans', to: '/dashboard/citizen/challans', icon: FileText },
+    { label: 'Challan Appeals', to: '/dashboard/citizen/appeals', icon: Gavel },
     { label: 'Payments & Receipts', to: '/dashboard/citizen/payments', icon: CreditCard },
+    { label: 'Incident Reporting', to: '/dashboard/citizen/incidents', icon: AlertTriangle },
+    { label: 'Road Alerts', to: '/dashboard/citizen/road-alerts', icon: Radio },
     { label: 'Personal Insights', to: '/dashboard/citizen/insights', icon: BarChart3 },
     {
       label: 'Notifications',
@@ -458,6 +485,21 @@ export function CitizenDashboardPage() {
                       <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                       Details
                     </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        setQrBadgeTarget({
+                          kind: 'vehicle',
+                          recordId: v.vehicleId,
+                          displayTitle: `Vehicle QR — ${v.registrationNumber}`,
+                          subtitle: `${v.manufacturer} ${v.model} (${v.status})`,
+                        })
+                      }
+                    >
+                      <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                      QR
+                    </Button>
                     {isPending ? (
                       <>
                         <Button
@@ -579,6 +621,8 @@ export function CitizenDashboardPage() {
           </div>
           <div className="sm:col-span-4">
             <select
+              id="citizen-challan-status-filter"
+              name="challanStatusFilter"
               aria-label="Filter challans by status"
               value={challanStatusFilter}
               onChange={(e) => setChallanStatusFilter(e.target.value)}
@@ -653,6 +697,21 @@ export function CitizenDashboardPage() {
                   >
                     <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                     View Challan
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      setQrBadgeTarget({
+                        kind: 'challan',
+                        recordId: c.challanId,
+                        displayTitle: `E-Challan QR — ${c.challanNumber}`,
+                        subtitle: `${c.registrationNumber} • ${c.status}`,
+                      })
+                    }
+                  >
+                    <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                    QR
                   </Button>
                   <Button
                     variant="ghost"
@@ -761,10 +820,15 @@ export function CitizenDashboardPage() {
 
           <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-12">
             <div className="sm:col-span-4">
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              <label
+                htmlFor="citizen-payment-status-filter"
+                className="block text-[11px] font-medium text-slate-500 mb-1"
+              >
                 Payment Status
               </label>
               <select
+                id="citizen-payment-status-filter"
+                name="paymentStatusFilter"
                 aria-label="Filter citizen payments by status"
                 value={paymentStatusFilter}
                 onChange={(e) => setPaymentStatusFilter(e.target.value)}
@@ -1028,6 +1092,8 @@ export function CitizenDashboardPage() {
           </div>
           <div className="sm:col-span-4">
             <select
+              id="citizen-violation-status-filter"
+              name="violationStatusFilter"
               aria-label="Filter violation history by status"
               value={violationStatusFilter}
               onChange={(e) => setViolationStatusFilter(e.target.value)}
@@ -1161,6 +1227,8 @@ export function CitizenDashboardPage() {
           </div>
           <div className="flex items-center gap-2">
             <select
+              id="citizen-insights-time-range"
+              name="insightsTimeRange"
               aria-label="Personal insights time range"
               value={insightsTimeRange}
               onChange={(e) => setInsightsTimeRange(e.target.value)}
@@ -1403,7 +1471,7 @@ export function CitizenDashboardPage() {
           </div>
           <div>
             <dt className="text-xs font-medium text-slate-500">Phone Number</dt>
-            <dd className="mt-1 font-medium text-slate-800">{user?.phone}</dd>
+            <dd className="mt-1 font-medium text-slate-800">{user?.phone || 'Not provided'}</dd>
           </div>
         </dl>
 
@@ -1411,18 +1479,28 @@ export function CitizenDashboardPage() {
           <h3 className="text-sm font-semibold text-[#101B2D]">
             Notification Preferences (Simulated)
           </h3>
-          <label className="flex items-center justify-between rounded-md border border-slate-200 bg-[#F5F7FA] px-4 py-3 text-sm cursor-pointer">
+          <label
+            htmlFor="citizen-email-alerts-pref"
+            className="flex items-center justify-between rounded-md border border-slate-200 bg-[#F5F7FA] px-4 py-3 text-sm cursor-pointer"
+          >
             <span>Receive E-Challan issuance email alerts</span>
             <input
+              id="citizen-email-alerts-pref"
+              name="emailAlertsEnabled"
               type="checkbox"
               checked={emailAlertsEnabled}
               onChange={(e) => setEmailAlertsEnabled(e.target.checked)}
               className="h-4 w-4 rounded border-slate-300 text-[#101B2D]"
             />
           </label>
-          <label className="flex items-center justify-between rounded-md border border-slate-200 bg-[#F5F7FA] px-4 py-3 text-sm cursor-pointer">
+          <label
+            htmlFor="citizen-sms-alerts-pref"
+            className="flex items-center justify-between rounded-md border border-slate-200 bg-[#F5F7FA] px-4 py-3 text-sm cursor-pointer"
+          >
             <span>Receive SMS due-date reminders</span>
             <input
+              id="citizen-sms-alerts-pref"
+              name="smsAlertsEnabled"
               type="checkbox"
               checked={smsAlertsEnabled}
               onChange={(e) => setSmsAlertsEnabled(e.target.checked)}
@@ -1452,14 +1530,73 @@ export function CitizenDashboardPage() {
       profilePath="/dashboard/citizen/profile"
       notificationRefreshToken={refreshTick}
     >
-      {activeSection === 'overview' && renderOverview()}
-      {activeSection === 'vehicles' && renderVehiclesSection()}
-      {activeSection === 'violations' && renderViolationsSection()}
-      {activeSection === 'challans' && renderChallansSection()}
-      {activeSection === 'payments' && renderPaymentsSection()}
-      {activeSection === 'insights' && renderPersonalInsightsSection()}
-      {activeSection === 'notifications' && renderNotificationsSection()}
-      {activeSection === 'profile' && renderProfileSection()}
+      <SectionErrorBoundary
+        key={activeSection}
+        sectionTitle={SECTION_TITLES[activeSection]}
+        onRetry={loadCitizenData}
+        onReturnOverview={() => navigate('/dashboard/citizen')}
+      >
+        {activeSection === 'overview' && renderOverview()}
+        {activeSection === 'vehicles' && renderVehiclesSection()}
+        {activeSection === 'violations' && renderViolationsSection()}
+        {activeSection === 'challans' && renderChallansSection()}
+        {activeSection === 'appeals' && (
+          <ChallanAppealsPanel
+            appeals={citizenAppeals}
+            challans={citizenData?.challans || []}
+            loading={loading}
+            error={error}
+            onRetry={loadCitizenData}
+            currentUser={user}
+            onChanged={loadCitizenData}
+            onNotify={pushToast}
+          />
+        )}
+        {activeSection === 'payments' && renderPaymentsSection()}
+        {activeSection === 'incidents' && (
+          <IncidentManagementPanel
+            incidents={citizenIncidents}
+            loading={loading}
+            error={error}
+            onRetry={loadCitizenData}
+            currentUser={user}
+            onChanged={loadCitizenData}
+            onNotify={pushToast}
+          />
+        )}
+        {activeSection === 'road-alerts' && (
+          <div className="space-y-5">
+            <PageHeader
+              eyebrow="Public Safety Feed"
+              title="City Road Alerts & Advisories"
+              description="Anonymized hazard and closure notices published by Traffic Administration."
+              badges={<Badge variant="cyan">Zero PII Public Advisories</Badge>}
+            />
+            {roadAlerts.length === 0 ? (
+              <EmptyState
+                title="No active road alerts"
+                description="Published public traffic advisories and road closure notices appear here."
+              />
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {roadAlerts.map((n) => (
+                  <div key={n.id} className="clay-card border border-slate-200 bg-white p-5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-semibold text-[#101B32]">{n.id}</span>
+                      <StatusBadge status={n.severity} />
+                    </div>
+                    <p className="text-sm font-bold text-[#17243A]">{n.category} — {n.location}</p>
+                    <p className="text-xs text-[#74839A]">{n.summary}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {activeSection === 'insights' && renderPersonalInsightsSection()}
+        {activeSection === 'notifications' && renderNotificationsSection()}
+        {activeSection === 'profile' && renderProfileSection()}
+      </SectionErrorBoundary>
 
       <EvidenceModal
         record={selectedEvidence}
@@ -1491,11 +1628,17 @@ export function CitizenDashboardPage() {
         onSubmit={handleVehicleFormSubmit}
       />
 
-      <VehicleDetailsModal
-        vehicle={vehicleDetailsTarget}
-        onClose={() => setVehicleDetailsTarget(null)}
-        showOwnerDetails={false}
-      />
+      <SectionErrorBoundary
+        key={`citizen-veh-modal-${vehicleDetailsTarget?.vehicleId || 'none'}`}
+        sectionTitle="Vehicle Details Drawer"
+        onRetry={() => setVehicleDetailsTarget(null)}
+      >
+        <VehicleDetailsModal
+          vehicle={vehicleDetailsTarget}
+          onClose={() => setVehicleDetailsTarget(null)}
+          showOwnerDetails={false}
+        />
+      </SectionErrorBoundary>
 
       <ConfirmVehicleActionModal
         key={
@@ -1531,6 +1674,15 @@ export function CitizenDashboardPage() {
       <DemoReceiptModal
         receipt={selectedReceipt}
         onClose={() => setSelectedReceipt(null)}
+      />
+
+      <QrBadgeModal
+        open={Boolean(qrBadgeTarget)}
+        onClose={() => setQrBadgeTarget(null)}
+        kind={qrBadgeTarget?.kind}
+        recordId={qrBadgeTarget?.recordId}
+        displayTitle={qrBadgeTarget?.displayTitle}
+        subtitle={qrBadgeTarget?.subtitle}
       />
     </DashboardLayout>
   )

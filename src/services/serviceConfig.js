@@ -17,6 +17,12 @@ export const SERVICE_CONFIG = {
     PAYMENTS: 'users/citizen/payments',
     NOTIFICATIONS: 'users/citizen/notifications',
     ACTIVITIES: 'users/admin/activities',
+    JUNCTIONS: 'users/office/junctions',
+    INCIDENTS: 'users/citizen/incidents',
+    EMERGENCIES: 'users/office/emergencies',
+    EVIDENCE_VAULT: 'users/office/evidenceVault',
+    APPEALS: 'users/citizen/appeals',
+    PUBLIC_NOTICES: 'publicNotices',
   },
   SPARK_QUERY_LIMITS: {
     DEFAULT_LIST_LIMIT: 100,

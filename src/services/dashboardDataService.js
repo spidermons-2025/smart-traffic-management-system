@@ -1,4 +1,5 @@
 import { firebaseDashboardProvider } from './providers/firebase/firebaseDashboardProvider.js'
+import { mobilityFirebaseService } from './providers/firebase/mobilityFirebaseService.js'
 
 /**
  * Unified Dashboard Data Service backed strictly by Cloud Firestore.
@@ -276,5 +277,82 @@ export const dashboardDataService = {
 
   getPaymentsPage(options) {
     return firebaseDashboardProvider.getPaymentsPage(options)
+  },
+
+  // Urban Mobility, Junctions, Incidents, Emergencies, Evidence Vault, Appeals & Public Notices
+  getJunctions() {
+    return mobilityFirebaseService.getJunctions()
+  },
+
+  createJunction(payload, adminUser) {
+    return mobilityFirebaseService.createJunction(payload, adminUser)
+  },
+
+  updateJunction(junctionId, updates, adminUser) {
+    return mobilityFirebaseService.updateJunction(junctionId, updates, adminUser)
+  },
+
+  getIncidents(viewerUser, filters) {
+    return mobilityFirebaseService.getIncidents(viewerUser, filters)
+  },
+
+  reportIncident(payload, actingUser) {
+    return mobilityFirebaseService.reportIncident(payload, actingUser)
+  },
+
+  assignIncident(incidentId, officerObj, adminUser) {
+    return mobilityFirebaseService.assignIncident(incidentId, officerObj, adminUser)
+  },
+
+  updateIncidentStatus(incidentId, updates, actingUser) {
+    return mobilityFirebaseService.updateIncidentStatus(incidentId, updates, actingUser)
+  },
+
+  getEmergencyOperations() {
+    return mobilityFirebaseService.getEmergencyOperations()
+  },
+
+  createEmergencyOperation(payload, actingUser) {
+    return mobilityFirebaseService.createEmergencyOperation(payload, actingUser)
+  },
+
+  updateEmergencyStatus(emergencyId, status, actingUser) {
+    return mobilityFirebaseService.updateEmergencyStatus(emergencyId, status, actingUser)
+  },
+
+  getEvidenceVaultRecords(actingUser) {
+    return mobilityFirebaseService.getEvidenceVaultRecords(actingUser)
+  },
+
+  recordEvidenceMetadata(payload, actingUser) {
+    return mobilityFirebaseService.recordEvidenceMetadata(payload, actingUser)
+  },
+
+  logEvidenceAccess(evidenceId, actingUser) {
+    return mobilityFirebaseService.logEvidenceAccess(evidenceId, actingUser)
+  },
+
+  getAppeals(viewerUser) {
+    return mobilityFirebaseService.getAppeals(viewerUser)
+  },
+
+  submitChallanAppeal(payload, citizenUser) {
+    return mobilityFirebaseService.submitChallanAppeal(payload, citizenUser)
+  },
+
+  resolveChallanAppeal(appealId, payload, adminUser) {
+    return mobilityFirebaseService.resolveChallanAppeal(appealId, payload, adminUser)
+  },
+
+  getPublicTransparencyData() {
+    return mobilityFirebaseService.getPublicTransparencyData()
+  },
+
+  getAllAuditLogs(limitCount) {
+    return mobilityFirebaseService.getAllAuditLogs(limitCount)
+  },
+
+  verifyQrReference(kind, recordId, viewerUser) {
+    return mobilityFirebaseService.verifyQrReference(kind, recordId, viewerUser)
   },
 }

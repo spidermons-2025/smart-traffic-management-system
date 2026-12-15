@@ -2,13 +2,14 @@ import { AboutSection } from '../components/landing/AboutSection'
 import { FeaturesSection } from '../components/landing/FeaturesSection'
 import { HeroSection } from '../components/landing/HeroSection'
 import { HowItWorksSection } from '../components/landing/HowItWorksSection'
+import { MobilityShowcaseSection } from '../components/landing/MobilityShowcaseSection'
 import { RolesSection } from '../components/landing/RolesSection'
 import { StatsSection } from '../components/landing/StatsSection'
 import { MainLayout } from '../layouts/MainLayout'
 import { platformService } from '../services/platformService'
 
 /**
- * Primary SmartTraffic 3D Command Center Landing Page.
+ * Primary SmartTraffic 3D Urban Mobility Command Landing Page.
  */
 export function LandingPage() {
   const {
@@ -24,6 +25,7 @@ export function LandingPage() {
   return (
     <MainLayout>
       <HeroSection citySampleHotspots={citySampleHotspots} />
+      <MobilityShowcaseSection />
       <FeaturesSection features={features} />
       <RolesSection roles={roles} />
       <HowItWorksSection steps={howItWorks} />

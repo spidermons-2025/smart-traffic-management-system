@@ -120,3 +120,52 @@ export function getNotificationsCollection(db) {
 export function getNotificationDocRef(db, notificationId) {
   return doc(db, 'users', 'citizen', 'notifications', notificationId)
 }
+
+// Urban Mobility, Incidents, Emergencies, Evidence Vault, Appeals & Public Notices
+export function getJunctionsCollection(db) {
+  return collection(db, 'users', 'office', 'junctions')
+}
+
+export function getJunctionDocRef(db, junctionId) {
+  return doc(db, 'users', 'office', 'junctions', junctionId)
+}
+
+export function getIncidentsCollection(db) {
+  return collection(db, 'users', 'citizen', 'incidents')
+}
+
+export function getIncidentDocRef(db, incidentId) {
+  return doc(db, 'users', 'citizen', 'incidents', incidentId)
+}
+
+export function getEmergenciesCollection(db) {
+  return collection(db, 'users', 'office', 'emergencies')
+}
+
+export function getEmergencyDocRef(db, emergencyId) {
+  return doc(db, 'users', 'office', 'emergencies', emergencyId)
+}
+
+export function getEvidenceVaultCollection(db) {
+  return collection(db, 'users', 'office', 'evidenceVault')
+}
+
+export function getEvidenceVaultDocRef(db, evidenceId) {
+  return doc(db, 'users', 'office', 'evidenceVault', evidenceId)
+}
+
+export function getAppealsCollection(db) {
+  return collection(db, 'users', 'citizen', 'appeals')
+}
+
+export function getAppealDocRef(db, appealId) {
+  return doc(db, 'users', 'citizen', 'appeals', appealId)
+}
+
+export function getPublicNoticesCollection(db) {
+  return collection(db, 'publicNotices')
+}
+
+export function getPublicNoticeDocRef(db, noticeId) {
+  return doc(db, 'publicNotices', noticeId)
+}

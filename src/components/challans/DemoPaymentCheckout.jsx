@@ -185,8 +185,9 @@ export function DemoPaymentCheckout({
           title="Demo Payment Only — No Real Money Will Be Transferred"
         >
           This interface demonstrates the complete E-Challan settlement lifecycle using
-          mock transactions persisted in your browser. Do not enter real UPI PINs, card
-          numbers, CVVs, or banking passwords—none are requested here.
+          simulated test transactions saved in Cloud Firestore (Demo Only — no real money
+          transferred). Do not enter real UPI PINs, card numbers, CVVs, or banking
+          passwords—none are requested here.
         </Alert>
 
         {requestedNonPendingChallan && (
@@ -367,6 +368,29 @@ export function DemoPaymentCheckout({
                     >
                       <XCircle className="h-4 w-4" aria-hidden="true" />
                       Simulate Failed Payment
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="md"
+                      disabled={isProcessing}
+                      onClick={() =>
+                        onFailPayment(
+                          activeSession.paymentId,
+                          'Cancelled by citizen prior to simulated settlement.'
+                        ).then((res) => {
+                          if (res?.success) {
+                            setInitiatedSession(null)
+                            setOutcomeBanner({
+                              type: 'info',
+                              title: 'Demo Payment Session Cancelled',
+                              message:
+                                'You may select another demonstration method or retry payment.',
+                            })
+                          }
+                        })
+                      }
+                    >
+                      Cancel Session
                     </Button>
                   </div>
                 </div>

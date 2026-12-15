@@ -256,7 +256,7 @@ export function SmartCityHeroVisual({ hotspots = [] }) {
               <rect x="206" y="0" width="88" height="380" fill="#0A2756" />
               <rect x="0" y="146" width="500" height="88" fill="#0A2756" />
 
-              {/* Curbs */}
+                {/* Curbs */}
               <line x1="206" y1="0" x2="206" y2="146" stroke="#334155" strokeWidth="2" />
               <line x1="294" y1="0" x2="294" y2="146" stroke="#334155" strokeWidth="2" />
               <line x1="206" y1="234" x2="206" y2="380" stroke="#334155" strokeWidth="2" />
@@ -265,6 +265,21 @@ export function SmartCityHeroVisual({ hotspots = [] }) {
               <line x1="294" y1="146" x2="500" y2="146" stroke="#334155" strokeWidth="2" />
               <line x1="0" y1="234" x2="206" y2="234" stroke="#334155" strokeWidth="2" />
               <line x1="294" y1="234" x2="500" y2="234" stroke="#334155" strokeWidth="2" />
+
+              {/* Smart Streetlights along approach medians */}
+              {[
+                { x: 196, y: 80 },
+                { x: 304, y: 80 },
+                { x: 196, y: 300 },
+                { x: 304, y: 300 },
+                { x: 112, y: 138 },
+                { x: 388, y: 242 },
+              ].map((lamp, idx) => (
+                <g key={`lamp-${idx}`}>
+                  <circle cx={lamp.x} cy={lamp.y} r="10" fill="#20C6D7" fillOpacity="0.14" />
+                  <circle cx={lamp.x} cy={lamp.y} r="2.6" fill="#FFB547" />
+                </g>
+              ))}
 
               {/* Center Lane Markings */}
               <line x1="250" y1="0" x2="250" y2="128" stroke="#475569" strokeWidth="1.5" strokeDasharray="8 8" />

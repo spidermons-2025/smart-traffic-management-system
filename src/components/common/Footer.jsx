@@ -78,6 +78,16 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/transparency" className="hover:text-[#F5A623] transition-colors">
+                  Public Transparency
+                </Link>
+              </li>
+              <li>
+                <Link to="/verify" className="hover:text-[#F5A623] transition-colors">
+                  QR Verifier
+                </Link>
+              </li>
+              <li>
                 <Link to="/login" className="hover:text-[#F5A623] transition-colors">
                   Portal Login
                 </Link>

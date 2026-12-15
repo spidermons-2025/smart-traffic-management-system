@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
+  Activity,
+  AlertTriangle,
+  Ambulance,
   BarChart3,
   Car,
   CheckCircle2,
@@ -8,10 +11,13 @@ import {
   CreditCard,
   Download,
   Eye,
+  FileCheck2,
   FileText,
+  Gavel,
   IndianRupee,
   LayoutDashboard,
   ListChecks,
+  Map as MapIcon,
   PauseCircle,
   Pencil,
   PlayCircle,
@@ -22,27 +28,39 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  TrafficCone,
   UserCheck,
   Users,
   XCircle,
 } from 'lucide-react'
 import { AdminOfficerModals } from '../../components/admin/AdminOfficerModals'
 import { AdminOverviewSection } from '../../components/admin/AdminOverviewSection'
+import { AuditLogsPanel } from '../../components/admin/AuditLogsPanel'
 import { AnalyticsDrillDownModal } from '../../components/analytics/AnalyticsDrillDownModal'
 import { AnalyticsFilterBar } from '../../components/analytics/AnalyticsFilterBar'
 import { CategoryAnalyticsPanel } from '../../components/analytics/CategoryAnalyticsPanel'
 import { FinancialAnalyticsPanel } from '../../components/analytics/FinancialAnalyticsPanel'
+import { ForecastingPanel } from '../../components/analytics/ForecastingPanel'
 import { HotspotsPanel } from '../../components/analytics/HotspotsPanel'
 import { InteractiveTrendChart } from '../../components/analytics/InteractiveTrendChart'
 import { PeakHoursPanel } from '../../components/analytics/PeakHoursPanel'
 import { RepeatOffendersPanel } from '../../components/analytics/RepeatOffendersPanel'
 import { CancelChallanModal } from '../../components/challans/CancelChallanModal'
+import { ChallanAppealsPanel } from '../../components/challans/ChallanAppealsPanel'
 import { DemoReceiptModal } from '../../components/challans/DemoReceiptModal'
 import { DigitalChallanModal } from '../../components/challans/DigitalChallanModal'
 import { DataTable } from '../../components/dashboard/DataTable'
 import { StatCard } from '../../components/dashboard/StatCard'
 import { StatusBadge } from '../../components/dashboard/StatusBadge'
 import { UpcomingModulePlaceholder } from '../../components/dashboard/UpcomingModulePlaceholder'
+import { EvidenceVaultPanel } from '../../components/evidence/EvidenceVaultPanel'
+import { AdaptiveSignalSimulator } from '../../components/mobility/AdaptiveSignalSimulator'
+import { EmergencyCorridorPanel } from '../../components/mobility/EmergencyCorridorPanel'
+import { IncidentManagementPanel } from '../../components/mobility/IncidentManagementPanel'
+import { JunctionManagementPanel } from '../../components/mobility/JunctionManagementPanel'
+import { LiveTrafficMap } from '../../components/mobility/LiveTrafficMap'
+import { SectionErrorBoundary } from '../../components/common/SectionErrorBoundary'
+import { useToast } from '../../context/useToast'
 import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -72,28 +90,44 @@ import { formatAppErrorMessage } from '../../utils/errorMessages'
 import { formatInr } from '../../utils/formatters'
 
 const ADMIN_NAV_ITEMS = [
-  { label: 'Overview', to: '/dashboard/admin', end: true, icon: LayoutDashboard },
+  { label: 'Command Center', to: '/dashboard/admin', end: true, icon: LayoutDashboard },
+  { label: 'Live Traffic Map', to: '/dashboard/admin/traffic-map', icon: MapIcon },
+  { label: 'Junction Management', to: '/dashboard/admin/junctions', icon: TrafficCone },
+  { label: 'Signal Simulator', to: '/dashboard/admin/signal-simulator', icon: Activity },
+  { label: 'Emergency Ops', to: '/dashboard/admin/emergency', icon: Ambulance },
+  { label: 'Incident Management', to: '/dashboard/admin/incidents', icon: AlertTriangle },
   { label: 'User Management', to: '/dashboard/admin/users', icon: Users },
   { label: 'Officer Management', to: '/dashboard/admin/officers', icon: ShieldCheck },
   { label: 'Vehicle Registry', to: '/dashboard/admin/vehicles', icon: Car },
   { label: 'Violation Management', to: '/dashboard/admin/violations', icon: ShieldAlert },
   { label: 'Violation Categories', to: '/dashboard/admin/violation-types', icon: ListChecks },
+  { label: 'Evidence Vault', to: '/dashboard/admin/evidence', icon: FileCheck2 },
   { label: 'E-Challan Management', to: '/dashboard/admin/challans', icon: FileText },
+  { label: 'Challan Appeals', to: '/dashboard/admin/appeals', icon: Gavel },
   { label: 'Payment Records', to: '/dashboard/admin/payments', icon: CreditCard },
   { label: 'Analytics & Reports', to: '/dashboard/admin/analytics', icon: BarChart3 },
+  { label: 'Audit Logs', to: '/dashboard/admin/audit-logs', icon: FileText },
   { label: 'Settings', to: '/dashboard/admin/settings', icon: Settings },
 ]
 
 const SECTION_TITLES = {
-  overview: 'Overview',
+  overview: 'Command Center',
+  'traffic-map': 'Live Traffic Map',
+  junctions: 'Junction Management',
+  'signal-simulator': 'Signal Simulator',
+  emergency: 'Emergency Operations',
+  incidents: 'Incident Management',
   users: 'User Management',
   officers: 'Officer Management',
   vehicles: 'Vehicle Registry',
   violations: 'Violation Management',
   'violation-types': 'Violation Categories',
+  evidence: 'Digital Evidence Vault',
   challans: 'E-Challan Management',
+  appeals: 'Challan Appeals',
   payments: 'Payment Records',
   analytics: 'Analytics & Reports',
+  'audit-logs': 'Audit Logs',
   settings: 'Settings',
 }
 
@@ -119,6 +153,7 @@ export function AdminDashboardPage() {
   const { section = 'overview' } = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
+  const { pushToast } = useToast()
   const activeSection = SECTION_TITLES[section] ? section : 'overview'
 
   const [loading, setLoading] = useState(true)
@@ -211,6 +246,11 @@ export function AdminDashboardPage() {
   const [analyticsDrillDown, setAnalyticsDrillDown] = useState(null)
 
   const [selectedViolationDetails, setSelectedViolationDetails] = useState(null)
+  const [junctionsList, setJunctionsList] = useState([])
+  const [incidentsList, setIncidentsList] = useState([])
+  const [emergenciesList, setEmergenciesList] = useState([])
+  const [evidenceVaultList, setEvidenceVaultList] = useState([])
+  const [appealsList, setAppealsList] = useState([])
   const [refreshTick, setRefreshTick] = useState(0)
 
   const loadSectionData = () => {
@@ -271,6 +311,11 @@ export function AdminDashboardPage() {
       }),
       dashboardDataService.getPaymentStatistics(),
       analyticsService.getAdminAnalytics(analyticsFilters),
+      dashboardDataService.getJunctions().catch(() => []),
+      dashboardDataService.getIncidents(user).catch(() => []),
+      dashboardDataService.getEmergencyOperations().catch(() => []),
+      dashboardDataService.getEvidenceVaultRecords(user).catch(() => []),
+      dashboardDataService.getAppeals(user).catch(() => []),
     ])
       .then(
         ([
@@ -288,6 +333,11 @@ export function AdminDashboardPage() {
           payments,
           pStats,
           adminAnalytics,
+          junctions,
+          incidents,
+          emergencies,
+          evVault,
+          appeals,
         ]) => {
           if (!active) return
           setOverviewData(overview)
@@ -304,6 +354,11 @@ export function AdminDashboardPage() {
           setPaymentsList(payments)
           setPaymentStats(pStats)
           setAnalyticsData(adminAnalytics)
+          setJunctionsList(junctions)
+          setIncidentsList(incidents)
+          setEmergenciesList(emergencies)
+          setEvidenceVaultList(evVault)
+          setAppealsList(appeals)
           setError('')
           setLoading(false)
         }
@@ -348,6 +403,7 @@ export function AdminDashboardPage() {
     paymentDateTo,
     analyticsFilters,
     refreshTick,
+    user,
   ])
 
   const renderOverview = () => (
@@ -365,9 +421,9 @@ export function AdminDashboardPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#101B2D]">User Management Preview</h1>
+          <h1 className="text-xl font-bold text-[#101B2D]">User Management</h1>
           <p className="text-sm text-slate-600">
-            Searchable and filterable directory of Citizen, Officer, and Admin sample records.
+            Searchable and filterable directory of Citizen, Traffic Official, and Administrator accounts in Cloud Firestore.
           </p>
         </div>
         <Badge variant="neutral">{usersList.length} Matching Users</Badge>
@@ -386,6 +442,8 @@ export function AdminDashboardPage() {
         </div>
         <div className="sm:col-span-3">
           <select
+            id="admin-user-role-filter"
+            name="userRoleFilter"
             aria-label="Filter by role"
             value={userRoleFilter}
             onChange={(e) => setUserRoleFilter(e.target.value)}
@@ -399,6 +457,8 @@ export function AdminDashboardPage() {
         </div>
         <div className="sm:col-span-3">
           <select
+            id="admin-user-status-filter"
+            name="userStatusFilter"
             aria-label="Filter by account status"
             value={userStatusFilter}
             onChange={(e) => setUserStatusFilter(e.target.value)}
@@ -517,6 +577,8 @@ export function AdminDashboardPage() {
         </div>
         <div className="sm:col-span-5">
           <select
+            id="admin-officer-zone-filter"
+            name="officerZoneFilter"
             aria-label="Filter by zone"
             value={officerZoneFilter}
             onChange={(e) => setOfficerZoneFilter(e.target.value)}
@@ -584,7 +646,7 @@ export function AdminDashboardPage() {
                 size="sm"
                 onClick={() => setManagedOfficerPreview(o)}
               >
-                Manage Preview
+                Manage Officer
               </Button>
             ),
           },
@@ -751,6 +813,8 @@ export function AdminDashboardPage() {
           </div>
           <div className="sm:col-span-3">
             <select
+              id="admin-vehicle-type-filter"
+              name="vehicleTypeFilter"
               aria-label="Filter by vehicle type"
               value={vehicleTypeFilter}
               onChange={(e) => setVehicleTypeFilter(e.target.value)}
@@ -766,6 +830,8 @@ export function AdminDashboardPage() {
           </div>
           <div className="sm:col-span-3">
             <select
+              id="admin-vehicle-status-filter"
+              name="vehicleStatusFilter"
               aria-label="Filter by verification status"
               value={vehicleStatusFilter}
               onChange={(e) => setVehicleStatusFilter(e.target.value)}
@@ -917,6 +983,9 @@ export function AdminDashboardPage() {
             },
           ]}
         />
+
+        {/* Historical Activity Statistical Projection */}
+        <ForecastingPanel violations={allViolationsList} incidents={incidentsList} />
       </div>
     )
   }
@@ -1064,6 +1133,8 @@ export function AdminDashboardPage() {
             </div>
             <div className="md:col-span-3">
               <select
+                id="admin-violation-type-filter"
+                name="violationTypeFilter"
                 aria-label="Filter by violation category"
                 value={violationTypeFilter}
                 onChange={(e) => setViolationTypeFilter(e.target.value)}
@@ -1079,6 +1150,8 @@ export function AdminDashboardPage() {
             </div>
             <div className="md:col-span-3">
               <select
+                id="admin-violation-status-filter"
+                name="violationStatusFilter"
                 aria-label="Filter by review status"
                 value={violationStatusFilter}
                 onChange={(e) => setViolationStatusFilter(e.target.value)}
@@ -1094,6 +1167,8 @@ export function AdminDashboardPage() {
             </div>
             <div className="md:col-span-2">
               <select
+                id="admin-violation-officer-filter"
+                name="violationOfficerFilter"
                 aria-label="Filter by officer"
                 value={violationOfficerFilter}
                 onChange={(e) => setViolationOfficerFilter(e.target.value)}
@@ -1114,6 +1189,8 @@ export function AdminDashboardPage() {
             <label className="inline-flex items-center gap-2">
               <span>Date From:</span>
               <input
+                id="admin-violation-date-from"
+                name="violationDateFrom"
                 type="date"
                 value={violationDateFrom}
                 onChange={(e) => setViolationDateFrom(e.target.value)}
@@ -1123,6 +1200,8 @@ export function AdminDashboardPage() {
             <label className="inline-flex items-center gap-2">
               <span>Date To:</span>
               <input
+                id="admin-violation-date-to"
+                name="violationDateTo"
                 type="date"
                 value={violationDateTo}
                 onChange={(e) => setViolationDateTo(e.target.value)}
@@ -1248,6 +1327,9 @@ export function AdminDashboardPage() {
             },
           ]}
         />
+
+        {/* Historical Activity Statistical Projection */}
+        <ForecastingPanel violations={allViolationsList} incidents={incidentsList} />
       </div>
     )
   }
@@ -1761,6 +1843,9 @@ export function AdminDashboardPage() {
             },
           ]}
         />
+
+        {/* Historical Activity Statistical Projection */}
+        <ForecastingPanel violations={allViolationsList} incidents={incidentsList} />
       </div>
     )
   }
@@ -1981,6 +2066,9 @@ export function AdminDashboardPage() {
             },
           ]}
         />
+
+        {/* Historical Activity Statistical Projection */}
+        <ForecastingPanel violations={allViolationsList} incidents={incidentsList} />
       </div>
     )
   }
@@ -2560,6 +2648,9 @@ export function AdminDashboardPage() {
             )
           }}
         />
+
+        {/* Historical Activity Statistical Projection */}
+        <ForecastingPanel violations={allViolationsList} incidents={incidentsList} />
       </div>
     )
   }
@@ -2574,7 +2665,7 @@ export function AdminDashboardPage() {
         </p>
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+      <div className="clay-card p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
             <h2 className="text-base font-semibold text-[#101B2D]">
@@ -2588,19 +2679,19 @@ export function AdminDashboardPage() {
         </div>
 
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
-          <div className="rounded border border-slate-200 bg-[#F5F7FA] p-3">
+          <div className="clay-inset p-3">
             <dt className="text-slate-500">Authentication</dt>
             <dd className="mt-1 font-semibold text-[#101B2D]">
               Firebase Auth (Email/Password)
             </dd>
           </div>
-          <div className="rounded border border-slate-200 bg-[#F5F7FA] p-3">
+          <div className="clay-inset p-3">
             <dt className="text-slate-500">Database</dt>
             <dd className="mt-1 font-semibold text-[#101B2D]">
               Cloud Firestore (Spark Limits)
             </dd>
           </div>
-          <div className="rounded border border-slate-200 bg-[#F5F7FA] p-3">
+          <div className="clay-inset p-3">
             <dt className="text-slate-500">Cloud Storage</dt>
             <dd className="mt-1 font-semibold text-[#101B2D]">
               Disabled (Spark-Compatible)
@@ -2610,10 +2701,13 @@ export function AdminDashboardPage() {
 
         <Alert variant="info" title="Trusted Admin &amp; Officer Provisioning">
           Admin and Traffic Officer accounts cannot be self-registered or
-          promoted from the browser. Provision privileged accounts manually in
-          Firebase Authentication and create their{' '}
-          <span className="font-mono">users/&#123;uid&#125;</span> document in
-          Cloud Firestore with <span className="font-mono">accountStatus: &quot;active&quot;</span>.
+          promoted from the browser. Provision Administrator accounts manually in
+          Firebase Authentication with{' '}
+          <span className="font-mono">users/admin/users/&#123;slug&#125;</span> +{' '}
+          <span className="font-mono">roleIndex/&#123;uid&#125;</span>, and Traffic
+          Official accounts via Officer Management or Firebase Console under{' '}
+          <span className="font-mono">users/office/users/&#123;slug&#125;</span> with{' '}
+          <span className="font-mono">accountStatus: &quot;active&quot;</span>.
         </Alert>
       </div>
 
@@ -2638,16 +2732,100 @@ export function AdminDashboardPage() {
       profilePath="/dashboard/admin/settings"
       notificationRefreshToken={refreshTick}
     >
-      {activeSection === 'overview' && renderOverview()}
-      {activeSection === 'users' && renderUsersSection()}
-      {activeSection === 'officers' && renderOfficersSection()}
-      {activeSection === 'vehicles' && renderVehiclesSection()}
-      {activeSection === 'violations' && renderViolationsSection()}
-      {activeSection === 'violation-types' && renderViolationTypesSection()}
-      {activeSection === 'challans' && renderChallansSection()}
-      {activeSection === 'payments' && renderPaymentsSection()}
-      {activeSection === 'analytics' && renderAnalyticsSection()}
-      {activeSection === 'settings' && renderSettingsSection()}
+      <SectionErrorBoundary
+        key={activeSection}
+        sectionTitle={SECTION_TITLES[activeSection]}
+        onRetry={loadSectionData}
+        onReturnOverview={() => navigate('/dashboard/admin')}
+      >
+        {activeSection === 'overview' && renderOverview()}
+        {activeSection === 'traffic-map' && (
+          <LiveTrafficMap
+            junctions={junctionsList}
+            incidents={incidentsList}
+            emergencies={emergenciesList}
+            violations={allViolationsList}
+            onOpenJunctions={() => navigate('/dashboard/admin/junctions')}
+            onOpenIncidents={() => navigate('/dashboard/admin/incidents')}
+          />
+        )}
+        {activeSection === 'junctions' && (
+          <JunctionManagementPanel
+            junctions={junctionsList}
+            incidents={incidentsList}
+            loading={loading}
+            error={error}
+            onRetry={loadSectionData}
+            currentUser={user}
+            onChanged={loadSectionData}
+            onOpenMap={() => navigate('/dashboard/admin/traffic-map')}
+            onNotify={pushToast}
+          />
+        )}
+        {activeSection === 'signal-simulator' && (
+          <AdaptiveSignalSimulator junctions={junctionsList} />
+        )}
+        {activeSection === 'emergency' && (
+          <EmergencyCorridorPanel
+            emergencies={emergenciesList}
+            junctions={junctionsList}
+            loading={loading}
+            error={error}
+            onRetry={loadSectionData}
+            currentUser={user}
+            onChanged={loadSectionData}
+            onOpenMap={() => navigate('/dashboard/admin/traffic-map')}
+            onNotify={pushToast}
+          />
+        )}
+        {activeSection === 'incidents' && (
+          <IncidentManagementPanel
+            incidents={incidentsList}
+            officers={officersList}
+            loading={loading}
+            error={error}
+            onRetry={loadSectionData}
+            currentUser={user}
+            onChanged={loadSectionData}
+            onNotify={pushToast}
+          />
+        )}
+        {activeSection === 'users' && renderUsersSection()}
+        {activeSection === 'officers' && renderOfficersSection()}
+        {activeSection === 'vehicles' && renderVehiclesSection()}
+        {activeSection === 'violations' && renderViolationsSection()}
+        {activeSection === 'violation-types' && renderViolationTypesSection()}
+        {activeSection === 'evidence' && (
+          <EvidenceVaultPanel
+            records={evidenceVaultList}
+            violations={allViolationsList}
+            incidents={incidentsList}
+            loading={loading}
+            error={error}
+            onRetry={loadSectionData}
+            currentUser={user}
+            onChanged={loadSectionData}
+            onNotify={pushToast}
+          />
+        )}
+        {activeSection === 'challans' && renderChallansSection()}
+        {activeSection === 'appeals' && (
+          <ChallanAppealsPanel
+            appeals={appealsList}
+            challans={challansList}
+            loading={loading}
+            error={error}
+            onRetry={loadSectionData}
+            currentUser={user}
+            onChanged={loadSectionData}
+            onNotify={pushToast}
+          />
+        )}
+        {activeSection === 'payments' && renderPaymentsSection()}
+        {activeSection === 'analytics' && renderAnalyticsSection()}
+        {activeSection === 'audit-logs' && <AuditLogsPanel />}
+        {activeSection === 'settings' && renderSettingsSection()}
+      </SectionErrorBoundary>
 
       <ViolationDetailsModal
         key={`admin-vio-${selectedViolationDetails?.violationId || 'none'}`}
@@ -2739,11 +2917,17 @@ export function AdminDashboardPage() {
         onSubmit={handleViolationTypeSubmit}
       />
 
-      <VehicleDetailsModal
-        vehicle={selectedVehicleDetails}
-        onClose={() => setSelectedVehicleDetails(null)}
-        showOwnerDetails={true}
-      />
+      <SectionErrorBoundary
+        key={`admin-veh-modal-${selectedVehicleDetails?.vehicleId || 'none'}`}
+        sectionTitle="Vehicle Details Drawer"
+        onRetry={() => setSelectedVehicleDetails(null)}
+      >
+        <VehicleDetailsModal
+          vehicle={selectedVehicleDetails}
+          onClose={() => setSelectedVehicleDetails(null)}
+          showOwnerDetails={true}
+        />
+      </SectionErrorBoundary>
 
       <VehicleFormModal
         key={editingVehicle ? `admin-edit-${editingVehicle.vehicleId}` : 'admin-edit-closed'}
