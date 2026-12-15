@@ -45,6 +45,8 @@ import { IncidentManagementPanel } from '../../components/mobility/IncidentManag
 import PersistentNotificationCenter from '../../components/notifications/PersistentNotificationCenter'
 import { RoadClosureManagerPanel } from '../../components/v4/RoadClosureManagerPanel'
 import { VehicleCompliancePanel } from '../../components/v4/VehicleCompliancePanel'
+import { PublicFineCalculatorPanel } from '../../components/v5/PublicFineCalculatorPanel'
+import { SchoolAndEventSafetyPanel } from '../../components/v5/SchoolAndEventSafetyPanel'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SectionErrorBoundary } from '../../components/common/SectionErrorBoundary'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -1768,6 +1770,8 @@ export function CitizenDashboardPage() {
         {activeSection === 'road-alerts' && (
           <div className="space-y-5">
             <RoadClosureManagerPanel readOnly={true} />
+            <SchoolAndEventSafetyPanel readOnly={true} />
+            <PublicFineCalculatorPanel />
             <VehicleCompliancePanel />
             <PageHeader
               eyebrow="Public Safety Feed"

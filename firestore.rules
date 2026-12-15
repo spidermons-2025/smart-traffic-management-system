@@ -601,6 +601,98 @@ rules_version = '2';
 //   - createdAt: timestamp (required, immutable)
 //   - updatedAt: timestamp (required)
 //
+// Collection: schoolZones (Version 5.0 - Public non-PII school zone safety notices)
+// Document ID: {zoneId}
+// Fields:
+//   - id: string (optional, immutable, == zoneId, 1..64 chars)
+//   - schoolName: string (required, 3..150 chars)
+//   - location: string (required, 3..200 chars)
+//   - speedLimitKmph: number (required, 10..50)
+//   - operatingHours: string | null (optional, <= 60 chars)
+//   - crossingCount: number (optional, 1..50)
+//   - riskLevel: string (optional, enum: 'Low' | 'Medium' | 'High' | 'Critical')
+//   - status: string (required, enum: 'Active' | 'Inactive' | 'Scheduled')
+//   - latitude: number | null (optional, -90..90)
+//   - longitude: number | null (optional, -180..180)
+//   - notes: string | null (optional, <= 500 chars)
+//   - createdByUid: string (optional, immutable, 1..128 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: trafficEvents (Version 5.0 - Event Traffic Planner)
+// Document ID: {eventId}
+// Fields:
+//   - id: string (optional, immutable, == eventId, 1..64 chars)
+//   - eventName: string (required, 3..150 chars)
+//   - eventType: string (required, 1..60 chars)
+//   - location: string (required, 3..200 chars)
+//   - expectedCrowd: number (required, 0..10000000)
+//   - plannedDiversion: string | null (optional, <= 500 chars)
+//   - parkingAreas: string | null (optional, <= 500 chars)
+//   - emergencyRoute: string | null (optional, <= 500 chars)
+//   - publishedToPublic: bool (required)
+//   - diversionActivated: bool (optional)
+//   - status: string (required, enum: 'Planned' | 'Active' | 'Completed' | 'Cancelled')
+//   - startAt: timestamp | string | null (optional, 1..40 chars if string)
+//   - endAt: timestamp | string | null (optional, 1..40 chars if string)
+//   - createdByUid: string (optional, immutable, 1..128 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: cameraInstallations (Version 5.0 - Restricted to Admin/Office; never stores credentials/streamUrl/ipAddress)
+// Document ID: {camId}
+// Fields:
+//   - id: string (optional, immutable, == camId, 1..64 chars)
+//   - name: string (required, 2..150 chars)
+//   - cameraType: string (required, 1..60 chars)
+//   - location: string (required, 2..200 chars)
+//   - status: string (required, enum: 'Operational' | 'Maintenance' | 'Offline' | 'Planned' | 'Decommissioned')
+//   - junctionId: string | null (optional, <= 64 chars)
+//   - corridor: string | null (optional, <= 150 chars)
+//   - latitude: number | null (optional, -90..90)
+//   - longitude: number | null (optional, -180..180)
+//   - notes: string | null (optional, <= 500 chars)
+//   - createdByUid: string (optional, immutable, 1..128 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: fineRules (Version 5.0 - Public non-PII MV Act Fine Schedule)
+// Document ID: {ruleId}
+// Fields:
+//   - id: string (optional, immutable, == ruleId, 1..64 chars)
+//   - violation: string (required, 3..150 chars)
+//   - vehicleCategory: string (required, 2..80 chars)
+//   - fineAmountInr: number (required, 0..500000)
+//   - ruleReference: string (required, 3..200 chars)
+//   - additionalPenalty: string | null (optional, <= 500 chars)
+//   - lastVerified: string | null (optional, <= 40 chars)
+//   - source: string | null (optional, <= 200 chars)
+//   - verified: bool (optional)
+//   - status: string (optional, enum: 'Active' | 'Inactive' | 'Archived')
+//   - createdAt: timestamp (optional, immutable)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: trafficSimScenarios (Version 5.0 - What-If Traffic Scenario Simulator)
+// Document ID: {scenarioId}
+// Fields:
+//   - id: string (optional, immutable, == scenarioId, 1..64 chars)
+//   - name: string (required, 2..150 chars)
+//   - description: string | null (optional, <= 500 chars)
+//   - corridor: string | null (optional, <= 150 chars)
+//   - junctionId: string | null (optional, <= 64 chars)
+//   - baseVolumeVph: number (required, 0..100000)
+//   - roadClosed: bool (required)
+//   - greenSeconds: number (required, 5..600)
+//   - cycleSeconds: number (required, 10..600)
+//   - diversionSplitPct: number (optional, 0..100)
+//   - accidentLaneBlockagePct: number (optional, 0..100)
+//   - isSimulated: bool (optional)
+//   - results: map (optional, <= 20 keys)
+//   - disclaimer: string | null (optional, <= 500 chars)
+//   - createdByUid: string (optional, immutable, 1..128 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -1958,6 +2050,141 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    function isValidSchoolZone(data, zoneId) {
+      return hasRequiredFields(data, [
+               'schoolName', 'location', 'speedLimitKmph',
+               'status', 'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'schoolName', 'location', 'speedLimitKmph',
+               'operatingHours', 'crossingCount', 'riskLevel', 'status',
+               'latitude', 'longitude', 'notes', 'createdByUid',
+               'createdAt', 'updatedAt'
+             ]) &&
+             (!('id' in data) || (isNonEmptyString(data.id, 1, 64) && data.id == zoneId)) &&
+             isNonEmptyString(data.schoolName, 3, 150) &&
+             isNonEmptyString(data.location, 3, 200) &&
+             data.speedLimitKmph is number && data.speedLimitKmph >= 10 && data.speedLimitKmph <= 50 &&
+             isOptionalNullableString(data, 'operatingHours', 60) &&
+             (!('crossingCount' in data) || (data.crossingCount is number && data.crossingCount >= 1 && data.crossingCount <= 50)) &&
+             (!('riskLevel' in data) || (data.riskLevel is string && data.riskLevel in ['Low', 'Medium', 'High', 'Critical'])) &&
+             data.status is string && data.status in ['Active', 'Inactive', 'Scheduled'] &&
+             (!('latitude' in data) || data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             isOptionalNullableString(data, 'notes', 500) &&
+             (!('createdByUid' in data) || isNonEmptyString(data.createdByUid, 1, 128)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidTrafficEvent(data, eventId) {
+      return hasRequiredFields(data, [
+               'eventName', 'eventType', 'location', 'expectedCrowd',
+               'publishedToPublic', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'eventName', 'eventType', 'location', 'expectedCrowd',
+               'plannedDiversion', 'parkingAreas', 'emergencyRoute',
+               'publishedToPublic', 'diversionActivated', 'status',
+               'startAt', 'endAt', 'createdByUid', 'createdAt', 'updatedAt'
+             ]) &&
+             (!('id' in data) || (isNonEmptyString(data.id, 1, 64) && data.id == eventId)) &&
+             isNonEmptyString(data.eventName, 3, 150) &&
+             isNonEmptyString(data.eventType, 1, 60) &&
+             isNonEmptyString(data.location, 3, 200) &&
+             data.expectedCrowd is number && data.expectedCrowd >= 0 && data.expectedCrowd <= 10000000 &&
+             isOptionalNullableString(data, 'plannedDiversion', 500) &&
+             isOptionalNullableString(data, 'parkingAreas', 500) &&
+             isOptionalNullableString(data, 'emergencyRoute', 500) &&
+             data.publishedToPublic is bool &&
+             (!('diversionActivated' in data) || data.diversionActivated is bool) &&
+             data.status is string && data.status in ['Planned', 'Active', 'Completed', 'Cancelled'] &&
+             (!('startAt' in data) || data.startAt == null || data.startAt is timestamp || isNonEmptyString(data.startAt, 1, 40)) &&
+             (!('endAt' in data) || data.endAt == null || data.endAt is timestamp || isNonEmptyString(data.endAt, 1, 40)) &&
+             (!('createdByUid' in data) || isNonEmptyString(data.createdByUid, 1, 128)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidCameraInstallation(data, camId) {
+      return hasRequiredFields(data, [
+               'name', 'cameraType', 'location', 'status',
+               'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'name', 'cameraType', 'location', 'status',
+               'junctionId', 'corridor', 'latitude', 'longitude',
+               'notes', 'createdByUid', 'createdAt', 'updatedAt'
+             ]) &&
+             !data.keys().hasAny(['streamUrl', 'ipAddress', 'password', 'credentials']) &&
+             (!('id' in data) || (isNonEmptyString(data.id, 1, 64) && data.id == camId)) &&
+             isNonEmptyString(data.name, 2, 150) &&
+             isNonEmptyString(data.cameraType, 1, 60) &&
+             isNonEmptyString(data.location, 2, 200) &&
+             data.status is string && data.status in ['Operational', 'Maintenance', 'Offline', 'Planned', 'Decommissioned'] &&
+             isOptionalNullableString(data, 'junctionId', 64) &&
+             isOptionalNullableString(data, 'corridor', 150) &&
+             (!('latitude' in data) || data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             isOptionalNullableString(data, 'notes', 500) &&
+             (!('createdByUid' in data) || isNonEmptyString(data.createdByUid, 1, 128)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidFineRule(data, ruleId) {
+      return hasRequiredFields(data, [
+               'violation', 'vehicleCategory', 'fineAmountInr', 'ruleReference'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'violation', 'vehicleCategory', 'fineAmountInr',
+               'ruleReference', 'additionalPenalty', 'lastVerified',
+               'source', 'verified', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             (!('id' in data) || (isNonEmptyString(data.id, 1, 64) && data.id == ruleId)) &&
+             isNonEmptyString(data.violation, 3, 150) &&
+             isNonEmptyString(data.vehicleCategory, 2, 80) &&
+             data.fineAmountInr is number && data.fineAmountInr >= 0 && data.fineAmountInr <= 500000 &&
+             isNonEmptyString(data.ruleReference, 3, 200) &&
+             isOptionalNullableString(data, 'additionalPenalty', 500) &&
+             isOptionalNullableString(data, 'lastVerified', 40) &&
+             isOptionalNullableString(data, 'source', 200) &&
+             (!('verified' in data) || data.verified is bool) &&
+             (!('status' in data) || (data.status is string && data.status in ['Active', 'Inactive', 'Archived'])) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidTrafficSimScenario(data, scenarioId) {
+      return hasRequiredFields(data, [
+               'name', 'baseVolumeVph', 'roadClosed',
+               'greenSeconds', 'cycleSeconds', 'createdAt', 'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'name', 'description', 'corridor', 'junctionId',
+               'baseVolumeVph', 'roadClosed', 'greenSeconds', 'cycleSeconds',
+               'diversionSplitPct', 'accidentLaneBlockagePct', 'isSimulated',
+               'results', 'disclaimer', 'createdByUid', 'createdAt', 'updatedAt'
+             ]) &&
+             (!('id' in data) || (isNonEmptyString(data.id, 1, 64) && data.id == scenarioId)) &&
+             isNonEmptyString(data.name, 2, 150) &&
+             isOptionalNullableString(data, 'description', 500) &&
+             isOptionalNullableString(data, 'corridor', 150) &&
+             isOptionalNullableString(data, 'junctionId', 64) &&
+             data.baseVolumeVph is number && data.baseVolumeVph >= 0 && data.baseVolumeVph <= 100000 &&
+             data.roadClosed is bool &&
+             data.greenSeconds is number && data.greenSeconds >= 5 && data.greenSeconds <= 600 &&
+             data.cycleSeconds is number && data.cycleSeconds >= 10 && data.cycleSeconds <= 600 &&
+             (!('diversionSplitPct' in data) || (data.diversionSplitPct is number && data.diversionSplitPct >= 0 && data.diversionSplitPct <= 100)) &&
+             (!('accidentLaneBlockagePct' in data) || (data.accidentLaneBlockagePct is number && data.accidentLaneBlockagePct >= 0 && data.accidentLaneBlockagePct <= 100)) &&
+             (!('isSimulated' in data) || data.isSimulated is bool) &&
+             (!('results' in data) || (data.results is map && data.results.keys().size() <= 20)) &&
+             isOptionalNullableString(data, 'disclaimer', 500) &&
+             (!('createdByUid' in data) || isNonEmptyString(data.createdByUid, 1, 128)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules (roleIndex + 3-Role Nested Hierarchy)
     // ===============================================================
@@ -3177,6 +3404,99 @@ service cloud.firestore {
                        isAdmin() &&
                        isValidCityTrafficResource(request.resource.data, resId) &&
                        areImmutableFieldsUnchanged(['id', 'createdAt']);
+
+      allow delete: if isActiveUser() && isAdmin();
+    }
+
+    // ===============================================================
+    // 12. Version 5.0 Intelligent City Traffic Collections
+    // ===============================================================
+
+    // 12a. School Zone Safety Notices (Public non-PII read; Admin & Office write; Admin delete)
+    match /schoolZones/{zoneId} {
+      allow read: if true;
+
+      allow create: if isActiveUser() &&
+                       (isAdmin() || isOffice()) &&
+                       isValidSchoolZone(request.resource.data, zoneId) &&
+                       (!('createdByUid' in request.resource.data) ||
+                        request.resource.data.createdByUid == request.auth.uid);
+
+      allow update: if isActiveUser() &&
+                       (isAdmin() || isOffice()) &&
+                       isValidSchoolZone(request.resource.data, zoneId) &&
+                       areImmutableFieldsUnchanged(['id', 'createdByUid', 'createdAt']);
+
+      allow delete: if isActiveUser() && isAdmin();
+    }
+
+    // 12b. Event Traffic Planner (Public read only when publishedToPublic == true; Admin & Office read/write; Admin delete)
+    match /trafficEvents/{eventId} {
+      allow read: if resource.data.publishedToPublic == true ||
+                     (isActiveUser() && (isAdmin() || isOffice()));
+
+      allow create: if isActiveUser() &&
+                       (isAdmin() || isOffice()) &&
+                       isValidTrafficEvent(request.resource.data, eventId) &&
+                       (!('createdByUid' in request.resource.data) ||
+                        request.resource.data.createdByUid == request.auth.uid);
+
+      allow update: if isActiveUser() &&
+                       (isAdmin() || isOffice()) &&
+                       isValidTrafficEvent(request.resource.data, eventId) &&
+                       areImmutableFieldsUnchanged(['id', 'createdByUid', 'createdAt']);
+
+      allow delete: if isActiveUser() && isAdmin();
+    }
+
+    // 12c. Camera Installations (Admin & Office read; Admin-only write; never public; no credentials/streamUrl/ipAddress)
+    match /cameraInstallations/{camId} {
+      allow read: if isActiveUser() && (isAdmin() || isOffice());
+
+      allow create: if isActiveUser() &&
+                       isAdmin() &&
+                       isValidCameraInstallation(request.resource.data, camId) &&
+                       (!('createdByUid' in request.resource.data) ||
+                        request.resource.data.createdByUid == request.auth.uid);
+
+      allow update: if isActiveUser() &&
+                       isAdmin() &&
+                       isValidCameraInstallation(request.resource.data, camId) &&
+                       areImmutableFieldsUnchanged(['id', 'createdByUid', 'createdAt']);
+
+      allow delete: if isActiveUser() && isAdmin();
+    }
+
+    // 12d. Fine Rules Catalog (Public non-PII read; Admin-only write)
+    match /fineRules/{ruleId} {
+      allow read: if true;
+
+      allow create: if isActiveUser() &&
+                       isAdmin() &&
+                       isValidFineRule(request.resource.data, ruleId);
+
+      allow update: if isActiveUser() &&
+                       isAdmin() &&
+                       isValidFineRule(request.resource.data, ruleId) &&
+                       areImmutableFieldsUnchanged(['id', 'createdAt']);
+
+      allow delete: if isActiveUser() && isAdmin();
+    }
+
+    // 12e. What-If Traffic Simulation Scenarios (Admin & Office read/write; Admin delete)
+    match /trafficSimScenarios/{scenarioId} {
+      allow read: if isActiveUser() && (isAdmin() || isOffice());
+
+      allow create: if isActiveUser() &&
+                       (isAdmin() || isOffice()) &&
+                       isValidTrafficSimScenario(request.resource.data, scenarioId) &&
+                       (!('createdByUid' in request.resource.data) ||
+                        request.resource.data.createdByUid == request.auth.uid);
+
+      allow update: if isActiveUser() &&
+                       (isAdmin() || isOffice()) &&
+                       isValidTrafficSimScenario(request.resource.data, scenarioId) &&
+                       areImmutableFieldsUnchanged(['id', 'createdByUid', 'createdAt']);
 
       allow delete: if isActiveUser() && isAdmin();
     }
