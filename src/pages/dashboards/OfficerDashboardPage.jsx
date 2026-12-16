@@ -264,9 +264,10 @@ export function OfficerDashboardPage() {
       officerEmergencyAssignments.map((a, idx) => [a.assignmentId || a.id || `asn-${idx}`, a])
     ).values()
   )
-  const pendingEmergencyOffers = uniqueEmergencyAssignments.filter((a) =>
+  const pendingEmergencyOfferItems = uniqueEmergencyAssignments.filter((a) =>
     [ASSIGNMENT_STATUS.PENDING, ASSIGNMENT_STATUS.OFFERED].includes(a.status)
-  ).length
+  )
+  const pendingEmergencyOffers = pendingEmergencyOfferItems.length
   const activeEmergencyAssignmentsCount = uniqueEmergencyAssignments.filter((a) =>
     [ASSIGNMENT_STATUS.PENDING, ASSIGNMENT_STATUS.OFFERED, ASSIGNMENT_STATUS.ACCEPTED].includes(
       a.status
@@ -287,7 +288,7 @@ export function OfficerDashboardPage() {
       label: 'Pending Reviews',
       to: '/dashboard/office/pending',
       icon: Clock,
-      badge: officerData?.metrics?.pendingReviews || 0,
+      badge: (officerData?.metrics?.pendingReviews || 0) + pendingEmergencyOffers,
     },
     {
       label: 'Report Violation',
@@ -1956,6 +1957,15 @@ export function OfficerDashboardPage() {
         </Alert>
       )}
 
+      {user?.uid && (
+        <PersistentNotificationCenter
+          userId={user.uid}
+          role={user?.role || 'officer'}
+          enableSoundControls={true}
+          onNavigate={(path) => navigate(path)}
+        />
+      )}
+
       <SectionErrorBoundary
         key={activeSection}
         sectionTitle={SECTION_TITLES[activeSection]}
@@ -2001,6 +2011,46 @@ export function OfficerDashboardPage() {
               title="Pending Violation Reviews"
               description="Inspect captured evidence, verify vehicle metadata, record internal vs citizen-visible notes, and finalize approvals or rejections."
             />
+            {pendingEmergencyOfferItems.length > 0 && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#101B2D]">
+                      Pending Emergency Dispatch Offers ({pendingEmergencyOfferItems.length})
+                    </h2>
+                    <p className="text-xs text-slate-600">
+                      These emergency assignments are awaiting your acknowledgement in Emergency Dispatch.
+                    </p>
+                  </div>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => navigate('/dashboard/office/emergency-dispatch')}
+                  >
+                    <Radio className="h-4 w-4" aria-hidden="true" />
+                    Open Emergency Dispatch
+                  </Button>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {pendingEmergencyOfferItems.map((offer) => (
+                    <div
+                      key={offer.assignmentId || offer.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-white px-3 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-[#101B2D]">
+                          {offer.incidentId || offer.assignmentId} {offer.category ? `• ${offer.category}` : ''}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-600">
+                          {offer.location || offer.address || 'Assigned emergency location'} • {offer.priority || offer.status}
+                        </p>
+                      </div>
+                      <StatusBadge status={offer.status} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="clay-card p-4">
               <InputField
                 id="officer-pending-search"
@@ -2058,12 +2108,6 @@ export function OfficerDashboardPage() {
         {activeSection === 'challans' && renderChallansSection()}
         {activeSection === 'emergency-dispatch' && (
           <div className="space-y-6">
-            <PersistentNotificationCenter
-              userId={user?.uid}
-              role={user?.role || 'officer'}
-              enableSoundControls={true}
-              onNavigate={(path) => navigate(path)}
-            />
             <OfficerEmergencyAssignmentsPanel
               currentUser={user}
               assignments={officerEmergencyAssignments}

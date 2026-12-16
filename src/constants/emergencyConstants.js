@@ -886,8 +886,10 @@ export function validateCitizenSosInput(payload = {}) {
     errors.address = 'Incident location / landmark must be between 3 and 300 characters.'
   }
   if (!isValidGeoCoordinates(lat, lng)) {
-    errors.coordinates =
-      'Detect GPS location or enter valid Latitude (-90 to 90) and Longitude (-180 to 180).'
+    if (hasLat || hasLng) {
+      errors.coordinates =
+        'Enter valid Latitude (-90 to 90) and Longitude (-180 to 180), or leave both blank.'
+    }
   }
   if (imageReferences.length > 10) {
     errors.imageReferences = 'At most 10 image references can be attached per report.'

@@ -294,7 +294,7 @@ test('Failed database submission returns retryable error and succeeds on retry w
   assert.match(retryAttempt.data.reportId, /^EMG-RPT-/)
 })
 
-test('Invalid form submissions and fabricated/missing coordinates are rejected cleanly', async () => {
+test('Invalid form submissions and partial/out-of-range coordinates are rejected cleanly', async () => {
   resetSosIdempotencyCache()
   const { commits, deps } = createMockBatchDeps()
 
@@ -302,8 +302,8 @@ test('Invalid form submissions and fabricated/missing coordinates are rejected c
     incidentType: 'Made Up Category',
     description: 'short',
     address: 'ab',
-    latitude: null,
-    longitude: null,
+    latitude: 22.5,
+    longitude: '',
   })
   assert.equal(badValidation.valid, false)
   assert.ok(badValidation.errors.incidentType)

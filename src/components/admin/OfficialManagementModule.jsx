@@ -159,8 +159,8 @@ export function OfficialManagementModule({
     const canViewAdmins = currentUser?.roleKey === 'admin'
     Promise.all([
       adminGovernanceService.getStaffDirectory({ includeAdmins: canViewAdmins }),
-      adminGovernanceService.getDepartments(),
-      adminGovernanceService.getDesignations(),
+      adminGovernanceService.getDepartments().catch(() => []),
+      adminGovernanceService.getDesignations().catch(() => []),
       adminGovernanceService.getStaffDuties(currentUser).catch(() => []),
       adminGovernanceService.getAttendanceRecords(currentUser).catch(() => []),
       adminGovernanceService.checkAdminBackendStatus(),

@@ -1587,8 +1587,8 @@ service cloud.firestore {
                'ASSIGNED', 'ACCEPTED', 'RESPONDING', 'ON_SCENE',
                'RESOLVED', 'CLOSED', 'CANCELLED'
              ] &&
-             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
-             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             (data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
              data.address is string && data.address.size() >= 3 && data.address.size() <= 300 &&
              data.createdAt is timestamp &&
              data.updatedAt is timestamp &&
@@ -1656,8 +1656,8 @@ service cloud.firestore {
              ] &&
              data.description is string && data.description.size() >= 10 && data.description.size() <= 1500 &&
              (!('imageReferences' in data) || (data.imageReferences is list && data.imageReferences.size() <= 10)) &&
-             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
-             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             (data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
              data.submittedAt is timestamp &&
              data.verificationStatus in ['PENDING', 'LINKED', 'VERIFIED', 'REJECTED'] &&
              (!('priority' in data) || data.priority in ['critical', 'high', 'medium', 'low']) &&

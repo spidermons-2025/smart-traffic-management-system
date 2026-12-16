@@ -126,6 +126,13 @@ async function callBackendAdminStaff(payload) {
         error: data.error,
       }
     }
+    if (res.status >= 500 && !data?.error) {
+      return {
+        skipped: true,
+        code: 'ADMIN_BACKEND_UNAVAILABLE',
+        error: `Admin backend returned HTTP ${res.status}.`,
+      }
+    }
     if (!res.ok) {
       return {
         success: false,
@@ -744,12 +751,16 @@ export const adminGovernanceService = {
 
   // Departments & Designations
   async getDepartments() {
-    const db = requireDb()
-    const snap = await getDocs(query(getDepartmentsCollection(db), limit(60)))
-    const saved = snap.docs.map((s) => ({ id: s.id, ...s.data() }))
     const byName = new Map(DEFAULT_DEPARTMENTS.map((d) => [d.name.toLowerCase(), { ...d, id: d.deptId, isDefaultCatalog: true }]))
-    for (const row of saved) {
-      byName.set(String(row.name || '').toLowerCase(), { ...row, isDefaultCatalog: false })
+    try {
+      const db = requireDb()
+      const snap = await getDocs(query(getDepartmentsCollection(db), limit(60)))
+      const saved = snap.docs.map((s) => ({ id: s.id, ...s.data() }))
+      for (const row of saved) {
+        byName.set(String(row.name || '').toLowerCase(), { ...row, isDefaultCatalog: false })
+      }
+    } catch {
+      // Fallback to built-in default department catalog when Firestore read is unavailable
     }
     return Array.from(byName.values())
   },
@@ -783,12 +794,16 @@ export const adminGovernanceService = {
   },
 
   async getDesignations() {
-    const db = requireDb()
-    const snap = await getDocs(query(getDesignationsCollection(db), limit(60)))
-    const saved = snap.docs.map((s) => ({ id: s.id, ...s.data() }))
     const byTitle = new Map(DEFAULT_DESIGNATIONS.map((d) => [d.title.toLowerCase(), { ...d, id: d.designationId, isDefaultCatalog: true }]))
-    for (const row of saved) {
-      byTitle.set(String(row.title || '').toLowerCase(), { ...row, isDefaultCatalog: false })
+    try {
+      const db = requireDb()
+      const snap = await getDocs(query(getDesignationsCollection(db), limit(60)))
+      const saved = snap.docs.map((s) => ({ id: s.id, ...s.data() }))
+      for (const row of saved) {
+        byTitle.set(String(row.title || '').toLowerCase(), { ...row, isDefaultCatalog: false })
+      }
+    } catch {
+      // Fallback to built-in default designation catalog when Firestore read is unavailable
     }
     return Array.from(byTitle.values())
   },
