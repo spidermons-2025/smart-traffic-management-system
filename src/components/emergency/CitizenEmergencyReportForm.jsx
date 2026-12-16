@@ -118,8 +118,16 @@ export function CitizenEmergencyReportForm({
   const [informFeedback, setInformFeedback] = useState(null)
 
   const handleInformOfficerNow = async () => {
-    const uid = currentUser?.uid || currentUser?.id
-    if (!uid || informSending) return
+    const uid = user?.uid || user?.id
+    if (!uid || informSending) {
+      if (!uid) {
+        setInformFeedback({
+          type: 'error',
+          text: 'Authenticated Citizen session required to alert officers.',
+        })
+      }
+      return
+    }
     setInformSending(true)
     setInformFeedback(null)
     const res = await emergencyNotificationService.sendOfficerEmergencyBroadcast({

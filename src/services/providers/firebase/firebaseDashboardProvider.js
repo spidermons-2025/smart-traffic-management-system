@@ -680,6 +680,10 @@ async function writeActivityAndNotification(
       title: notification.title,
       message: notification.message,
       type: notification.type || 'info',
+      ...(notification.priority ? { priority: notification.priority } : {}),
+      ...(notification.recipientRole ? { recipientRole: notification.recipientRole } : {}),
+      ...(notification.targetPath ? { targetPath: notification.targetPath } : {}),
+      ...(notification.notificationType ? { notificationType: notification.notificationType } : {}),
       read: false,
       createdAt: serverTimestamp(),
     })
@@ -2360,6 +2364,9 @@ export const firebaseDashboardProvider = {
                 }`
               : `Violation ${violationId} dismissed. Reason: ${rejectionReason}`,
           type: decision === 'Approved' ? 'warning' : 'info',
+          priority: decision === 'Approved' ? 'High' : 'Medium',
+          recipientRole: 'citizen',
+          targetPath: '/dashboard/citizen/challans',
         },
       })
 
@@ -3213,10 +3220,12 @@ export const firebaseDashboardProvider = {
         query(
           collection(db, COLS.NOTIFICATIONS),
           where('userId', '==', userId),
-          limit(LIMITS.NOTIFICATIONS_LIMIT)
+          limit(Math.max(60, LIMITS.NOTIFICATIONS_LIMIT))
         )
       )
-      return snap.docs.map(mapNotificationDoc)
+      return snap.docs
+        .map(mapNotificationDoc)
+        .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))
     } catch {
       return []
     }

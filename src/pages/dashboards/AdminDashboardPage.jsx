@@ -8,15 +8,20 @@ import {
   Box,
   Car,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   CreditCard,
   Download,
   Eye,
   FileCheck2,
   FileText,
+  Folder,
+  FolderOpen,
   Gavel,
   IndianRupee,
   LayoutDashboard,
+  LayoutList,
   ListChecks,
   Map as MapIcon,
   PauseCircle,
@@ -253,6 +258,9 @@ export function AdminDashboardPage() {
   const [violationFeedback, setViolationFeedback] = useState(null)
   const [assignTargetViolation, setAssignTargetViolation] = useState(null)
   const [isViolationMutating, setIsViolationMutating] = useState(false)
+  const [violationViewMode, setViolationViewMode] = useState('folders')
+  const [expandedOwnerFolders, setExpandedOwnerFolders] = useState({})
+  const [expandedVehicleFolders, setExpandedVehicleFolders] = useState({})
 
   const [vtSearch, setVtSearch] = useState('')
   const [vtCategoryFilter, setVtCategoryFilter] = useState('all')
@@ -1093,7 +1101,35 @@ export function AdminDashboardPage() {
               evidence &amp; review timelines.
             </p>
           </div>
-          <Badge variant="neutral">{violationsList.length} Matching Violations</Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => setViolationViewMode('folders')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  violationViewMode === 'folders'
+                    ? 'bg-[#101B2D] text-white'
+                    : 'text-slate-600 hover:text-[#101B2D]'
+                }`}
+              >
+                <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                Folder View
+              </button>
+              <button
+                type="button"
+                onClick={() => setViolationViewMode('table')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  violationViewMode === 'table'
+                    ? 'bg-[#101B2D] text-white'
+                    : 'text-slate-600 hover:text-[#101B2D]'
+                }`}
+              >
+                <LayoutList className="h-3.5 w-3.5" aria-hidden="true" />
+                Flat Table
+              </button>
+            </div>
+            <Badge variant="neutral">{violationsList.length} Matching Violations</Badge>
+          </div>
         </div>
 
         {/* 6 Dataset-Derived Violation Statistics */}
@@ -1225,6 +1261,235 @@ export function AdminDashboardPage() {
           </div>
         </div>
 
+        {violationViewMode === 'folders' ? (
+          (() => {
+            const ownerGroupsMap = new Map()
+            for (const v of violationsList) {
+              const ownerKey = String(v.ownerId || v.ownerName || 'Unknown Owner')
+              if (!ownerGroupsMap.has(ownerKey)) {
+                ownerGroupsMap.set(ownerKey, {
+                  ownerKey,
+                  ownerName: v.ownerName || 'Unknown Owner',
+                  vehicles: new Map(),
+                  totalViolations: 0,
+                  pendingCount: 0,
+                  totalFine: 0,
+                })
+              }
+              const ownerGroup = ownerGroupsMap.get(ownerKey)
+              ownerGroup.totalViolations += 1
+              ownerGroup.totalFine += Number(v.fineAmountSnapshot || 0)
+              if (['Pending Review', 'Assigned', 'Under Review'].includes(v.reviewStatus)) {
+                ownerGroup.pendingCount += 1
+              }
+              const plateKey = String(v.registrationNumber || v.vehicleId || 'Unknown Plate')
+              if (!ownerGroup.vehicles.has(plateKey)) {
+                ownerGroup.vehicles.set(plateKey, {
+                  plateKey,
+                  registrationNumber: v.registrationNumber || 'Unknown Plate',
+                  items: [],
+                  totalFine: 0,
+                })
+              }
+              const vehGroup = ownerGroup.vehicles.get(plateKey)
+              vehGroup.items.push(v)
+              vehGroup.totalFine += Number(v.fineAmountSnapshot || 0)
+            }
+            const ownerGroups = Array.from(ownerGroupsMap.values())
+
+            if (loading) {
+              return <DataTable loading={true} rows={[]} columns={[]} />
+            }
+            if (ownerGroups.length === 0) {
+              return (
+                <DataTable
+                  loading={false}
+                  error={error}
+                  onRetry={loadSectionData}
+                  rows={[]}
+                  columns={[]}
+                  emptyTitle="No matching violation folders"
+                  emptyDescription="Try clearing filters or wait for new field violation reports."
+                />
+              )
+            }
+
+            return (
+              <div className="space-y-3">
+                {ownerGroups.map((ownerGroup) => {
+                  const isOwnerOpen =
+                    expandedOwnerFolders[ownerGroup.ownerKey] ?? ownerGroups.length <= 3
+                  const vehicleList = Array.from(ownerGroup.vehicles.values())
+                  return (
+                    <div
+                      key={ownerGroup.ownerKey}
+                      className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedOwnerFolders((prev) => ({
+                            ...prev,
+                            [ownerGroup.ownerKey]: !isOwnerOpen,
+                          }))
+                        }
+                        className="w-full flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-slate-50/80 hover:bg-slate-100/80 transition-colors text-left cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          {isOwnerOpen ? (
+                            <ChevronDown className="h-4 w-4 text-slate-500" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4 text-slate-500" />
+                          )}
+                          {isOwnerOpen ? (
+                            <FolderOpen className="h-5 w-5 text-[#101B2D]" />
+                          ) : (
+                            <Folder className="h-5 w-5 text-[#101B2D]" />
+                          )}
+                          <div>
+                            <p className="text-sm font-bold text-[#101B2D]">
+                              {ownerGroup.ownerName}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {vehicleList.length} vehicle{vehicleList.length === 1 ? '' : 's'} •{' '}
+                              {ownerGroup.totalViolations} violation
+                              {ownerGroup.totalViolations === 1 ? '' : 's'}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {ownerGroup.pendingCount > 0 && (
+                            <Badge variant="amber">
+                              {ownerGroup.pendingCount} Pending / Assigned
+                            </Badge>
+                          )}
+                          <Badge variant="navy">
+                            Total Fine: {formatInr(ownerGroup.totalFine)}
+                          </Badge>
+                        </div>
+                      </button>
+
+                      {isOwnerOpen && (
+                        <div className="p-3 sm:p-4 space-y-3 border-t border-slate-200 bg-white">
+                          {vehicleList.map((vehGroup) => {
+                            const vehFolderId = `${ownerGroup.ownerKey}::${vehGroup.plateKey}`
+                            const isVehOpen = expandedVehicleFolders[vehFolderId] ?? true
+                            return (
+                              <div
+                                key={vehFolderId}
+                                className="rounded-lg border border-slate-200 overflow-hidden"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedVehicleFolders((prev) => ({
+                                      ...prev,
+                                      [vehFolderId]: !isVehOpen,
+                                    }))
+                                  }
+                                  className="w-full flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 transition-colors text-left cursor-pointer"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    {isVehOpen ? (
+                                      <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                                    ) : (
+                                      <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
+                                    )}
+                                    <Car className="h-4 w-4 text-slate-600" />
+                                    <span className="font-mono text-xs font-bold text-[#101B2D]">
+                                      {vehGroup.registrationNumber}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                                    <span>
+                                      {vehGroup.items.length} case
+                                      {vehGroup.items.length === 1 ? '' : 's'}
+                                    </span>
+                                    <span className="font-semibold text-[#101B2D]">
+                                      {formatInr(vehGroup.totalFine)}
+                                    </span>
+                                  </div>
+                                </button>
+
+                                {isVehOpen && (
+                                  <div className="divide-y divide-slate-100">
+                                    {vehGroup.items.map((v) => {
+                                      const canAssign = ![
+                                        'Approved',
+                                        'Rejected',
+                                        'Challan Issued',
+                                      ].includes(v.reviewStatus)
+                                      return (
+                                        <div
+                                          key={v.violationId}
+                                          className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-slate-50/70"
+                                        >
+                                          <div className="space-y-0.5 min-w-[200px]">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                              <span className="font-mono font-semibold text-[#101B2D]">
+                                                {v.violationId}
+                                              </span>
+                                              <span className="font-medium text-slate-700">
+                                                {v.violationType}
+                                              </span>
+                                              <StatusBadge status={v.reviewStatus} />
+                                            </div>
+                                            <p className="text-[11px] text-slate-500">
+                                              {v.location} • {v.dateTime} • Officer:{' '}
+                                              <span
+                                                className={
+                                                  v.assignedOfficerId
+                                                    ? 'font-medium text-slate-700'
+                                                    : 'font-semibold text-amber-700'
+                                                }
+                                              >
+                                                {v.assignedOfficerName}
+                                              </span>
+                                            </p>
+                                          </div>
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <span className="font-semibold text-[#101B2D] mr-1">
+                                              {formatInr(v.fineAmountSnapshot)}
+                                            </span>
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              onClick={() => setSelectedViolationDetails(v)}
+                                            >
+                                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                              Details
+                                            </Button>
+                                            {canAssign && (
+                                              <Button
+                                                variant={v.assignedOfficerId ? 'secondary' : 'primary'}
+                                                size="sm"
+                                                onClick={() => setAssignTargetViolation(v)}
+                                              >
+                                                <UserCheck
+                                                  className="h-3.5 w-3.5"
+                                                  aria-hidden="true"
+                                                />
+                                                {v.assignedOfficerId ? 'Reassign' : 'Assign'}
+                                              </Button>
+                                            )}
+                                          </div>
+                                        </div>
+                                      )
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          })()
+        ) : (
         <DataTable
           loading={loading}
           error={error}
@@ -1320,6 +1585,7 @@ export function AdminDashboardPage() {
             },
           ]}
         />
+        )}
 
         {/* Historical Activity Statistical Projection */}
         <ForecastingPanel violations={allViolationsList} incidents={incidentsList} />

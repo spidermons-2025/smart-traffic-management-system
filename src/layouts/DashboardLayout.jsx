@@ -20,6 +20,7 @@ import { Badge } from '../components/ui/Badge'
 import { useAuth } from '../context/useAuth'
 import { useLanguage } from '../context/useLanguage'
 import { dashboardDataService } from '../services/dashboardDataService'
+import { emergencyNotificationService } from '../services/emergencyNotificationService'
 import { cn } from '../utils/cn'
 
 function getInitials(name) {
@@ -75,17 +76,27 @@ export function DashboardLayout({
 
   useEffect(() => {
     let active = true
-    if (!user) return undefined
-    dashboardDataService
-      .getNotifications(user.roleKey, user.id)
-      .then((list) => {
+    const uid = user?.uid || user?.id
+    if (!uid) return undefined
+    const unsubscribe = emergencyNotificationService.subscribeToUserNotifications(
+      uid,
+      (list) => {
         if (active) setNotifications(list)
-      })
-      .catch(() => {
-        if (active) setNotifications([])
-      })
+      },
+      () => {
+        dashboardDataService
+          .getNotifications(user.roleKey, uid)
+          .then((list) => {
+            if (active) setNotifications(list)
+          })
+          .catch(() => {
+            if (active) setNotifications([])
+          })
+      }
+    )
     return () => {
       active = false
+      if (typeof unsubscribe === 'function') unsubscribe()
     }
   }, [user, notificationRefreshToken])
 
