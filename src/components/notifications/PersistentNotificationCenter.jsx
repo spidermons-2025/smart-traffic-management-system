@@ -48,6 +48,7 @@ export default function PersistentNotificationCenter({
   defaultCollapsed = false,
   collapsed: controlledCollapsed,
   onToggleCollapse,
+  onBroadcastsChange,
 }) {
   const [internalCollapsed, setInternalCollapsed] = useState(Boolean(defaultCollapsed));
   const isCollapsed = collapsible
@@ -78,8 +79,35 @@ export default function PersistentNotificationCenter({
   const [browserPermission, setBrowserPermission] = useState(() => getBrowserNotificationPermission());
   const [pushStatusMsg, setPushStatusMsg] = useState('');
 
+  useEffect(() => {
+    if (!enableSoundControls || soundUnlocked || typeof window === 'undefined') {
+      return undefined
+    }
+    let cleaned = false
+    const unlockOnInteraction = async () => {
+      const res = await enableEmergencySound()
+      if (cleaned) return
+      if (res.enabled || res.unlocked) {
+        setSoundUnlocked(true)
+        setSoundEnabled(true)
+        setSoundNotice('')
+        window.removeEventListener('pointerdown', unlockOnInteraction)
+        window.removeEventListener('keydown', unlockOnInteraction)
+      }
+    }
+    window.addEventListener('pointerdown', unlockOnInteraction, { passive: true })
+    window.addEventListener('keydown', unlockOnInteraction, { passive: true })
+    return () => {
+      cleaned = true
+      window.removeEventListener('pointerdown', unlockOnInteraction)
+      window.removeEventListener('keydown', unlockOnInteraction)
+    }
+  }, [enableSoundControls, soundUnlocked])
+
   const initialLoadRef = useRef(true);
   const seenIdsRef = useRef(new Set());
+  const onBroadcastsChangeRef = useRef(onBroadcastsChange);
+  onBroadcastsChangeRef.current = onBroadcastsChange;
   const playbackConfigRef = useRef({
     enableSoundControls,
     soundEnabled,
@@ -173,6 +201,9 @@ export default function PersistentNotificationCenter({
             role,
             (items) => {
               broadcastItems = items;
+              if (typeof onBroadcastsChangeRef.current === 'function') {
+                onBroadcastsChangeRef.current(items);
+              }
               mergeAndPublish();
               const isInitial = !broadcastInitialized;
               broadcastInitialized = true;
@@ -205,14 +236,14 @@ export default function PersistentNotificationCenter({
 
   const handleEnableSound = async () => {
     const res = await enableEmergencySound();
-    if (res.unlocked) {
+    if (res.enabled || res.unlocked) {
       setSoundUnlocked(true);
       setSoundEnabled(true);
       setSoundNotice('Emergency sound alerts enabled.');
     } else {
       setSoundUnlocked(false);
       setSoundEnabled(false);
-      setSoundNotice(res.reason || 'Browser blocked audio initialization.');
+      setSoundNotice(res.error || res.reason || 'Browser blocked audio initialization.');
     }
   };
 

@@ -31,7 +31,9 @@ export async function enableEmergencySound() {
     return {
       supported: false,
       enabled: false,
+      unlocked: false,
       error: 'Web Audio API is not supported in this browser.',
+      reason: 'Web Audio API is not supported in this browser.',
     }
   }
   try {
@@ -43,17 +45,23 @@ export async function enableEmergencySound() {
       await audioCtx.resume()
     }
     soundUnlocked = audioCtx.state === 'running'
+    const msg = soundUnlocked ? '' : 'Browser blocked audio context activation.'
     return {
       supported: true,
       enabled: soundUnlocked,
-      error: soundUnlocked ? '' : 'Browser blocked audio context activation.',
+      unlocked: soundUnlocked,
+      error: msg,
+      reason: msg,
     }
   } catch (err) {
     soundUnlocked = false
+    const msg = err?.message || 'Unable to initialize browser audio.'
     return {
       supported: true,
       enabled: false,
-      error: err?.message || 'Unable to initialize browser audio.',
+      unlocked: false,
+      error: msg,
+      reason: msg,
     }
   }
 }

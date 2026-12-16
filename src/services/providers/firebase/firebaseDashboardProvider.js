@@ -1963,6 +1963,9 @@ export const firebaseDashboardProvider = {
           title: `Case Assigned: ${violation.registrationNumber}`,
           message: `Violation ${violationId} (${violation.violationType}) assigned to you for review.`,
           type: 'warning',
+          priority: 'High',
+          recipientRole: 'office',
+          targetPath: '/dashboard/office/pending',
         },
       })
 

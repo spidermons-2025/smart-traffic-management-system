@@ -116,10 +116,19 @@ export function CitizenEmergencyReportForm({
 
   const [informSending, setInformSending] = useState(false)
   const [informFeedback, setInformFeedback] = useState(null)
+  const [informCooldownSec, setInformCooldownSec] = useState(0)
+
+  useEffect(() => {
+    if (informCooldownSec <= 0) return undefined
+    const timer = window.setTimeout(() => {
+      setInformCooldownSec((s) => Math.max(0, s - 1))
+    }, 1000)
+    return () => window.clearTimeout(timer)
+  }, [informCooldownSec])
 
   const handleInformOfficerNow = async () => {
     const uid = user?.uid || user?.id
-    if (!uid || informSending) {
+    if (!uid || informSending || informCooldownSec > 0) {
       if (!uid) {
         setInformFeedback({
           type: 'error',
@@ -140,6 +149,7 @@ export function CitizenEmergencyReportForm({
     })
     setInformSending(false)
     if (res.success) {
+      setInformCooldownSec(15)
       setInformFeedback({
         type: 'success',
         text: `Urgent beep alert sent to all Traffic Officers & Command Center (${res.data?.alertId}).`,
@@ -501,7 +511,7 @@ export function CitizenEmergencyReportForm({
           <button
             type="button"
             onClick={handleInformOfficerNow}
-            disabled={informSending}
+            disabled={informSending || informCooldownSec > 0}
             className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-60 transition-colors cursor-pointer"
           >
             {informSending ? (
@@ -509,7 +519,13 @@ export function CitizenEmergencyReportForm({
             ) : (
               <Siren className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span>{informSending ? 'Alerting Officers...' : 'Inform Officer (SOS Beep Alert)'}</span>
+            <span>
+              {informSending
+                ? 'Alerting Officers...'
+                : informCooldownSec > 0
+                  ? `Alert Sent (${informCooldownSec}s)`
+                  : 'Inform Officer (SOS Beep Alert)'}
+            </span>
           </button>
         </div>
         {informFeedback && (

@@ -396,20 +396,28 @@ export const emergencyNotificationService = {
           .map((d) => {
             const data = d.data() || {}
             const alertId = data.alertId || d.id
+            const locText = String(data.locationLabel || '').trim()
+            const hasCoordsInLabel = /\(-?\d+\.\d+,\s*-?\d+\.\d+\)/.test(locText)
             const coordText =
-              typeof data.latitude === 'number' && typeof data.longitude === 'number'
-                ? ` (${data.latitude.toFixed(4)}, ${data.longitude.toFixed(4)})`
+              !hasCoordsInLabel &&
+              typeof data.latitude === 'number' &&
+              typeof data.longitude === 'number'
+                ? ` (${data.latitude.toFixed(5)}, ${data.longitude.toFixed(5)})`
                 : ''
             return {
               id: `BRD:${alertId}`,
               notificationId: `BRD:${alertId}`,
               broadcastAlertId: alertId,
               isBroadcast: true,
+              category: data.category || 'Citizen Urgent Alert',
+              locationLabel: locText || 'Citizen Location',
+              latitude: typeof data.latitude === 'number' ? data.latitude : null,
+              longitude: typeof data.longitude === 'number' ? data.longitude : null,
               relatedIncidentId: data.incidentId || null,
               notificationType: NOTIFICATION_TYPES.CITIZEN_OFFICER_BROADCAST,
               priority: data.priority || 'Critical',
               title: 'Citizen Emergency Alert — Officer Needed',
-              message: `${data.category || 'Urgent Alert'} at ${data.locationLabel || 'Citizen Location'}${coordText}.`,
+              message: `${data.category || 'Urgent Alert'} at ${locText || 'Citizen Location'}${coordText}.`,
               type: 'error',
               read: false,
               acknowledged: data.status === 'ACKNOWLEDGED',
