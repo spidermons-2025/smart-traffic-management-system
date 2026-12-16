@@ -5,6 +5,8 @@ import {
   Activity,
   Ambulance,
   CloudRain,
+  Crosshair,
+  Globe,
   Layers,
   Maximize2,
   Minimize2,
@@ -28,6 +30,42 @@ import { EmptyState } from '../ui/EmptyState'
 import { InputField } from '../ui/InputField'
 import { PageHeader } from '../ui/PageHeader'
 import { googleServices } from '../../services/googleServices'
+import { requestCurrentLocation } from '../../utils/geolocationHelper'
+
+const MAP_TILE_STYLES = {
+  street: {
+    label: 'Street',
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap contributors',
+  },
+  satellite: {
+    label: 'Satellite',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+  },
+  hybrid: {
+    label: 'Hybrid',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    labelUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri &mdash; World Imagery + Labels',
+  },
+  dark: {
+    label: 'Dark',
+    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+  },
+}
+
+function describeWmoWeatherCode(code) {
+  if (code === 0) return 'Clear Sky'
+  if ([1, 2, 3].includes(code)) return 'Partly Cloudy'
+  if ([45, 48].includes(code)) return 'Fog / Mist'
+  if ([51, 53, 55, 56, 57].includes(code)) return 'Drizzle'
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return 'Rain'
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return 'Snow'
+  if ([95, 96, 99].includes(code)) return 'Thunderstorm'
+  return 'Live Conditions'
+}
 
 const DENSITY_LEGEND = [
   { key: 'Low', color: '#37D6A0', label: 'Low Density' },
@@ -53,8 +91,15 @@ export function LiveTrafficMap({
   const mapWrapperRef = useRef(null)
   const mapInstanceRef = useRef(null)
   const layerGroupRef = useRef(null)
+  const baseLayerGroupRef = useRef(null)
 
   const [searchQuery, setSearchQuery] = useState('')
+  const [mapStyle, setMapStyle] = useState('satellite')
+  const [userLocation, setUserLocation] = useState(null)
+  const [gpsLoading, setGpsLoading] = useState(false)
+  const [searchedPin, setSearchedPin] = useState(null)
+  const [placeSearching, setPlaceSearching] = useState(false)
+  const [mapStatusNotice, setMapStatusNotice] = useState('')
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [selectedFeature, setSelectedFeature] = useState(null)
   const [tileOffline, setTileOffline] = useState(
@@ -64,20 +109,149 @@ export function LiveTrafficMap({
   const [weatherNotice, setWeatherNotice] = useState('')
   const [weatherLoading, setWeatherLoading] = useState(false)
 
-  const handleCheckCityWeather = async () => {
+  const fetchOpenMeteoWeather = async (lat, lng) => {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(
+      lat
+    )}&longitude=${encodeURIComponent(
+      lng
+    )}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code`
+    const resp = await fetch(url)
+    if (!resp.ok) throw new Error('Open-Meteo weather request failed')
+    const json = await resp.json()
+    const cur = json?.current
+    if (!cur) throw new Error('Missing current weather payload')
+    return {
+      source: 'Open-Meteo Live',
+      weatherCondition: { description: { text: describeWmoWeatherCode(cur.weather_code) } },
+      temperature: { degrees: cur.temperature_2m, unit: 'CELSIUS' },
+      relativeHumidity: cur.relative_humidity_2m,
+      windSpeedKmh: cur.wind_speed_10m,
+    }
+  }
+
+  const handleCheckCityWeather = async (overrideCoords = null) => {
+    const mapCenter = mapInstanceRef.current?.getCenter?.()
+    const targetLat =
+      overrideCoords?.lat ??
+      userLocation?.latitude ??
+      searchedPin?.lat ??
+      mapCenter?.lat ??
+      DEFAULT_CITY_CENTER.lat
+    const targetLng =
+      overrideCoords?.lng ??
+      userLocation?.longitude ??
+      searchedPin?.lng ??
+      mapCenter?.lng ??
+      DEFAULT_CITY_CENTER.lng
+
     setWeatherLoading(true)
     setWeatherNotice('')
     const res = await googleServices.fetchCurrentWeather({
-      lat: DEFAULT_CITY_CENTER.lat,
-      lng: DEFAULT_CITY_CENTER.lng,
+      lat: targetLat,
+      lng: targetLng,
     })
-    setWeatherLoading(false)
-    if (!res.success) {
-      setCityWeather(null)
-      setWeatherNotice(res.error || 'Weather API unavailable.')
+    if (res.success && res.data) {
+      setWeatherLoading(false)
+      setCityWeather({ ...res.data, source: 'Google Weather' })
       return
     }
-    setCityWeather(res.data || null)
+    try {
+      const liveFallback = await fetchOpenMeteoWeather(targetLat, targetLng)
+      setWeatherLoading(false)
+      setCityWeather(liveFallback)
+    } catch {
+      setWeatherLoading(false)
+      setCityWeather(null)
+      setWeatherNotice('Live weather service temporarily unreachable.')
+    }
+  }
+
+  const handleLocateUser = async (silent = false) => {
+    if (!silent) {
+      setGpsLoading(true)
+      setMapStatusNotice('')
+    }
+    const geo = await requestCurrentLocation()
+    if (!silent) setGpsLoading(false)
+    if (!geo.success) {
+      if (!silent) setMapStatusNotice(geo.error || 'Unable to acquire GPS location.')
+      return
+    }
+    const nextLoc = {
+      latitude: geo.latitude,
+      longitude: geo.longitude,
+      accuracy: geo.accuracy,
+    }
+    setUserLocation(nextLoc)
+    if (!silent) {
+      setMapStatusNotice(
+        `Centered on your GPS location (${geo.latitude.toFixed(5)}, ${geo.longitude.toFixed(5)}).`
+      )
+      handleCheckCityWeather({ lat: geo.latitude, lng: geo.longitude })
+    }
+    const map = mapInstanceRef.current
+    if (map) {
+      map.setView([geo.latitude, geo.longitude], 15, { animate: true })
+    }
+  }
+
+  const handlePlaceSearch = async (e) => {
+    if (e?.preventDefault) e.preventDefault()
+    const q = searchQuery.trim()
+    if (!q) return
+    setPlaceSearching(true)
+    setMapStatusNotice('')
+
+    // First check local junctions/incidents match
+    const localJunction = filteredJunctions[0]
+    if (localJunction) {
+      setPlaceSearching(false)
+      panToFeature(localJunction.latitude, localJunction.longitude)
+      setMapStatusNotice(`Focused on junction ${localJunction.name}.`)
+      return
+    }
+    const localIncident = filteredIncidents[0]
+    if (localIncident) {
+      setPlaceSearching(false)
+      panToFeature(localIncident.latitude, localIncident.longitude)
+      setMapStatusNotice(`Focused on incident ${localIncident.incidentId}.`)
+      return
+    }
+
+    // Try Google Geocoding proxy, then fall back to free OpenStreetMap Nominatim
+    const gRes = await googleServices.geocodeLocation({ address: q })
+    if (gRes.success && Number.isFinite(gRes.data?.latitude) && Number.isFinite(gRes.data?.longitude)) {
+      const { latitude: lat, longitude: lng, formattedAddress } = gRes.data
+      setPlaceSearching(false)
+      setSearchedPin({ lat, lng, label: formattedAddress || q })
+      panToFeature(lat, lng)
+      setMapStatusNotice(`Found: ${formattedAddress || q}`)
+      handleCheckCityWeather({ lat, lng })
+      return
+    }
+
+    try {
+      const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`
+      const resp = await fetch(nomUrl, { headers: { Accept: 'application/json' } })
+      const list = await resp.json()
+      setPlaceSearching(false)
+      if (Array.isArray(list) && list.length > 0) {
+        const lat = Number(list[0].lat)
+        const lng = Number(list[0].lon)
+        const label = list[0].display_name || q
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          setSearchedPin({ lat, lng, label })
+          panToFeature(lat, lng)
+          setMapStatusNotice(`Found: ${label}`)
+          handleCheckCityWeather({ lat, lng })
+          return
+        }
+      }
+      setMapStatusNotice(`No location found for "${q}". Try a fuller city or road name.`)
+    } catch {
+      setPlaceSearching(false)
+      setMapStatusNotice('Location search service unreachable right now.')
+    }
   }
 
   const [layers, setLayers] = useState({
@@ -146,29 +320,54 @@ export function LiveTrafficMap({
       zoomControl: false,
     })
 
-    const tileLayer = L.tileLayer(
-      'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-      {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19,
-      }
-    )
-    tileLayer.on('tileerror', () => {
-      setTileOffline(true)
-    })
-    tileLayer.addTo(map)
-
+    const baseGroup = L.layerGroup().addTo(map)
     const overlayGroup = L.layerGroup().addTo(map)
     mapInstanceRef.current = map
+    baseLayerGroupRef.current = baseGroup
     layerGroupRef.current = overlayGroup
+
+    // Silently try acquiring user's accurate GPS location on initial load
+    requestCurrentLocation().then((geo) => {
+      if (geo.success && mapInstanceRef.current) {
+        setUserLocation({
+          latitude: geo.latitude,
+          longitude: geo.longitude,
+          accuracy: geo.accuracy,
+        })
+        mapInstanceRef.current.setView([geo.latitude, geo.longitude], 14, { animate: true })
+      }
+    })
 
     return () => {
       map.remove()
       mapInstanceRef.current = null
+      baseLayerGroupRef.current = null
       layerGroupRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Switch base tile layer dynamically (Street / Satellite / Hybrid / Dark)
+  useEffect(() => {
+    const baseGroup = baseLayerGroupRef.current
+    if (!baseGroup) return
+    baseGroup.clearLayers()
+    const cfg = MAP_TILE_STYLES[mapStyle] || MAP_TILE_STYLES.satellite
+    const mainTile = L.tileLayer(cfg.url, {
+      attribution: cfg.attribution,
+      maxZoom: 19,
+    })
+    mainTile.on('tileerror', () => {
+      setTileOffline(true)
+    })
+    mainTile.on('load', () => {
+      setTileOffline(false)
+    })
+    mainTile.addTo(baseGroup)
+    if (cfg.labelUrl) {
+      L.tileLayer(cfg.labelUrl, { maxZoom: 19, opacity: 0.9 }).addTo(baseGroup)
+    }
+  }, [mapStyle])
 
   // Render map overlays whenever toggles, search, or Firestore records update
   useEffect(() => {
@@ -359,7 +558,36 @@ export function LiveTrafficMap({
           vMarker.addTo(group)
         })
     }
-  }, [activeEmergencies, filteredIncidents, filteredJunctions, incidents, layers, violations])
+
+    // 6. User Accurate GPS Pin
+    if (userLocation) {
+      const gpsMarker = L.circleMarker([userLocation.latitude, userLocation.longitude], {
+        radius: 9,
+        color: '#FFFFFF',
+        weight: 3,
+        fillColor: '#2563EB',
+        fillOpacity: 1,
+      })
+      gpsMarker.bindTooltip(
+        `Your GPS Location (${userLocation.latitude.toFixed(4)}, ${userLocation.longitude.toFixed(4)})`,
+        { direction: 'top', offset: [0, -8] }
+      )
+      gpsMarker.addTo(group)
+    }
+
+    // 7. Searched Place Pin
+    if (searchedPin) {
+      const pinMarker = L.circleMarker([searchedPin.lat, searchedPin.lng], {
+        radius: 9,
+        color: '#FFFFFF',
+        weight: 3,
+        fillColor: '#10B981',
+        fillOpacity: 1,
+      })
+      pinMarker.bindTooltip(searchedPin.label, { direction: 'top', offset: [0, -8] })
+      pinMarker.addTo(group)
+    }
+  }, [activeEmergencies, filteredIncidents, filteredJunctions, incidents, layers, searchedPin, userLocation, violations])
 
   const handleToggleLayer = (key) => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }))
@@ -375,11 +603,12 @@ export function LiveTrafficMap({
   const handleRecenter = () => {
     const map = mapInstanceRef.current
     if (!map) return
-    const target =
-      filteredJunctions.length > 0
+    const target = userLocation
+      ? [userLocation.latitude, userLocation.longitude]
+      : filteredJunctions.length > 0
         ? [filteredJunctions[0].latitude, filteredJunctions[0].longitude]
         : [DEFAULT_CITY_CENTER.lat, DEFAULT_CITY_CENTER.lng]
-    map.setView(target, 13, { animate: true })
+    map.setView(target, userLocation ? 15 : 13, { animate: true })
   }
 
   const handleFullscreenToggle = () => {
@@ -433,18 +662,40 @@ export function LiveTrafficMap({
       >
         {/* Map Control Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DDE5F0] bg-[#101B32] px-4 py-3 text-[#F4F8FF]">
-          <div className="w-full sm:w-72">
-            <InputField
-              id="gis-map-search"
-              placeholder="Search junction ID, road, or incident..."
-              leftIcon={Search}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 bg-[#182A46] border-[#20C6D7]/35 text-[#F4F8FF] placeholder:text-[#74839A]"
-            />
-          </div>
+          <form onSubmit={handlePlaceSearch} className="flex w-full sm:w-auto items-center gap-1.5">
+            <div className="w-full sm:w-64">
+              <InputField
+                id="gis-map-search"
+                placeholder="Search any city, road, junction..."
+                leftIcon={Search}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-9 bg-[#182A46] border-[#20C6D7]/35 text-[#F4F8FF] placeholder:text-[#74839A]"
+              />
+            </div>
+            <Button type="submit" variant="primary" size="sm" disabled={placeSearching}>
+              {placeSearching ? 'Finding...' : 'Go'}
+            </Button>
+          </form>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <div className="inline-flex rounded-lg border border-slate-600 bg-[#182A46] p-0.5 mr-1">
+              {Object.entries(MAP_TILE_STYLES).map(([key, cfg]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setMapStyle(key)}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    mapStyle === key
+                      ? 'bg-[#20C6D7] text-[#101B2D]'
+                      : 'text-slate-200 hover:text-white'
+                  }`}
+                >
+                  {key === 'satellite' && <Globe className="h-3 w-3" aria-hidden="true" />}
+                  {cfg.label}
+                </button>
+              ))}
+            </div>
             <Button
               type="button"
               variant="secondary"
@@ -463,6 +714,16 @@ export function LiveTrafficMap({
             >
               −
             </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={gpsLoading}
+              onClick={() => handleLocateUser(false)}
+            >
+              <Crosshair className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+              {gpsLoading ? 'Locating...' : 'My GPS'}
+            </Button>
             <Button type="button" variant="secondary" size="sm" onClick={handleRecenter}>
               <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
               Center
@@ -472,7 +733,7 @@ export function LiveTrafficMap({
               variant="secondary"
               size="sm"
               disabled={weatherLoading}
-              onClick={handleCheckCityWeather}
+              onClick={() => handleCheckCityWeather()}
             >
               <CloudRain className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
               {weatherLoading ? 'Weather...' : 'Weather'}
@@ -492,6 +753,35 @@ export function LiveTrafficMap({
             </Button>
           </div>
         </div>
+
+        {(mapStatusNotice || cityWeather || weatherNotice) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DDE5F0] bg-sky-50/70 px-4 py-2 text-xs">
+            <span className="text-slate-700 font-medium">
+              {mapStatusNotice ||
+                (userLocation
+                  ? `GPS Active: ${userLocation.latitude.toFixed(5)}, ${userLocation.longitude.toFixed(5)} (±${Math.round(userLocation.accuracy || 0)}m)`
+                  : 'Click "My GPS" to center on your exact location.')}
+            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              {weatherNotice && <span className="font-medium text-amber-700">{weatherNotice}</span>}
+              {cityWeather && (
+                <span className="font-semibold text-sky-900">
+                  Weather ({cityWeather.source || 'Live'}):{' '}
+                  {cityWeather.weatherCondition?.description?.text || 'Recorded'}{' '}
+                  {cityWeather.temperature?.degrees !== undefined
+                    ? `${cityWeather.temperature.degrees}°${cityWeather.temperature.unit === 'FAHRENHEIT' ? 'F' : 'C'}`
+                    : ''}
+                  {cityWeather.relativeHumidity !== undefined
+                    ? ` • Humidity ${cityWeather.relativeHumidity}%`
+                    : ''}
+                  {cityWeather.windSpeedKmh !== undefined
+                    ? ` • Wind ${cityWeather.windSpeedKmh} km/h`
+                    : ''}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Layer Toggles Strip */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DDE5F0] bg-[#F5F7FB] px-4 py-2.5 text-xs">
