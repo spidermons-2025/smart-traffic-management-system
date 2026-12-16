@@ -1639,3 +1639,25 @@ test('regression medium #4: system health fails closed (403) when admin profile 
   );
   assert.equal(res.statusCode, 403);
 });
+
+test('regression SOS: validateCitizenSosInput allows optional null GPS and rejects out-of-range GPS', async () => {
+  const { validateCitizenSosInput } = await import('../src/constants/emergencyConstants.js');
+  const withoutGps = validateCitizenSosInput({
+    incidentType: 'Road Accident',
+    description: 'Two-car collision blocking the eastbound lane.',
+    address: 'Park Street Crossing, Kolkata',
+    latitude: null,
+    longitude: null,
+  });
+  assert.equal(withoutGps.valid, true);
+
+  const badGps = validateCitizenSosInput({
+    incidentType: 'Road Accident',
+    description: 'Two-car collision blocking the eastbound lane.',
+    address: 'Park Street Crossing, Kolkata',
+    latitude: 120,
+    longitude: 88.35,
+  });
+  assert.equal(badGps.valid, false);
+  assert.ok(badGps.errors.coordinates);
+});

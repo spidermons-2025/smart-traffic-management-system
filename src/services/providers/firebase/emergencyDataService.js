@@ -307,8 +307,18 @@ export const emergencyDataService = {
       const incidentType = String(payload.incidentType).trim()
       const description = String(payload.description).trim()
       const address = String(payload.address).trim().slice(0, 300)
-      const latitude = Number(payload.latitude)
-      const longitude = Number(payload.longitude)
+      const hasLat =
+        payload.latitude !== null &&
+        payload.latitude !== undefined &&
+        String(payload.latitude).trim() !== '' &&
+        Number.isFinite(Number(payload.latitude))
+      const hasLng =
+        payload.longitude !== null &&
+        payload.longitude !== undefined &&
+        String(payload.longitude).trim() !== '' &&
+        Number.isFinite(Number(payload.longitude))
+      const latitude = hasLat ? Number(payload.latitude) : null
+      const longitude = hasLng ? Number(payload.longitude) : null
       const locationSource = payload.locationSource === 'gps' ? 'gps' : 'manual'
       const rawAccuracy = payload.locationAccuracyMeters
       const locationAccuracyMeters =

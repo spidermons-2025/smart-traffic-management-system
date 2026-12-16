@@ -252,8 +252,18 @@ export async function processCitizenSosWithDuplicateDetection({
   const incidentType = String(payload.incidentType).trim()
   const description = String(payload.description).trim()
   const address = String(payload.address).trim().slice(0, 300)
-  const latitude = Number(payload.latitude)
-  const longitude = Number(payload.longitude)
+  const hasLat =
+    payload.latitude !== null &&
+    payload.latitude !== undefined &&
+    String(payload.latitude).trim() !== '' &&
+    Number.isFinite(Number(payload.latitude))
+  const hasLng =
+    payload.longitude !== null &&
+    payload.longitude !== undefined &&
+    String(payload.longitude).trim() !== '' &&
+    Number.isFinite(Number(payload.longitude))
+  const latitude = hasLat ? Number(payload.latitude) : null
+  const longitude = hasLng ? Number(payload.longitude) : null
   const additionalDetails = sanitizeAdditionalDetails(payload.additionalDetails)
   const trustedPriority = computeTrustedEmergencyPriority(incidentType, additionalDetails)
   const imageReferences = sanitizeEvidenceList(payload.imageReferences, 10)
@@ -534,6 +544,71 @@ export async function processCitizenSosWithDuplicateDetection({
         imageReferences,
       }
     })
+
+    // Best-effort real-time alert routing to active Admins & Officials (never blocks SOS response)
+    try {
+      const [adminSnap, officeSnap] = await Promise.all([
+        db.collection('users').doc('admin').collection('users').where('accountStatus', '==', 'active').limit(15).get(),
+        db.collection('users').doc('office').collection('users').where('accountStatus', '==', 'active').limit(25).get(),
+      ])
+      const notifPriority =
+        trustedPriority === 'critical'
+          ? 'Critical'
+          : trustedPriority === 'high'
+            ? 'High'
+            : 'Medium'
+      const notifyBatch = db.batch()
+      const notifCol = db.collection('users').doc('citizen').collection('notifications')
+      let notifCount = 0
+
+      adminSnap.docs.forEach((docSnap) => {
+        const u = docSnap.data() || {}
+        if (!u.uid) return
+        const nId = `NTF-SOS-${txResult.incidentId}-${u.uid.slice(0, 8)}`
+        notifyBatch.set(notifCol.doc(nId), {
+          notificationId: nId,
+          userId: u.uid,
+          recipientRole: 'admin',
+          incidentId: txResult.incidentId,
+          notificationType: 'EMERGENCY_CREATED',
+          priority: notifPriority,
+          title: `New ${notifPriority} Emergency SOS: ${incidentType}`,
+          message: `${address} — ${description.slice(0, 120)}`,
+          targetPath: '/dashboard/admin/emergency-management',
+          read: false,
+          acknowledged: false,
+          createdAt: serverTimestampFn(),
+        })
+        notifCount += 1
+      })
+
+      officeSnap.docs.forEach((docSnap) => {
+        const u = docSnap.data() || {}
+        if (!u.uid) return
+        const nId = `NTF-SOS-${txResult.incidentId}-${u.uid.slice(0, 8)}`
+        notifyBatch.set(notifCol.doc(nId), {
+          notificationId: nId,
+          userId: u.uid,
+          recipientRole: 'office',
+          incidentId: txResult.incidentId,
+          notificationType: 'EMERGENCY_CREATED',
+          priority: notifPriority,
+          title: `Incoming ${notifPriority} Emergency SOS: ${incidentType}`,
+          message: `${address} — Awaiting Command dispatch`,
+          targetPath: '/dashboard/office/emergency-dispatch',
+          read: false,
+          acknowledged: false,
+          createdAt: serverTimestampFn(),
+        })
+        notifCount += 1
+      })
+
+      if (notifCount > 0) {
+        await notifyBatch.commit()
+      }
+    } catch {
+      // Non-fatal: SOS incident is already persisted atomically
+    }
 
     return {
       statusCode: 200,

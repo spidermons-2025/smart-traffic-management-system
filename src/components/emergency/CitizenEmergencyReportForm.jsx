@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   AlertOctagon,
@@ -132,7 +132,6 @@ export function CitizenEmergencyReportForm({
 
     const result = await requestCurrentLocation()
     setGeoLoading(false)
-
     if (!result.success) {
       setLocationSource('manual')
       setGeoMessage({
@@ -165,6 +164,46 @@ export function CitizenEmergencyReportForm({
       })
     }
   }
+
+  // Automatically attempt GPS location sharing on form mount (optional — never blocks submission)
+  useEffect(() => {
+    let active = true
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return undefined
+    setGeoLoading(true)
+    requestCurrentLocation()
+      .then((result) => {
+        if (!active) return
+        setGeoLoading(false)
+        if (!result.success) return
+        setLatitude((prev) => (prev === '' ? String(result.latitude) : prev))
+        setLongitude((prev) => (prev === '' ? String(result.longitude) : prev))
+        setLocationAccuracyMeters((prev) => (prev === null ? result.accuracyMeters : prev))
+        setLocationSource('gps')
+        setAddress((prev) =>
+          prev.trim()
+            ? prev
+            : `GPS Location (${result.latitude.toFixed(5)}, ${result.longitude.toFixed(5)})`
+        )
+        setGeoMessage(
+          result.isInaccurate
+            ? { type: 'warning', text: result.warning }
+            : {
+                type: 'success',
+                text: `Automatic GPS location shared (${result.latitude.toFixed(
+                  5
+                )}, ${result.longitude.toFixed(5)})${
+                  result.accuracyMeters !== null ? ` • Accuracy ±${result.accuracyMeters}m` : ''
+                }.`,
+              }
+        )
+      })
+      .catch(() => {
+        if (active) setGeoLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const handleManualCoordChange = (setter) => (e) => {
     setter(e.target.value)
@@ -333,8 +372,22 @@ export function CitizenEmergencyReportForm({
               </li>
               <li>
                 If anyone is in immediate danger, call official emergency services directly:{' '}
-                <strong>112</strong> (National), <strong>100</strong> (Police),{' '}
-                <strong>108</strong> (Ambulance), or <strong>101</strong> (Fire).
+                <a href="tel:112" className="font-bold text-red-800 underline hover:text-red-900">
+                  112
+                </a>{' '}
+                (National),{' '}
+                <a href="tel:100" className="font-bold text-red-800 underline hover:text-red-900">
+                  100
+                </a>{' '}
+                (Police),{' '}
+                <a href="tel:108" className="font-bold text-red-800 underline hover:text-red-900">
+                  108
+                </a>{' '}
+                (Ambulance), or{' '}
+                <a href="tel:101" className="font-bold text-red-800 underline hover:text-red-900">
+                  101
+                </a>{' '}
+                (Fire).
               </li>
               <li>
                 Move to a safe location away from live traffic while awaiting assistance.
@@ -626,16 +679,15 @@ export function CitizenEmergencyReportForm({
                   htmlFor="sos-latitude"
                   className="block text-xs font-semibold text-[#17243A] mb-1"
                 >
-                  Latitude *
+                  Latitude <span className="font-normal text-slate-400">(Optional)</span>
                 </label>
                 <input
                   id="sos-latitude"
                   type="number"
                   step="any"
-                  required
                   value={latitude}
                   onChange={handleManualCoordChange(setLatitude)}
-                  placeholder="e.g., 22.552900"
+                  placeholder="Auto-detected or optional"
                   className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-slate-900 focus:border-[#101B2D] focus:outline-none"
                 />
               </div>
@@ -644,13 +696,12 @@ export function CitizenEmergencyReportForm({
                   htmlFor="sos-longitude"
                   className="block text-xs font-semibold text-[#17243A] mb-1"
                 >
-                  Longitude *
+                  Longitude <span className="font-normal text-slate-400">(Optional)</span>
                 </label>
                 <input
                   id="sos-longitude"
                   type="number"
                   step="any"
-                  required
                   value={longitude}
                   onChange={handleManualCoordChange(setLongitude)}
                   placeholder="e.g., 88.352600"

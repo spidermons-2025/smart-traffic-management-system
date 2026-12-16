@@ -48,7 +48,14 @@ export function CitizenSosButton({
                 <p className="text-xs leading-relaxed text-slate-700 max-w-2xl">
                   Report road accidents, medical emergencies, fires, floods, or active road
                   hazards directly to Traffic Command. For immediate life-threatening danger,
-                  call <strong className="text-red-800">112</strong> directly.
+                  call{' '}
+                  <a
+                    href="tel:112"
+                    className="font-bold text-red-800 underline hover:text-red-900"
+                  >
+                    112
+                  </a>{' '}
+                  directly.
                 </p>
               </div>
             </div>
