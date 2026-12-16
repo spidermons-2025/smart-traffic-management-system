@@ -8,6 +8,8 @@ import {
   VolumeX,
   ExternalLink,
   ShieldAlert,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   emergencyNotificationService,
@@ -42,7 +44,24 @@ export default function PersistentNotificationCenter({
   onNavigate,
   enableSoundControls = false,
   compact = false,
+  collapsible = false,
+  defaultCollapsed = false,
+  collapsed: controlledCollapsed,
+  onToggleCollapse,
 }) {
+  const [internalCollapsed, setInternalCollapsed] = useState(Boolean(defaultCollapsed));
+  const isCollapsed = collapsible
+    ? typeof controlledCollapsed === 'boolean'
+      ? controlledCollapsed
+      : internalCollapsed
+    : false;
+  const handleToggleCollapse = () => {
+    if (typeof onToggleCollapse === 'function') {
+      onToggleCollapse(!isCollapsed);
+    } else {
+      setInternalCollapsed((prev) => !prev);
+    }
+  };
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(() => Boolean(userId));
   const [error, setError] = useState('');
@@ -328,10 +347,33 @@ export default function PersistentNotificationCenter({
             <CheckCheck className="w-3.5 h-3.5" />
             Mark All Read
           </button>
+
+          {collapsible && (
+            <button
+              type="button"
+              onClick={handleToggleCollapse}
+              className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 flex items-center gap-1"
+              aria-expanded={!isCollapsed}
+            >
+              {isCollapsed ? (
+                <>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                  Show Alerts ({notifications.length})
+                </>
+              ) : (
+                <>
+                  <ChevronUp className="w-3.5 h-3.5" />
+                  Hide
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Notices */}
+      {!isCollapsed && (
+        <>
+          {/* Notices */}
       {(soundNotice || pushStatusMsg || error) && (
         <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs space-y-1">
           {soundNotice && <p className="text-slate-600">{soundNotice}</p>}
@@ -470,6 +512,8 @@ export default function PersistentNotificationCenter({
           })
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }

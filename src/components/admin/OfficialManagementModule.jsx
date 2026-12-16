@@ -414,15 +414,23 @@ export function OfficialManagementModule({
       onNotify?.({ variant: 'warning', title: 'Password Setup Link', message: res.error })
       return
     }
-    try {
-      await navigator.clipboard.writeText(res.data.passwordSetupLink)
-    } catch {
-      // clipboard optional
+    if (res.data?.passwordSetupLink) {
+      try {
+        await navigator.clipboard.writeText(res.data.passwordSetupLink)
+      } catch {
+        // clipboard optional
+      }
+      onNotify?.({
+        variant: 'success',
+        title: 'Setup Link Ready (Copied if permitted)',
+        message: `${res.message} Link generated cleanly without storing passwords.`,
+      })
+      return
     }
     onNotify?.({
       variant: 'success',
-      title: 'Setup Link Ready (Copied if permitted)',
-      message: `${res.message} Link generated cleanly without storing passwords.`,
+      title: 'Password Reset Email Sent',
+      message: res.message,
     })
   }
 

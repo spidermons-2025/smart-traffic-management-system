@@ -168,6 +168,11 @@ export function OfficerDashboardPage() {
   const [reportFieldErrors, setReportFieldErrors] = useState({})
   const [reportSubmitBanner, setReportSubmitBanner] = useState(null)
   const [isSubmittingReport, setIsSubmittingReport] = useState(false)
+  const [notifOverride, setNotifOverride] = useState(null)
+  const isNotifCollapsed =
+    notifOverride !== null
+      ? notifOverride
+      : activeSection !== 'overview' && activeSection !== 'emergency-dispatch'
 
   const loadOfficerData = () => {
     setLoading(true)
@@ -1962,6 +1967,9 @@ export function OfficerDashboardPage() {
           userId={user.uid}
           role={user?.role || 'officer'}
           enableSoundControls={true}
+          collapsible={true}
+          collapsed={isNotifCollapsed}
+          onToggleCollapse={(nextCollapsed) => setNotifOverride(nextCollapsed)}
           onNavigate={(path) => navigate(path)}
         />
       )}

@@ -740,11 +740,11 @@ export function CitizenManagementModule({
               },
               { key: 'kind', label: 'Type' },
               { key: 'ownerName', label: 'Citizen' },
-              { key: 'category', label: 'Category / Ref' },
+              { key: 'category', label: 'Category / Ref', render: (r) => <span className="block max-w-[140px] truncate text-xs">{r.category}</span> },
               {
                 key: 'subject',
                 label: 'Statement',
-                render: (r) => <p className="max-w-sm truncate text-xs text-slate-600">{r.subject}</p>,
+                render: (r) => <p className="max-w-[180px] truncate text-xs text-slate-600" title={r.subject}>{r.subject}</p>,
               },
               {
                 key: 'status',

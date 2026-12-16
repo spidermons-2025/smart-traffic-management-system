@@ -2,6 +2,7 @@ import {
   createUserWithEmailAndPassword,
   getAuth,
   inMemoryPersistence,
+  sendPasswordResetEmail,
   setPersistence,
   signOut,
 } from 'firebase/auth'
@@ -734,16 +735,34 @@ export const adminGovernanceService = {
     if (!hasPermission(adminUser, 'officials.manage')) {
       return { success: false, error: 'Unauthorized: Admin access required.' }
     }
+    const cleanEmail = String(email || '').trim().toLowerCase()
+    if (!cleanEmail) {
+      return { success: false, error: 'Employee email address is required.' }
+    }
     const res = await callBackendAdminStaff({
       action: 'generatePasswordLink',
-      email,
+      email: cleanEmail,
     })
     if (res.skipped) {
-      return {
-        success: false,
-        error:
-          res.error ||
-          'Firebase Admin SDK server credentials are not configured; use the Login page Forgot Password flow instead.',
+      try {
+        const auth = getFirebaseAuth()
+        if (!auth) {
+          return { success: false, error: 'Firebase Authentication is not initialized.' }
+        }
+        await sendPasswordResetEmail(auth, cleanEmail)
+        return {
+          success: true,
+          data: { email: cleanEmail, emailSent: true, passwordSetupLink: '' },
+          message: `Password setup/reset email sent to ${cleanEmail} via Firebase Auth.`,
+        }
+      } catch (err) {
+        return {
+          success: false,
+          error: mapFirestoreError(
+            err,
+            'Unable to send Firebase password reset email. Verify the account email exists in Firebase Auth.'
+          ),
+        }
       }
     }
     return res
