@@ -6,6 +6,9 @@
   "engines": {
     "node": "24.x"
   },
+  "overrides": {
+    "jose": "^5.9.6"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
