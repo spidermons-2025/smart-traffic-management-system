@@ -105,7 +105,10 @@ export function playEmergencyTone({
     return { played: false, reason: 'deduplicated' }
   }
 
-  const isCritical = priority === 'Critical' || notificationType === 'EMERGENCY_CREATED'
+  const isCritical =
+    priority === 'Critical' ||
+    notificationType === 'EMERGENCY_CREATED' ||
+    notificationType === 'CITIZEN_OFFICER_BROADCAST'
   const isHighOrOffer =
     priority === 'High' ||
     notificationType === 'ASSIGNMENT_OFFER' ||
@@ -118,10 +121,30 @@ export function playEmergencyTone({
 
   try {
     if (isCritical) {
-      // Distinct dual-pulse emergency tone
+      // Urgent dual-tone emergency siren pattern + optional spoken "Emergency! Emergency!"
       scheduleTone(audioCtx, { freq: 880, startOffsetSec: 0, durationSec: 0.18, volume, type: 'triangle' })
       scheduleTone(audioCtx, { freq: 660, startOffsetSec: 0.2, durationSec: 0.18, volume, type: 'triangle' })
-      scheduleTone(audioCtx, { freq: 880, startOffsetSec: 0.42, durationSec: 0.22, volume, type: 'triangle' })
+      scheduleTone(audioCtx, { freq: 880, startOffsetSec: 0.42, durationSec: 0.18, volume, type: 'triangle' })
+      scheduleTone(audioCtx, { freq: 660, startOffsetSec: 0.62, durationSec: 0.18, volume, type: 'triangle' })
+      scheduleTone(audioCtx, { freq: 880, startOffsetSec: 0.84, durationSec: 0.24, volume, type: 'triangle' })
+      try {
+        if (
+          typeof window !== 'undefined' &&
+          typeof window.speechSynthesis !== 'undefined' &&
+          typeof window.SpeechSynthesisUtterance !== 'undefined'
+        ) {
+          window.speechSynthesis.cancel()
+          const utterance = new window.SpeechSynthesisUtterance(
+            'Emergency! Emergency! Citizen alert received.'
+          )
+          utterance.rate = 1.05
+          utterance.pitch = 1.05
+          utterance.volume = Math.max(0.2, Math.min(1, Number(volume) || 0.7))
+          window.speechSynthesis.speak(utterance)
+        }
+      } catch {
+        // Speech synthesis is optional; Web Audio siren already played
+      }
     } else {
       // Crisp two-chime high-priority / assignment offer tone
       scheduleTone(audioCtx, { freq: 587.33, startOffsetSec: 0, durationSec: 0.14, volume: volume * 0.85 })

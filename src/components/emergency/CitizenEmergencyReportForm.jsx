@@ -33,6 +33,7 @@ import {
   validateCitizenSosInput,
 } from '../../constants/emergencyConstants'
 import { emergencyDataService } from '../../services/providers/firebase/emergencyDataService'
+import { emergencyNotificationService } from '../../services/emergencyNotificationService'
 import { evidenceStorageService } from '../../services/evidenceStorageService'
 import { requestCurrentLocation } from '../../utils/geolocationHelper'
 import { Alert } from '../ui/Alert'
@@ -112,6 +113,36 @@ export function CitizenEmergencyReportForm({
   const activeCategoryConfig = selectedCategory
     ? CITIZEN_EMERGENCY_CATEGORY_MAP[selectedCategory]
     : null
+
+  const [informSending, setInformSending] = useState(false)
+  const [informFeedback, setInformFeedback] = useState(null)
+
+  const handleInformOfficerNow = async () => {
+    const uid = currentUser?.uid || currentUser?.id
+    if (!uid || informSending) return
+    setInformSending(true)
+    setInformFeedback(null)
+    const res = await emergencyNotificationService.sendOfficerEmergencyBroadcast({
+      citizenUid: uid,
+      category: activeCategoryConfig?.label || 'Citizen Urgent Alert',
+      priority: 'Critical',
+      locationLabel: address.trim(),
+      latitude: latitude.trim() ? Number(latitude) : null,
+      longitude: longitude.trim() ? Number(longitude) : null,
+    })
+    setInformSending(false)
+    if (res.success) {
+      setInformFeedback({
+        type: 'success',
+        text: `Urgent beep alert sent to all Traffic Officers & Command Center (${res.data?.alertId}).`,
+      })
+    } else {
+      setInformFeedback({
+        type: 'error',
+        text: res.error || 'Could not send quick officer alert. Please call 112 or submit the form below.',
+      })
+    }
+  }
 
   const trustedPriority = useMemo(() => {
     if (!selectedCategory) return null
@@ -459,7 +490,31 @@ export function CitizenEmergencyReportForm({
               <span className="font-mono font-bold">{h.number}</span>
             </a>
           ))}
+          <button
+            type="button"
+            onClick={handleInformOfficerNow}
+            disabled={informSending}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-60 transition-colors cursor-pointer"
+          >
+            {informSending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Siren className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{informSending ? 'Alerting Officers...' : 'Inform Officer (SOS Beep Alert)'}</span>
+          </button>
         </div>
+        {informFeedback && (
+          <div
+            className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+              informFeedback.type === 'success'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-red-300 bg-white text-red-800'
+            }`}
+          >
+            {informFeedback.text}
+          </div>
+        )}
       </div>
 
       {submitError && (

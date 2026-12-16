@@ -1,4 +1,5 @@
 import {
+  collection,
   doc,
   getDoc,
   getDocs,
@@ -41,6 +42,7 @@ export const NOTIFICATION_TYPES = {
   ESCALATION_L3: 'ESCALATION_L3',
   ESCALATION_L4: 'ESCALATION_L4',
   INCIDENT_RESOLVED: 'INCIDENT_RESOLVED',
+  CITIZEN_OFFICER_BROADCAST: 'CITIZEN_OFFICER_BROADCAST',
   SYSTEM: 'SYSTEM',
 }
 
@@ -327,6 +329,116 @@ export const emergencyNotificationService = {
     } catch (err) {
       return { success: false, error: mapFirestoreError(err, 'Failed to acknowledge escalation.') }
     }
+  },
+
+  async sendOfficerEmergencyBroadcast({
+    citizenUid,
+    incidentId = null,
+    category = 'Citizen Urgent Alert',
+    priority = 'Critical',
+    locationLabel = '',
+    latitude = null,
+    longitude = null,
+  } = {}) {
+    const db = getFirebaseDb()
+    const cleanUid = String(citizenUid || '').trim()
+    if (!db || !cleanUid) {
+      return { success: false, error: 'Authenticated session required to inform officers.' }
+    }
+    const latNum = latitude !== null && latitude !== '' && Number.isFinite(Number(latitude)) ? Number(latitude) : null
+    const lngNum = longitude !== null && longitude !== '' && Number.isFinite(Number(longitude)) ? Number(longitude) : null
+    const validLat = latNum !== null && latNum >= -90 && latNum <= 90 ? latNum : null
+    const validLng = lngNum !== null && lngNum >= -180 && lngNum <= 180 ? lngNum : null
+    const safeLocation =
+      String(locationLabel || '').trim().slice(0, 200) ||
+      (validLat !== null && validLng !== null
+        ? `GPS Location (${validLat.toFixed(5)}, ${validLng.toFixed(5)})`
+        : 'Citizen Quick Emergency Alert')
+    const alertId = `BRD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+    try {
+      await setDoc(doc(db, 'officerEmergencyBroadcasts', alertId), {
+        alertId,
+        incidentId: incidentId ? String(incidentId).slice(0, 64) : null,
+        category: String(category || 'Citizen Urgent Alert').trim().slice(0, 80) || 'Citizen Urgent Alert',
+        priority: priority === 'High' ? 'High' : 'Critical',
+        locationLabel: safeLocation.length >= 2 ? safeLocation : 'Citizen SOS Location',
+        latitude: validLat,
+        longitude: validLng,
+        createdByUid: cleanUid,
+        status: 'ACTIVE',
+        acknowledgedBy: null,
+        acknowledgedAt: null,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+      return {
+        success: true,
+        data: { alertId, locationLabel: safeLocation },
+        message: 'Urgent emergency beep alert sent to all active Traffic Officers and Command Center.',
+      }
+    } catch (err) {
+      return { success: false, error: mapFirestoreError(err, 'Unable to send officer emergency alert.') }
+    }
+  },
+
+  subscribeToOfficerEmergencyBroadcasts(role = 'office', onData, onError) {
+    const db = getFirebaseDb()
+    if (!db) return () => {}
+    const q = query(
+      collection(db, 'officerEmergencyBroadcasts'),
+      where('status', '==', 'ACTIVE'),
+      limit(25)
+    )
+    return onSnapshot(
+      q,
+      (snap) => {
+        const rows = snap.docs
+          .map((d) => {
+            const data = d.data() || {}
+            const alertId = data.alertId || d.id
+            const coordText =
+              typeof data.latitude === 'number' && typeof data.longitude === 'number'
+                ? ` (${data.latitude.toFixed(4)}, ${data.longitude.toFixed(4)})`
+                : ''
+            return {
+              id: `BRD:${alertId}`,
+              notificationId: `BRD:${alertId}`,
+              broadcastAlertId: alertId,
+              isBroadcast: true,
+              relatedIncidentId: data.incidentId || null,
+              notificationType: NOTIFICATION_TYPES.CITIZEN_OFFICER_BROADCAST,
+              priority: data.priority || 'Critical',
+              title: 'Citizen Emergency Alert — Officer Needed',
+              message: `${data.category || 'Urgent Alert'} at ${data.locationLabel || 'Citizen Location'}${coordText}.`,
+              type: 'error',
+              read: false,
+              acknowledged: data.status === 'ACKNOWLEDGED',
+              targetPath:
+                role === 'admin'
+                  ? '/dashboard/admin/emergency-management'
+                  : '/dashboard/office/emergency-dispatch',
+              timestamp: timestampToLabel(data.createdAt) || 'Just now',
+              createdAt: data.createdAt,
+            }
+          })
+          .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))
+        onData?.(rows)
+      },
+      (err) => {
+        onError?.(mapFirestoreError(err, 'Unable to stream citizen officer broadcasts.'))
+      }
+    )
+  },
+
+  async acknowledgeOfficerBroadcast(alertId, officerUid) {
+    const db = getFirebaseDb()
+    if (!db || !alertId || !officerUid) return
+    await updateDoc(doc(db, 'officerEmergencyBroadcasts', alertId), {
+      status: 'ACKNOWLEDGED',
+      acknowledgedBy: officerUid,
+      acknowledgedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
   },
 
   async triggerBackendEscalationCheck() {

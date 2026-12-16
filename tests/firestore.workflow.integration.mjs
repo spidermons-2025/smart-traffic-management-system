@@ -238,9 +238,11 @@ async function runFullWorkflowIntegrationSuite() {
   // 2. Citizen Vehicle Registration + Owner-scoped Query + Edit + Admin Approval & Rejection
   const vehId1 = 'VEH-QA-1'
   const vehId2 = 'VEH-QA-2'
+  const vehId3 = 'VEH-QA-3'
   for (const [vehId, reg, norm] of [
     [vehId1, 'WB-99-QA-2026', 'WB99QA2026'],
     [vehId2, 'WB-88-QA-2026', 'WB88QA2026'],
+    [vehId3, 'WB-77-QA-2026', 'WB77QA2026'],
   ]) {
     assert.equal(
       (
@@ -302,7 +304,7 @@ async function runFullWorkflowIntegrationSuite() {
     200
   )
 
-  // Citizen 2 cannot view or update Citizen 1 vehicle; Official cannot approve vehicle
+  // Citizen 2 cannot view or update Citizen 1 vehicle; Official cannot approve without verifiedBy/verifiedAt, suspend, or edit core fields
   assert.equal((await fsRequest('GET', `users/citizen/vehicles/${vehId1}`, tokCit2)).status, 403)
   assert.equal(
     (
@@ -314,6 +316,41 @@ async function runFullWorkflowIntegrationSuite() {
       )
     ).status,
     403
+  )
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/vehicles/${vehId1}?updateMask.fieldPaths=status&updateMask.fieldPaths=verifiedAt&updateMask.fieldPaths=verifiedBy&updateMask.fieldPaths=updatedAt`,
+        tokOff1,
+        { fields: toFsFields({ status: 'Suspended', verifiedAt: TS, verifiedBy: OFF1, updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/vehicles/${vehId1}?updateMask.fieldPaths=status&updateMask.fieldPaths=verifiedAt&updateMask.fieldPaths=verifiedBy&updateMask.fieldPaths=model&updateMask.fieldPaths=updatedAt`,
+        tokOff1,
+        { fields: toFsFields({ status: 'Verified', verifiedAt: TS, verifiedBy: OFF1, model: 'Corolla', updatedAt: TS }) }
+      )
+    ).status,
+    403
+  )
+
+  // Official CAN verify a Pending Verification vehicle with verifiedBy == OFF1 and verifiedAt
+  assert.equal(
+    (
+      await fsRequest(
+        'PATCH',
+        `users/citizen/vehicles/${vehId3}?updateMask.fieldPaths=status&updateMask.fieldPaths=verifiedAt&updateMask.fieldPaths=verifiedBy&updateMask.fieldPaths=updatedAt`,
+        tokOff1,
+        { fields: toFsFields({ status: 'Verified', verifiedAt: TS, verifiedBy: OFF1, updatedAt: TS }) }
+      )
+    ).status,
+    200
   )
 
   // Admin approves vehId1 and rejects vehId2 (with reason)
@@ -3190,6 +3227,172 @@ async function runFullWorkflowIntegrationSuite() {
       ).status,
       403
     )
+
+    // #5: Privacy-safe officerEmergencyBroadcasts/{alertId}
+    const oebId = 'OEB-QA-1'
+    const oebBase = {
+      alertId: oebId,
+      incidentId: 'INC-QA-1',
+      category: 'Accident & Medical Emergency',
+      priority: 'Critical',
+      locationLabel: 'Park Circus 7-Point Crossing',
+      latitude: 22.543,
+      longitude: 88.366,
+      createdByUid: CIT1,
+      status: 'ACTIVE',
+      acknowledgedBy: null,
+      acknowledgedAt: null,
+      createdAt: TS,
+      updatedAt: TS,
+    }
+
+    // Citizen can create own ACTIVE broadcast
+    assert.equal(
+      (
+        await fsRequest('PATCH', `officerEmergencyBroadcasts/${oebId}`, tokCit1, {
+          fields: toFsFields(oebBase),
+        })
+      ).status,
+      200
+    )
+
+    // Citizen cannot spoof createdByUid
+    assert.equal(
+      (
+        await fsRequest('PATCH', `officerEmergencyBroadcasts/OEB-SPOOF`, tokCit1, {
+          fields: toFsFields({ ...oebBase, alertId: 'OEB-SPOOF', createdByUid: CIT2 }),
+        })
+      ).status,
+      403
+    )
+
+    // Citizen cannot create already ACKNOWLEDGED broadcast
+    assert.equal(
+      (
+        await fsRequest('PATCH', `officerEmergencyBroadcasts/OEB-PREACK`, tokCit1, {
+          fields: toFsFields({
+            ...oebBase,
+            alertId: 'OEB-PREACK',
+            status: 'ACKNOWLEDGED',
+            acknowledgedBy: OFF1,
+            acknowledgedAt: TS,
+          }),
+        })
+      ).status,
+      403
+    )
+
+    // Schema rejects extra PII fields & invalid priority
+    assert.equal(
+      (
+        await fsRequest('PATCH', `officerEmergencyBroadcasts/OEB-PII`, tokCit1, {
+          fields: toFsFields({
+            ...oebBase,
+            alertId: 'OEB-PII',
+            reporterPhone: '+919999999999',
+          }),
+        })
+      ).status,
+      403
+    )
+    assert.equal(
+      (
+        await fsRequest('PATCH', `officerEmergencyBroadcasts/OEB-PRIO`, tokCit1, {
+          fields: toFsFields({
+            ...oebBase,
+            alertId: 'OEB-PRIO',
+            priority: 'Low',
+          }),
+        })
+      ).status,
+      403
+    )
+
+    // Read scoping: unauthenticated & other citizen denied; creator, office, admin allowed
+    assert.equal((await fsRequest('GET', `officerEmergencyBroadcasts/${oebId}`, null)).status, 403)
+    assert.equal((await fsRequest('GET', `officerEmergencyBroadcasts/${oebId}`, tokCit2)).status, 403)
+    assert.equal((await fsRequest('GET', `officerEmergencyBroadcasts/${oebId}`, tokCit1)).status, 200)
+    assert.equal((await fsRequest('GET', `officerEmergencyBroadcasts/${oebId}`, tokOff1)).status, 200)
+    assert.equal((await fsRequest('GET', `officerEmergencyBroadcasts/${oebId}`, tokAdmin)).status, 200)
+
+    // Update: citizen cannot acknowledge
+    assert.equal(
+      (
+        await fsRequest('PATCH', `officerEmergencyBroadcasts/${oebId}`, tokCit1, {
+          fields: toFsFields({
+            ...oebBase,
+            status: 'ACKNOWLEDGED',
+            acknowledgedBy: CIT1,
+            acknowledgedAt: TS,
+          }),
+        })
+      ).status,
+      403
+    )
+
+    // Update: office cannot spoof acknowledgedBy or mutate immutable fields
+    assert.equal(
+      (
+        await fsRequest('PATCH', `officerEmergencyBroadcasts/${oebId}`, tokOff1, {
+          fields: toFsFields({
+            ...oebBase,
+            status: 'ACKNOWLEDGED',
+            acknowledgedBy: OFF2,
+            acknowledgedAt: TS,
+          }),
+        })
+      ).status,
+      403
+    )
+    assert.equal(
+      (
+        await fsRequest('PATCH', `officerEmergencyBroadcasts/${oebId}`, tokOff1, {
+          fields: toFsFields({
+            ...oebBase,
+            locationLabel: 'Tampered Location',
+            status: 'ACKNOWLEDGED',
+            acknowledgedBy: OFF1,
+            acknowledgedAt: TS,
+          }),
+        })
+      ).status,
+      403
+    )
+
+    // Update: office can acknowledge ACTIVE -> ACKNOWLEDGED
+    assert.equal(
+      (
+        await fsRequest('PATCH', `officerEmergencyBroadcasts/${oebId}`, tokOff1, {
+          fields: toFsFields({
+            ...oebBase,
+            status: 'ACKNOWLEDGED',
+            acknowledgedBy: OFF1,
+            acknowledgedAt: TS,
+          }),
+        })
+      ).status,
+      200
+    )
+
+    // Update: cannot re-acknowledge an already ACKNOWLEDGED broadcast
+    assert.equal(
+      (
+        await fsRequest('PATCH', `officerEmergencyBroadcasts/${oebId}`, tokOff2, {
+          fields: toFsFields({
+            ...oebBase,
+            status: 'ACKNOWLEDGED',
+            acknowledgedBy: OFF2,
+            acknowledgedAt: TS,
+          }),
+        })
+      ).status,
+      403
+    )
+
+    // Delete: denied for all roles
+    assert.equal((await fsRequest('DELETE', `officerEmergencyBroadcasts/${oebId}`, tokCit1)).status, 403)
+    assert.equal((await fsRequest('DELETE', `officerEmergencyBroadcasts/${oebId}`, tokOff1)).status, 403)
+    assert.equal((await fsRequest('DELETE', `officerEmergencyBroadcasts/${oebId}`, tokAdmin)).status, 403)
   }
 
   console.log('ALL PHASE 12 + STAGE 2-5 + ADMIN RBAC + EMERGENCY + V4 + MOBILITY + V5 FIRESTORE INTEGRATION TESTS PASSED!')

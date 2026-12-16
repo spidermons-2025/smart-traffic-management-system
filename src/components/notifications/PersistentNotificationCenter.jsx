@@ -107,49 +107,59 @@ export default function PersistentNotificationCenter({
 
     initialLoadRef.current = true;
     seenIdsRef.current = new Set();
+    let userItems = [];
+    let broadcastItems = [];
+    let broadcastInitialized = false;
+
+    const triggerNewItemAlerts = (items, isInitial) => {
+      if (isInitial) {
+        items.forEach((n) => seenIdsRef.current.add(n.id));
+        return;
+      }
+      const cfg = playbackConfigRef.current;
+      items.forEach((item) => {
+        if (seenIdsRef.current.has(item.id)) return;
+        seenIdsRef.current.add(item.id);
+        if (!item.read && !item.acknowledged) {
+          if (cfg.enableSoundControls && cfg.soundEnabled && cfg.soundUnlocked) {
+            playEmergencyTone({
+              alertId: item.id,
+              priority: item.priority || 'Normal',
+              notificationType: item.notificationType || '',
+              soundEnabled: cfg.soundEnabled,
+              volume: cfg.volume,
+            });
+          }
+          if (cfg.browserPermission === 'granted') {
+            showForegroundBrowserNotification({
+              notificationId: item.id,
+              title: item.title || 'SmartTraffic Alert',
+              message: item.message || '',
+              targetPath: item.targetPath || '',
+              onNavigate: cfg.onNavigate,
+            });
+          }
+        }
+      });
+    };
+
+    const mergeAndPublish = () => {
+      const merged = [...broadcastItems, ...userItems].sort(
+        (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)
+      );
+      setNotifications(merged);
+      setLoading(false);
+      setError('');
+    };
 
     const unsubscribe = emergencyNotificationService.subscribeToUserNotifications(
       userId,
       (items) => {
-        setNotifications(items);
-        setLoading(false);
-        setError('');
-
-        if (initialLoadRef.current) {
-          items.forEach((n) => seenIdsRef.current.add(n.id));
-          initialLoadRef.current = false;
-          return;
-        }
-
-        const cfg = playbackConfigRef.current;
-
-        // Handle newly arrived notifications in real time
-        items.forEach((item) => {
-          if (seenIdsRef.current.has(item.id)) return;
-          seenIdsRef.current.add(item.id);
-
-          if (!item.read && !item.acknowledged) {
-            if (cfg.enableSoundControls && cfg.soundEnabled && cfg.soundUnlocked) {
-              playEmergencyTone({
-                alertId: item.id,
-                priority: item.priority || 'Normal',
-                notificationType: item.notificationType || '',
-                soundEnabled: cfg.soundEnabled,
-                volume: cfg.volume,
-              });
-            }
-
-            if (cfg.browserPermission === 'granted') {
-              showForegroundBrowserNotification({
-                notificationId: item.id,
-                title: item.title || 'SmartTraffic Alert',
-                message: item.message || '',
-                targetPath: item.targetPath || '',
-                onNavigate: cfg.onNavigate,
-              });
-            }
-          }
-        });
+        userItems = items;
+        mergeAndPublish();
+        const isInitial = initialLoadRef.current;
+        initialLoadRef.current = false;
+        triggerNewItemAlerts(items, isInitial);
       },
       (err) => {
         setError(err?.message || 'Unable to load notifications.');
@@ -157,10 +167,28 @@ export default function PersistentNotificationCenter({
       }
     );
 
+    const unsubscribeBroadcasts =
+      role !== 'citizen'
+        ? emergencyNotificationService.subscribeToOfficerEmergencyBroadcasts(
+            role,
+            (items) => {
+              broadcastItems = items;
+              mergeAndPublish();
+              const isInitial = !broadcastInitialized;
+              broadcastInitialized = true;
+              triggerNewItemAlerts(items, isInitial);
+            },
+            () => {
+              // Broadcast listener errors should not hide personal notifications
+            }
+          )
+        : () => {};
+
     return () => {
       if (typeof unsubscribe === 'function') unsubscribe();
+      if (typeof unsubscribeBroadcasts === 'function') unsubscribeBroadcasts();
     };
-  }, [userId]);
+  }, [userId, role]);
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
@@ -207,6 +235,10 @@ export default function PersistentNotificationCenter({
   const handleMarkAsRead = async (item) => {
     if (!item || item.read) return;
     try {
+      if (item.isBroadcast && item.broadcastAlertId) {
+        await emergencyNotificationService.acknowledgeOfficerBroadcast(item.broadcastAlertId, userId);
+        return;
+      }
       await emergencyNotificationService.markAsRead(item.id);
     } catch (err) {
       setError(err?.message || 'Failed to mark notification as read.');
@@ -214,10 +246,20 @@ export default function PersistentNotificationCenter({
   };
 
   const handleMarkAllAsRead = async () => {
-    const unreadIds = notifications.filter((n) => !n.read).map((n) => n.id);
-    if (unreadIds.length === 0) return;
+    const unreadIds = notifications.filter((n) => !n.read && !n.isBroadcast).map((n) => n.id);
+    const activeBroadcasts = notifications.filter((n) => n.isBroadcast && n.broadcastAlertId);
+    if (unreadIds.length === 0 && activeBroadcasts.length === 0) return;
     try {
-      await emergencyNotificationService.markAllAsRead(unreadIds);
+      if (unreadIds.length > 0) {
+        await emergencyNotificationService.markAllAsRead(unreadIds);
+      }
+      if (activeBroadcasts.length > 0) {
+        await Promise.all(
+          activeBroadcasts.map((b) =>
+            emergencyNotificationService.acknowledgeOfficerBroadcast(b.broadcastAlertId, userId)
+          )
+        );
+      }
     } catch (err) {
       setError(err?.message || 'Failed to mark all notifications as read.');
     }
@@ -227,6 +269,10 @@ export default function PersistentNotificationCenter({
     if (!item) return;
     acknowledgeSoundAlert(item.id);
     try {
+      if (item.isBroadcast && item.broadcastAlertId) {
+        await emergencyNotificationService.acknowledgeOfficerBroadcast(item.broadcastAlertId, userId);
+        return;
+      }
       await emergencyNotificationService.acknowledgeAlert(item.id, userId);
     } catch (err) {
       setError(err?.message || 'Failed to acknowledge alert.');

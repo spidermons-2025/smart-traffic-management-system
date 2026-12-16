@@ -16,6 +16,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore'
+import { emergencyNotificationService } from '../../emergencyNotificationService.js'
 import {
   ACTIVE_EMERGENCY_STATUSES,
   ASSIGNMENT_STATUS,
@@ -462,6 +463,20 @@ export const emergencyDataService = {
         batch.set(reportRefFn(activeDb, reportId), citizenReportDoc)
         batch.set(auditRefFn(activeDb, logId), auditLogDoc)
         await batch.commit()
+
+        if (!deps.writeBatch) {
+          emergencyNotificationService
+            .sendOfficerEmergencyBroadcast({
+              citizenUid: uid,
+              incidentId,
+              category: incidentType,
+              priority: trustedPriority === 'Critical' ? 'Critical' : 'High',
+              locationLabel: address,
+              latitude,
+              longitude,
+            })
+            .catch(() => {})
+        }
 
         const successResult = {
           success: true,

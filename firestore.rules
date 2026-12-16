@@ -693,6 +693,23 @@ rules_version = '2';
 //   - createdAt: timestamp (required, immutable)
 //   - updatedAt: timestamp (required)
 //
+// Collection: officerEmergencyBroadcasts (Privacy-safe officer emergency broadcasts)
+// Document ID: {alertId}
+// Fields:
+//   - alertId: string (required, immutable, == alertId, 1..64 chars)
+//   - incidentId: string | null (required, immutable, <= 64 chars)
+//   - category: string (required, immutable, 2..80 chars)
+//   - priority: string (required, immutable, enum: 'Critical' | 'High')
+//   - locationLabel: string (required, immutable, 2..200 chars, no PII)
+//   - latitude: number | null (required, immutable, -90..90)
+//   - longitude: number | null (required, immutable, -180..180)
+//   - createdByUid: string (required, immutable, 1..128 chars)
+//   - status: string (required, enum: 'ACTIVE' | 'ACKNOWLEDGED')
+//   - acknowledgedBy: string | null (required, 1..128 chars when non-null)
+//   - acknowledgedAt: timestamp | null (required)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -2217,6 +2234,30 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    function isValidOfficerEmergencyBroadcast(data, alertId) {
+      return validKeys(data, [
+               'alertId', 'incidentId', 'category', 'priority', 'locationLabel',
+               'latitude', 'longitude', 'createdByUid', 'status',
+               'acknowledgedBy', 'acknowledgedAt', 'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyString(data.alertId, 1, 64) &&
+             data.alertId == alertId &&
+             (data.incidentId == null || isBoundedString(data.incidentId, 64)) &&
+             isNonEmptyString(data.category, 2, 80) &&
+             data.priority is string &&
+             data.priority in ['Critical', 'High'] &&
+             isNonEmptyString(data.locationLabel, 2, 200) &&
+             (data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+             (data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+             isNonEmptyString(data.createdByUid, 1, 128) &&
+             data.status is string &&
+             data.status in ['ACTIVE', 'ACKNOWLEDGED'] &&
+             isNullableString(data.acknowledgedBy, 1, 128) &&
+             (data.acknowledgedAt == null || data.acknowledgedAt is timestamp) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules (roleIndex + 3-Role Nested Hierarchy)
     // ===============================================================
@@ -2648,6 +2689,22 @@ service cloud.firestore {
                         (request.resource.data.status != 'Rejected' ||
                          ('rejectionReason' in request.resource.data &&
                           isNonEmptyString(request.resource.data.rejectionReason, 5, 300)))) ||
+                       (isOffice() &&
+                        isValidVehicle(request.resource.data, vehicleId) &&
+                        resource.data.status == 'Pending Verification' &&
+                        request.resource.data.status in ['Verified', 'Rejected'] &&
+                        request.resource.data.verifiedBy == request.auth.uid &&
+                        request.resource.data.verifiedAt is timestamp &&
+                        (request.resource.data.status != 'Rejected' ||
+                         ('rejectionReason' in request.resource.data &&
+                          isNonEmptyString(request.resource.data.rejectionReason, 5, 300))) &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'status', 'verifiedAt', 'verifiedBy', 'rejectionReason', 'updatedAt'
+                        ]) &&
+                        areImmutableFieldsUnchanged([
+                          'vehicleId', 'ownerId', 'createdAt', 'registrationNumber',
+                          'vehicleType', 'manufacturer', 'model', 'fuelType'
+                        ])) ||
                        (isCitizen() &&
                         isOwner(resource.data.ownerId) &&
                         isValidVehicle(request.resource.data, vehicleId) &&
@@ -3539,6 +3596,37 @@ service cloud.firestore {
                        areImmutableFieldsUnchanged(['id', 'createdByUid', 'createdAt']);
 
       allow delete: if isActiveUser() && isAdmin();
+    }
+
+    // 13. Privacy-Safe Officer Emergency Broadcasts
+    match /officerEmergencyBroadcasts/{alertId} {
+      allow read: if isActiveUser() &&
+                     (isOffice() ||
+                      isAdmin() ||
+                      (isCitizen() && resource.data.createdByUid == request.auth.uid));
+
+      allow create: if isActiveUser() &&
+                       (isCitizen() || isOffice() || isAdmin()) &&
+                       isValidOfficerEmergencyBroadcast(request.resource.data, alertId) &&
+                       request.resource.data.createdByUid == request.auth.uid &&
+                       request.resource.data.status == 'ACTIVE' &&
+                       request.resource.data.acknowledgedBy == null &&
+                       request.resource.data.acknowledgedAt == null;
+
+      allow update: if isActiveUser() &&
+                       (isOffice() || isAdmin()) &&
+                       isValidOfficerEmergencyBroadcast(request.resource.data, alertId) &&
+                       resource.data.status == 'ACTIVE' &&
+                       request.resource.data.status == 'ACKNOWLEDGED' &&
+                       request.resource.data.acknowledgedBy == request.auth.uid &&
+                       request.resource.data.acknowledgedAt is timestamp &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acknowledgedBy', 'acknowledgedAt', 'updatedAt']) &&
+                       areImmutableFieldsUnchanged([
+                         'alertId', 'incidentId', 'category', 'priority', 'locationLabel',
+                         'latitude', 'longitude', 'createdByUid', 'createdAt'
+                       ]);
+
+      allow delete: if false;
     }
 
     // Default deny fallback

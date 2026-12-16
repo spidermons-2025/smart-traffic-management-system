@@ -53,6 +53,7 @@ import { Alert } from '../../components/ui/Alert'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { InputField } from '../../components/ui/InputField'
+import { Modal } from '../../components/ui/Modal'
 import { VehicleDetailsModal } from '../../components/vehicles/VehicleDetailsModal'
 import { ViolationDetailsModal } from '../../components/violations/ViolationDetailsModal'
 import { useAuth } from '../../context/useAuth'
@@ -169,6 +170,9 @@ export function OfficerDashboardPage() {
   const [reportSubmitBanner, setReportSubmitBanner] = useState(null)
   const [isSubmittingReport, setIsSubmittingReport] = useState(false)
   const [notifOverride, setNotifOverride] = useState(null)
+  const [vehicleActionBusyId, setVehicleActionBusyId] = useState('')
+  const [rejectVehicleTarget, setRejectVehicleTarget] = useState(null)
+  const [rejectVehicleReason, setRejectVehicleReason] = useState('')
   const isNotifCollapsed =
     notifOverride !== null
       ? notifOverride
@@ -1441,25 +1445,84 @@ export function OfficerDashboardPage() {
     )
   }
 
+  const handleApproveVehicle = async (vehicle) => {
+    if (!vehicle?.vehicleId || vehicleActionBusyId) return
+    setVehicleActionBusyId(vehicle.vehicleId)
+    const res = await dashboardDataService.approveVehicle(vehicle.vehicleId, user)
+    setVehicleActionBusyId('')
+    if (!res.success) {
+      pushToast({
+        type: 'error',
+        title: 'Vehicle Verification Failed',
+        message: res.error || 'Unable to verify vehicle registration.',
+      })
+      return
+    }
+    pushToast({
+      type: 'success',
+      title: 'Vehicle Verified',
+      message: res.message,
+    })
+    loadOfficerData()
+  }
+
+  const handleConfirmRejectVehicle = async (e) => {
+    e.preventDefault()
+    if (!rejectVehicleTarget?.vehicleId || vehicleActionBusyId) return
+    const cleanReason = rejectVehicleReason.trim()
+    if (cleanReason.length < 5) {
+      pushToast({
+        type: 'warning',
+        title: 'Rejection Reason Required',
+        message: 'Please provide a rejection reason of at least 5 characters.',
+      })
+      return
+    }
+    setVehicleActionBusyId(rejectVehicleTarget.vehicleId)
+    const res = await dashboardDataService.rejectVehicle(
+      rejectVehicleTarget.vehicleId,
+      cleanReason,
+      user
+    )
+    setVehicleActionBusyId('')
+    if (!res.success) {
+      pushToast({
+        type: 'error',
+        title: 'Rejection Failed',
+        message: res.error || 'Unable to reject vehicle registration.',
+      })
+      return
+    }
+    pushToast({
+      type: 'info',
+      title: 'Vehicle Marked Rejected',
+      message: res.message,
+    })
+    setRejectVehicleTarget(null)
+    setRejectVehicleReason('')
+    loadOfficerData()
+  }
+
   const renderVehicleLookupSection = () => (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#101B2D]">Vehicle Lookup</h1>
+          <h1 className="text-xl font-bold text-[#101B2D]">Vehicle Lookup &amp; Verification</h1>
           <p className="text-sm text-slate-600">
-            Search registered vehicles by registration number to verify status and
-            authorized owner details during enforcement review.
+            Search registered vehicles by registration number to inspect details and
+            approve or reject pending vehicle registrations.
           </p>
         </div>
-        <Badge variant="neutral">
-          <Lock className="h-3 w-3" aria-hidden="true" />
-          Read-Only Officer Access
+        <Badge variant="info">
+          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+          Officer Verification Access
         </Badge>
       </div>
 
-      <Alert variant="info" title="Read-Only Registry Permissions">
-        Traffic Officers may inspect vehicle verification status and linked owner records,
-        but cannot create, edit, approve, reject, or suspend vehicle registrations.
+      <Alert variant="info" title="Vehicle Verification Permissions">
+        Traffic Officers may inspect vehicle records and approve or reject registrations with{' '}
+        <strong>Pending Verification</strong> status. Only Administrators may edit core
+        registration fields or suspend verified vehicles.
       </Alert>
 
       <div className="rounded-lg border border-slate-200 bg-white p-4">
@@ -1534,9 +1597,34 @@ export function OfficerDashboardPage() {
           },
           {
             key: 'actions',
-            label: 'Details',
+            label: 'Actions',
             render: (v) => (
               <div className="flex flex-wrap items-center gap-1.5">
+                {v.status === 'Pending Verification' && (
+                  <>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={vehicleActionBusyId === v.vehicleId}
+                      onClick={() => handleApproveVehicle(v)}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {vehicleActionBusyId === v.vehicleId ? 'Saving...' : 'Approve'}
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      disabled={vehicleActionBusyId === v.vehicleId}
+                      onClick={() => {
+                        setRejectVehicleTarget(v)
+                        setRejectVehicleReason('')
+                      }}
+                    >
+                      <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      Reject
+                    </Button>
+                  </>
+                )}
                 <Button
                   variant="secondary"
                   size="sm"
@@ -2345,6 +2433,54 @@ export function OfficerDashboardPage() {
         displayTitle={qrBadgeTarget?.displayTitle}
         subtitle={qrBadgeTarget?.subtitle}
       />
+
+      <Modal
+        open={Boolean(rejectVehicleTarget)}
+        onClose={() => {
+          setRejectVehicleTarget(null)
+          setRejectVehicleReason('')
+        }}
+        icon={XCircle}
+        title="Reject Vehicle Registration"
+        subtitle={
+          rejectVehicleTarget
+            ? `${rejectVehicleTarget.registrationNumber} (${rejectVehicleTarget.manufacturer} ${rejectVehicleTarget.model})`
+            : ''
+        }
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleConfirmRejectVehicle} className="space-y-4">
+          <InputField
+            id="officer-reject-vehicle-reason"
+            label="Rejection Reason (min 5 characters) *"
+            placeholder="e.g., RC number mismatch or unclear registration details"
+            value={rejectVehicleReason}
+            onChange={(e) => setRejectVehicleReason(e.target.value)}
+            required
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setRejectVehicleTarget(null)
+                setRejectVehicleReason('')
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              size="sm"
+              disabled={Boolean(vehicleActionBusyId)}
+            >
+              {vehicleActionBusyId ? 'Rejecting...' : 'Confirm Reject'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </DashboardLayout>
   )
 }

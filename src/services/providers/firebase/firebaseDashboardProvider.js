@@ -1312,11 +1312,13 @@ export const firebaseDashboardProvider = {
     }
   },
 
-  async approveVehicle(vehicleId, adminUser) {
+  async approveVehicle(vehicleId, actorUser) {
     try {
-      if (adminUser?.roleKey !== 'admin') {
-        return { success: false, error: 'Unauthorized: Admin approval required.' }
+      const roleKey = actorUser?.roleKey
+      if (roleKey !== 'admin' && roleKey !== 'office') {
+        return { success: false, error: 'Unauthorized: Admin or Officer verification access required.' }
       }
+      const actorUid = actorUser.uid || actorUser.id
       const db = requireDb()
       const ref = doc(db, COLS.VEHICLES, vehicleId)
 
@@ -1326,10 +1328,13 @@ export const firebaseDashboardProvider = {
           throw new Error('Vehicle record not found.')
         }
         const target = mapVehicleDoc(snap)
+        if (roleKey === 'office' && target.status !== 'Pending Verification') {
+          throw new Error('Officers can only verify vehicles with Pending Verification status.')
+        }
         tx.update(ref, {
           status: 'Verified',
           verifiedAt: serverTimestamp(),
-          verifiedBy: adminUser.uid || adminUser.id,
+          verifiedBy: actorUid,
           rejectionReason: '',
           updatedAt: serverTimestamp(),
         })
@@ -1337,9 +1342,9 @@ export const firebaseDashboardProvider = {
       })
 
       await writeActivityAndNotification(db, {
-        actorId: adminUser.id,
-        actorRole: 'admin',
-        actorName: adminUser.fullName,
+        actorId: actorUid,
+        actorRole: roleKey,
+        actorName: actorUser.fullName,
         action: 'Vehicle Approved',
         targetId: vehicleId,
         targetType: 'Vehicle Registry',
@@ -1362,10 +1367,11 @@ export const firebaseDashboardProvider = {
     }
   },
 
-  async rejectVehicle(vehicleId, reason, adminUser) {
+  async rejectVehicle(vehicleId, reason, actorUser) {
     try {
-      if (adminUser?.roleKey !== 'admin') {
-        return { success: false, error: 'Unauthorized: Admin access required.' }
+      const roleKey = actorUser?.roleKey
+      if (roleKey !== 'admin' && roleKey !== 'office') {
+        return { success: false, error: 'Unauthorized: Admin or Officer access required.' }
       }
       const cleanReason = String(reason || '').trim()
       if (cleanReason.length < 5) {
@@ -1375,25 +1381,30 @@ export const firebaseDashboardProvider = {
         }
       }
 
+      const actorUid = actorUser.uid || actorUser.id
       const db = requireDb()
       const ref = doc(db, COLS.VEHICLES, vehicleId)
       const target = await runTransaction(db, async (tx) => {
         const snap = await tx.get(ref)
         if (!snap.exists()) throw new Error('Vehicle record not found.')
         const data = mapVehicleDoc(snap)
+        if (roleKey === 'office' && data.status !== 'Pending Verification') {
+          throw new Error('Officers can only reject vehicles with Pending Verification status.')
+        }
         tx.update(ref, {
           status: 'Rejected',
           rejectionReason: cleanReason,
-          verifiedAt: null,
+          verifiedBy: actorUid,
+          verifiedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         })
         return data
       })
 
       await writeActivityAndNotification(db, {
-        actorId: adminUser.id,
-        actorRole: 'admin',
-        actorName: adminUser.fullName,
+        actorId: actorUid,
+        actorRole: roleKey,
+        actorName: actorUser.fullName,
         action: 'Vehicle Rejected',
         targetId: vehicleId,
         targetType: 'Vehicle Registry',
