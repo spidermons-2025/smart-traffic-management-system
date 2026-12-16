@@ -47,6 +47,7 @@ import {
   timestampToLabel,
 } from '../../../firebase/firebaseFirestore.js'
 import { PAYMENT_METHODS } from '../../../constants/challanConstants.js'
+import { DEFAULT_VIOLATION_TYPES } from '../../../constants/violationConstants.js'
 import {
   formatRoleLabel,
   formatStaffRoleLabel,
@@ -324,10 +325,19 @@ async function fetchViolationTypesList(db) {
   const cacheKey = 'violationTypes:all'
   const cached = getCached(cacheKey)
   if (cached) return cached
-  const snap = await getDocs(
-    query(collection(db, COLS.VIOLATION_TYPES), limit(LIMITS.DEFAULT_LIST_LIMIT))
-  )
-  return setCached(cacheKey, snap.docs.map(mapViolationTypeDoc))
+  const byId = new Map(DEFAULT_VIOLATION_TYPES.map((t) => [t.typeId, { ...t, id: t.typeId }]))
+  try {
+    const snap = await getDocs(
+      query(collection(db, COLS.VIOLATION_TYPES), limit(LIMITS.DEFAULT_LIST_LIMIT))
+    )
+    for (const d of snap.docs) {
+      const mapped = mapViolationTypeDoc(d)
+      byId.set(mapped.typeId, mapped)
+    }
+  } catch {
+    // Fallback to built-in default MV Act violation categories when Firestore read fails
+  }
+  return setCached(cacheKey, Array.from(byId.values()))
 }
 
 function buildCoverageMeta(maxDocs, countsByCollection) {
@@ -1525,7 +1535,10 @@ export const firebaseDashboardProvider = {
         }
       }
       const db = requireDb()
-      await updateDoc(doc(db, COLS.VIOLATION_TYPES, typeId), {
+      const ref = doc(db, COLS.VIOLATION_TYPES, typeId)
+      const existing = await getDoc(ref)
+      const payload = {
+        violationTypeId: typeId,
         name: updates.name.trim(),
         description: updates.description.trim(),
         vehicleCategory: updates.vehicleCategory,
@@ -1534,7 +1547,16 @@ export const firebaseDashboardProvider = {
         severity: updates.severity,
         status: updates.status || 'Active',
         updatedAt: serverTimestamp(),
-      })
+      }
+      if (existing.exists()) {
+        await updateDoc(ref, payload)
+      } else {
+        await setDoc(ref, {
+          ...payload,
+          createdBy: adminUser.uid || adminUser.id,
+          createdAt: serverTimestamp(),
+        })
+      }
       invalidateCache()
       return {
         success: true,
@@ -1552,10 +1574,32 @@ export const firebaseDashboardProvider = {
       }
       const db = requireDb()
       const nextStatus = activeBool ? 'Active' : 'Inactive'
-      await updateDoc(doc(db, COLS.VIOLATION_TYPES, typeId), {
-        status: nextStatus,
-        updatedAt: serverTimestamp(),
-      })
+      const ref = doc(db, COLS.VIOLATION_TYPES, typeId)
+      const existing = await getDoc(ref)
+      if (existing.exists()) {
+        await updateDoc(ref, {
+          status: nextStatus,
+          updatedAt: serverTimestamp(),
+        })
+      } else {
+        const def = DEFAULT_VIOLATION_TYPES.find((t) => t.typeId === typeId)
+        if (!def) {
+          return { success: false, error: 'Violation category not found.' }
+        }
+        await setDoc(ref, {
+          violationTypeId: typeId,
+          name: def.name,
+          description: def.description,
+          vehicleCategory: def.vehicleCategory,
+          fineAmount: Number(def.fineAmount || 0),
+          legalReference: def.legalReference || '',
+          severity: def.severity,
+          status: nextStatus,
+          createdBy: adminUser.uid || adminUser.id,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      }
       invalidateCache()
       return {
         success: true,
@@ -1761,10 +1805,13 @@ export const firebaseDashboardProvider = {
       const typeSnap = await getDoc(
         doc(db, COLS.VIOLATION_TYPES, payload.violationTypeId)
       )
-      if (!typeSnap.exists()) {
+      const defaultType = DEFAULT_VIOLATION_TYPES.find(
+        (t) => t.typeId === payload.violationTypeId
+      )
+      if (!typeSnap.exists() && !defaultType) {
         return { success: false, error: 'Selected violation category not found.' }
       }
-      const vType = mapViolationTypeDoc(typeSnap)
+      const vType = typeSnap.exists() ? mapViolationTypeDoc(typeSnap) : defaultType
       if (vType.status !== 'Active') {
         return { success: false, error: 'Selected violation category is Inactive.' }
       }
