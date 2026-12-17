@@ -14,7 +14,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "test": "node --test tests/*.test.mjs",
-    "test:rules": "npx -y firebase-tools@latest emulators:exec --only firestore --project demo-traffic \"node tests/firestore.workflow.integration.mjs\"",
+    "test:rules": "npx -y firebase-tools@15.40.0 emulators:exec --only firestore --project demo-traffic \"node tests/firestore.workflow.integration.mjs\"",
     "preview": "vite preview"
   },
   "dependencies": {
