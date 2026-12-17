@@ -7,13 +7,16 @@ import {
   Volume2,
   VolumeX,
   ExternalLink,
+  MapPin,
   ShieldAlert,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
 import {
   emergencyNotificationService,
+  mergeNotificationsWithBroadcasts,
   NOTIFICATION_TYPES,
+  resolveNotificationTargetPath,
 } from '../../services/emergencyNotificationService';
 import {
   acknowledgeSoundAlert,
@@ -28,6 +31,11 @@ import {
   showForegroundBrowserNotification,
 } from '../../services/browserPushService';
 import { toEpochMs } from '../../services/emergencyTrackingEngine';
+import {
+  buildGoogleMapsUrl,
+  hasExactCoordinates,
+  scrollAfterNotificationOpen,
+} from '../../utils/mapLinks';
 
 const PRIORITY_BADGE_MAP = {
   Critical: 'bg-red-100 text-red-700 border-red-200',
@@ -57,11 +65,7 @@ export default function PersistentNotificationCenter({
       : internalCollapsed
     : false;
   const handleToggleCollapse = () => {
-    if (typeof onToggleCollapse === 'function') {
-      onToggleCollapse(!isCollapsed);
-    } else {
-      setInternalCollapsed((prev) => !prev);
-    }
+    setCollapsedState(!isCollapsed);
   };
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(() => Boolean(userId));
@@ -109,6 +113,19 @@ export default function PersistentNotificationCenter({
   const containerRef = useRef(null);
   const onBroadcastsChangeRef = useRef(onBroadcastsChange);
   onBroadcastsChangeRef.current = onBroadcastsChange;
+  const onToggleCollapseRef = useRef(onToggleCollapse);
+
+  useEffect(() => {
+    onToggleCollapseRef.current = onToggleCollapse;
+  }, [onToggleCollapse]);
+
+  const setCollapsedState = (nextCollapsed) => {
+    if (typeof onToggleCollapseRef.current === 'function') {
+      onToggleCollapseRef.current(nextCollapsed);
+    } else {
+      setInternalCollapsed(nextCollapsed);
+    }
+  };
 
   useEffect(() => {
     if (!collapsible || isCollapsed || typeof document === 'undefined') {
@@ -116,16 +133,12 @@ export default function PersistentNotificationCenter({
     }
     const handleOutside = (event) => {
       if (containerRef.current && !containerRef.current.contains(event.target)) {
-        if (typeof onToggleCollapse === 'function') {
-          onToggleCollapse(true);
-        } else {
-          setInternalCollapsed(true);
-        }
+        setCollapsedState(true);
       }
     };
     document.addEventListener('pointerdown', handleOutside);
     return () => document.removeEventListener('pointerdown', handleOutside);
-  }, [collapsible, isCollapsed, onToggleCollapse]);
+  }, [collapsible, isCollapsed]);
   const playbackConfigRef = useRef({
     enableSoundControls,
     soundEnabled,
@@ -181,7 +194,7 @@ export default function PersistentNotificationCenter({
               notificationId: item.id,
               title: item.title || 'SmartTraffic Alert',
               message: item.message || '',
-              targetPath: item.targetPath || '',
+              targetPath: resolveNotificationTargetPath(item),
               onNavigate: cfg.onNavigate,
             });
           }
@@ -190,9 +203,7 @@ export default function PersistentNotificationCenter({
     };
 
     const mergeAndPublish = () => {
-      const merged = [...broadcastItems, ...userItems].sort(
-        (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)
-      );
+      const merged = mergeNotificationsWithBroadcasts(broadcastItems, userItems);
       setNotifications(merged);
       setLoading(false);
       setError('');
@@ -310,11 +321,7 @@ export default function PersistentNotificationCenter({
         );
       }
       if (collapsible) {
-        if (typeof onToggleCollapse === 'function') {
-          onToggleCollapse(true);
-        } else {
-          setInternalCollapsed(true);
-        }
+        setCollapsedState(true);
       }
     } catch (err) {
       setError(err?.message || 'Failed to mark all notifications as read.');
@@ -337,14 +344,19 @@ export default function PersistentNotificationCenter({
 
   const handleOpenTarget = async (item) => {
     if (!item) return;
+    if (collapsible) {
+      setCollapsedState(true);
+    }
     if (item.isBroadcast) {
       // Silence alert chime on inspect without clearing the active broadcast until explicitly acknowledged
       acknowledgeSoundAlert(item.id);
     } else if (!item.read) {
       await handleMarkAsRead(item);
     }
-    if (typeof onNavigate === 'function' && item.targetPath) {
-      onNavigate(item.targetPath, item);
+    const destination = resolveNotificationTargetPath(item);
+    if (typeof onNavigate === 'function' && destination) {
+      onNavigate(destination, item);
+      scrollAfterNotificationOpen(destination, Boolean(item.isBroadcast));
     }
   };
 
@@ -578,7 +590,35 @@ export default function PersistentNotificationCenter({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {(() => {
+                      const mapsHref = buildGoogleMapsUrl({
+                        record: item,
+                        latitude: item.latitude,
+                        longitude: item.longitude,
+                        address: item.locationLabel,
+                        text: item.message,
+                      });
+                      if (!mapsHref) return null;
+                      return (
+                        <a
+                          href={mapsHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] font-medium px-2 py-1 rounded border border-red-200 bg-red-50 text-red-800 hover:bg-red-100 flex items-center gap-1"
+                        >
+                          <MapPin className="w-3 h-3" />
+                          {hasExactCoordinates({
+                            record: item,
+                            latitude: item.latitude,
+                            longitude: item.longitude,
+                            text: item.message,
+                          })
+                            ? 'Open GPS'
+                            : 'Open Map'}
+                        </a>
+                      );
+                    })()}
                     {!item.acknowledged &&
                       (priority === 'Critical' || priority === 'High') && (
                         <button

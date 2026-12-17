@@ -20,7 +20,13 @@ import { Badge } from '../components/ui/Badge'
 import { useAuth } from '../context/useAuth'
 import { useLanguage } from '../context/useLanguage'
 import { dashboardDataService } from '../services/dashboardDataService'
-import { emergencyNotificationService } from '../services/emergencyNotificationService'
+import {
+  emergencyNotificationService,
+  mergeNotificationsWithBroadcasts,
+  resolveNotificationTargetPath,
+} from '../services/emergencyNotificationService'
+import { scrollAfterNotificationOpen } from '../utils/mapLinks'
+import { acknowledgeSoundAlert } from '../utils/soundAlertEngine'
 import { cn } from '../utils/cn'
 
 function getInitials(name) {
@@ -94,25 +100,51 @@ export function DashboardLayout({
     let active = true
     const uid = user?.uid || user?.id
     if (!uid) return undefined
+    const isStaff = user?.roleKey === 'admin' || user?.roleKey === 'office'
+    let userItems = []
+    let broadcastItems = []
+
+    const publishMerged = () => {
+      if (active) {
+        setNotifications(mergeNotificationsWithBroadcasts(broadcastItems, userItems))
+      }
+    }
+
     const unsubscribe = emergencyNotificationService.subscribeToUserNotifications(
       uid,
       (list) => {
-        if (active) setNotifications(list)
+        userItems = list
+        publishMerged()
       },
       () => {
         dashboardDataService
           .getNotifications(user.roleKey, uid)
           .then((list) => {
-            if (active) setNotifications(list)
+            userItems = list
+            publishMerged()
           })
           .catch(() => {
-            if (active) setNotifications([])
+            userItems = []
+            publishMerged()
           })
       }
     )
+
+    const unsubscribeBroadcasts = isStaff
+      ? emergencyNotificationService.subscribeToOfficerEmergencyBroadcasts(
+          user.roleKey,
+          (items) => {
+            broadcastItems = items
+            publishMerged()
+          },
+          () => {}
+        )
+      : () => {}
+
     return () => {
       active = false
       if (typeof unsubscribe === 'function') unsubscribe()
+      if (typeof unsubscribeBroadcasts === 'function') unsubscribeBroadcasts()
     }
   }, [user, notificationRefreshToken])
 
@@ -126,23 +158,48 @@ export function DashboardLayout({
 
   const handleMarkNotificationRead = async (item) => {
     const id = typeof item === 'string' ? item : item?.id
-    const targetPath = typeof item === 'object' ? item?.targetPath : ''
-    if (id && !item?.isBroadcast) {
-      await dashboardDataService.markNotificationRead(id)
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-      )
+    const destination = resolveNotificationTargetPath(item)
+    if (item?.isBroadcast && id) {
+      acknowledgeSoundAlert(id)
+    } else if (id) {
+      try {
+        await dashboardDataService.markNotificationRead(id)
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+        )
+      } catch {
+        // Still allow navigation even if marking read fails transiently
+      }
     }
-    if (targetPath) {
+    if (destination) {
       setNotificationsOpen(false)
-      navigate(targetPath)
+      navigate(destination)
+      scrollAfterNotificationOpen(destination, Boolean(item?.isBroadcast))
     }
   }
 
   const handleMarkAllRead = async () => {
     if (!user) return
-    await dashboardDataService.markAllNotificationsRead(user.roleKey, user.id)
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+    const uid = user.uid || user.id
+    const activeBroadcasts = notifications.filter(
+      (n) => n.isBroadcast && n.broadcastAlertId
+    )
+    await dashboardDataService.markAllNotificationsRead(user.roleKey, uid)
+    if (activeBroadcasts.length > 0) {
+      await Promise.all(
+        activeBroadcasts.map((b) => {
+          acknowledgeSoundAlert(b.id)
+          return emergencyNotificationService
+            .acknowledgeOfficerBroadcast(b.broadcastAlertId, uid)
+            .catch(() => {})
+        })
+      )
+    }
+    setNotifications((prev) =>
+      prev
+        .filter((n) => !n.isBroadcast)
+        .map((n) => ({ ...n, read: true }))
+    )
     setNotificationsOpen(false)
   }
 
@@ -410,9 +467,15 @@ export function DashboardLayout({
                           <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
                             {item.message}
                           </p>
-                          <p className="mt-1 text-[10px] text-slate-400">
-                            {item.timestamp}
-                          </p>
+                          <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                            <span>{item.timestamp}</span>
+                            {item.targetPath && (
+                              <span className="inline-flex items-center gap-1 font-semibold text-[#1D4ED8]">
+                                Open
+                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                              </span>
+                            )}
+                          </div>
                         </button>
                       ))
                     )}

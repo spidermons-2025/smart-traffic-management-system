@@ -187,6 +187,21 @@ export function buildRoutedNotificationPayloads({
   })
 }
 
+export function mergeNotificationsWithBroadcasts(broadcastItems = [], userItems = []) {
+  return [...(Array.isArray(broadcastItems) ? broadcastItems : []), ...(Array.isArray(userItems) ? userItems : [])].sort(
+    (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)
+  )
+}
+
+export function resolveNotificationTargetPath(item) {
+  const rawPath = String(item?.targetPath || '').trim()
+  if (!rawPath) return ''
+  if (item?.isBroadcast && !rawPath.includes('#')) {
+    return `${rawPath}#active-citizen-alerts`
+  }
+  return rawPath
+}
+
 function mapNotificationDoc(snap) {
   const d = snap.data() || {}
   return {

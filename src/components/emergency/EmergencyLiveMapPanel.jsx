@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CloudRain,
   Compass,
+  ExternalLink,
   Filter,
   Hospital,
   Map as MapIcon,
@@ -23,6 +24,7 @@ import {
   classifyLocationFreshness,
 } from '../../services/emergencyTrackingEngine'
 import { Badge } from '../ui/Badge'
+import { buildGoogleMapsUrl, hasExactCoordinates } from '../../utils/mapLinks'
 import { EmergencyPriorityBadge } from './EmergencyPriorityBadge'
 
 const ASSIGNMENT_STATE_LABELS = {
@@ -562,9 +564,29 @@ export function EmergencyLiveMapPanel({
 
               <div>
                 <span className="text-slate-400 block">Address</span>
-                <span className="text-slate-800">
+                <span className="text-slate-800 block">
                   {selectedIncident.address || selectedIncident.locationName || 'Not specified'}
                 </span>
+                {(() => {
+                  const selectedMapUrl = buildGoogleMapsUrl({
+                    record: selectedIncident,
+                    address: selectedIncident.address || selectedIncident.locationName,
+                  })
+                  if (!selectedMapUrl) return null
+                  return (
+                    <a
+                      href={selectedMapUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline"
+                    >
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                      {hasExactCoordinates({ record: selectedIncident, text: selectedIncident.address })
+                        ? 'Open Citizen GPS in Google Maps'
+                        : 'Open Address in Google Maps'}
+                    </a>
+                  )
+                })()}
               </div>
 
               <div className="border-t border-slate-100 pt-2.5 space-y-1.5">

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  ExternalLink,
   Eye,
   GitMerge,
   History,
@@ -34,6 +35,7 @@ import {
 import { normalizeOfficerAvailability } from '../../services/emergencyDispatchEngine'
 import { adminGovernanceService } from '../../services/providers/firebase/adminGovernanceService'
 import { emergencyDataService } from '../../services/providers/firebase/emergencyDataService'
+import { buildGoogleMapsUrl, hasExactCoordinates } from '../../utils/mapLinks'
 import { StatCard } from '../dashboard/StatCard'
 import { Alert } from '../ui/Alert'
 import { Badge } from '../ui/Badge'
@@ -385,6 +387,28 @@ export function EmergencyCommandCenter({
                       <MapPin className="h-3 w-3" aria-hidden="true" />
                       {inc.address}
                     </span>
+                    {(() => {
+                      const incMapUrl = buildGoogleMapsUrl({
+                        record: inc,
+                        address: inc.address,
+                      })
+                      if (!incMapUrl) return null
+                      const exactGps = hasExactCoordinates({
+                        record: inc,
+                        text: inc.address,
+                      })
+                      return (
+                        <a
+                          href={incMapUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-[#1D4ED8] hover:underline"
+                        >
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          {exactGps ? 'Open GPS in Map' : 'Open in Map'}
+                        </a>
+                      )
+                    })()}
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3 w-3" aria-hidden="true" />
                       {formatTs(inc.firstReportedAt || inc.createdAt)}

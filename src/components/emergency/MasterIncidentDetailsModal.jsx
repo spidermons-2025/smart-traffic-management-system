@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   Clock,
+  ExternalLink,
   FileText,
   GitMerge,
   History,
@@ -16,6 +17,7 @@ import {
   TERMINAL_OR_RESOLVED_EMERGENCY_STATUSES,
 } from '../../constants/emergencyConstants'
 import { emergencyDataService } from '../../services/providers/firebase/emergencyDataService'
+import { buildGoogleMapsUrl, hasExactCoordinates } from '../../utils/mapLinks'
 import { Alert } from '../ui/Alert'
 import { Badge } from '../ui/Badge'
 import { EmergencyPriorityBadge } from './EmergencyPriorityBadge'
@@ -239,10 +241,32 @@ export function MasterIncidentDetailsModal({
             </div>
             <div className="space-y-1.5 text-xs text-[#475569]">
               <p className="font-semibold text-[#101B2D]">Location & Timestamps</p>
-              <p className="inline-flex items-center gap-1.5">
+              <p className="inline-flex flex-wrap items-center gap-1.5">
                 <MapPin className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />
-                {incident.address} ({Number(incident.latitude).toFixed(5)},{' '}
-                {Number(incident.longitude).toFixed(5)})
+                <span>
+                  {incident.address} ({Number(incident.latitude).toFixed(5)},{' '}
+                  {Number(incident.longitude).toFixed(5)})
+                </span>
+                {(() => {
+                  const modalMapUrl = buildGoogleMapsUrl({
+                    record: incident,
+                    address: incident.address,
+                  })
+                  if (!modalMapUrl) return null
+                  return (
+                    <a
+                      href={modalMapUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8] hover:bg-slate-100"
+                    >
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      {hasExactCoordinates({ record: incident, text: incident.address })
+                        ? 'Open GPS in Map'
+                        : 'Open in Map'}
+                    </a>
+                  )
+                })()}
               </p>
               <p className="inline-flex items-center gap-1.5">
                 <Clock className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />

@@ -66,6 +66,7 @@ import { IncidentManagementPanel } from '../../components/mobility/IncidentManag
 import { JunctionManagementPanel } from '../../components/mobility/JunctionManagementPanel'
 import EscalationCenterPanel from '../../components/mobility/EscalationCenterPanel'
 import PersistentNotificationCenter from '../../components/notifications/PersistentNotificationCenter'
+import { ActiveCitizenBroadcastAlertsCard } from '../../components/emergency/ActiveCitizenBroadcastAlertsCard'
 import { RoadClosureManagerPanel } from '../../components/v4/RoadClosureManagerPanel'
 import { StolenVehiclePanel } from '../../components/v4/StolenVehiclePanel'
 import { SystemHealthPanel } from '../../components/v4/SystemHealthPanel'
@@ -308,6 +309,7 @@ export function AdminDashboardPage() {
   const [emergenciesList, setEmergenciesList] = useState([])
   const [evidenceVaultList, setEvidenceVaultList] = useState([])
   const [appealsList, setAppealsList] = useState([])
+  const [citizenBroadcastAlerts, setCitizenBroadcastAlerts] = useState([])
   const [refreshTick, setRefreshTick] = useState(0)
 
   const loadSectionData = () => {
@@ -3127,6 +3129,13 @@ export function AdminDashboardPage() {
         )}
         {activeSection === 'emergency-management' && (
           <div className="space-y-6">
+            <div id="active-citizen-alerts" className="scroll-mt-24">
+              <ActiveCitizenBroadcastAlertsCard
+                alerts={citizenBroadcastAlerts}
+                currentUserId={user?.uid}
+                onNotify={pushToast}
+              />
+            </div>
             <Suspense
               fallback={
                 <div className="rounded-xl border border-[#DDE5F0] bg-white p-8 text-center text-sm text-slate-500">
@@ -3148,6 +3157,7 @@ export function AdminDashboardPage() {
                 userId={user?.uid}
                 role="admin"
                 enableSoundControls={true}
+                onBroadcastsChange={setCitizenBroadcastAlerts}
                 onNavigate={(path) => navigate(path)}
               />
               <EscalationCenterPanel

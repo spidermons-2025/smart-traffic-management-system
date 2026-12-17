@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  ExternalLink,
   FileCheck2,
   History,
   Lock,
@@ -27,6 +28,7 @@ import {
   normalizeOfficerAvailability,
 } from '../../services/emergencyDispatchEngine'
 import { emergencyDataService } from '../../services/providers/firebase/emergencyDataService'
+import { buildGoogleMapsUrl, hasExactCoordinates } from '../../utils/mapLinks'
 import {
   RESOLUTION_CATEGORIES,
   validateOfficerLocationUpdate,
@@ -398,6 +400,28 @@ export function OfficerEmergencyAssignmentsPanel({
                           <MapPin className="h-3 w-3" aria-hidden="true" />
                           {asn.incidentAddress}
                         </span>
+                        {(() => {
+                          const offerMapUrl = buildGoogleMapsUrl({
+                            record: asn,
+                            address: asn.incidentAddress,
+                          })
+                          if (!offerMapUrl) return null
+                          const exactGps = hasExactCoordinates({
+                            record: asn,
+                            text: asn.incidentAddress,
+                          })
+                          return (
+                            <a
+                              href={offerMapUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-semibold text-[#1D4ED8] hover:underline"
+                            >
+                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                              {exactGps ? 'Open GPS in Map' : 'Open in Map'}
+                            </a>
+                          )
+                        })()}
                         <span className="inline-flex items-center gap-1">
                           <Clock className="h-3 w-3" aria-hidden="true" />
                           Offered: {formatTs(asn.offeredAt)}
@@ -522,7 +546,34 @@ export function OfficerEmergencyAssignmentsPanel({
                 <p className="text-sm font-semibold text-[#101B2D]">
                   {asn.incidentTitle || asn.incidentType}
                 </p>
-                <p className="text-xs text-[#475569]">{asn.incidentAddress}</p>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569]">
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5 text-[#64748B]" aria-hidden="true" />
+                    {asn.incidentAddress}
+                  </span>
+                  {(() => {
+                    const activeMapUrl = buildGoogleMapsUrl({
+                      record: asn,
+                      address: asn.incidentAddress,
+                    })
+                    if (!activeMapUrl) return null
+                    const exactGps = hasExactCoordinates({
+                      record: asn,
+                      text: asn.incidentAddress,
+                    })
+                    return (
+                      <a
+                        href={activeMapUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-[#101B2D] hover:bg-slate-100"
+                      >
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        {exactGps ? 'Open GPS in Map' : 'Open in Map'}
+                      </a>
+                    )
+                  })()}
+                </div>
                 <p className="text-[11px] text-[#64748B]">
                   Accepted: {formatTs(asn.respondedAt)} • Incident remains open
                   until formally resolved through field lifecycle updates.
