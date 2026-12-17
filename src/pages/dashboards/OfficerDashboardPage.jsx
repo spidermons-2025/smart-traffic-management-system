@@ -17,6 +17,7 @@ import {
   FileText,
   LayoutDashboard,
   Lock,
+  Map as MapIcon,
   MapPin,
   MessageSquarePlus,
   QrCode,
@@ -83,9 +84,16 @@ const SmartCityDigitalTwin = lazy(() =>
   }))
 )
 
+const LiveTrafficMap = lazy(() =>
+  import('../../components/mobility/LiveTrafficMap').then((m) => ({
+    default: m.LiveTrafficMap,
+  }))
+)
+
 const SECTION_TITLES = {
   overview: 'Overview',
   'emergency-dispatch': 'Emergency Dispatch',
+  'traffic-map': 'Live Traffic Map',
   'digital-twin': '3D Smart City Digital Twin',
   'report-violation': 'Report Violation',
   assigned: 'Assigned Violations',
@@ -298,6 +306,7 @@ export function OfficerDashboardPage() {
       icon: Radio,
       badge: pendingEmergencyOffers,
     },
+    { label: 'Live Traffic Map', to: '/dashboard/office/traffic-map', icon: MapIcon },
     { label: '3D Digital Twin', to: '/dashboard/office/digital-twin', icon: Box },
     { label: 'Assigned Cases', to: '/dashboard/office/assigned', icon: ShieldAlert },
     {
@@ -2076,6 +2085,22 @@ export function OfficerDashboardPage() {
         onReturnOverview={() => navigate('/dashboard/office')}
       >
         {activeSection === 'overview' && renderOverview()}
+        {activeSection === 'traffic-map' && (
+          <Suspense
+            fallback={
+              <div className="rounded-xl border border-[#DDE5F0] bg-[#0B1220] p-10 text-center text-sm text-slate-300">
+                Loading Interactive Live Traffic Map...
+              </div>
+            }
+          >
+            <LiveTrafficMap
+              junctions={officerJunctions}
+              incidents={officerIncidents}
+              emergencies={officerEmergencies}
+              violations={officerData?.assignedViolations || []}
+            />
+          </Suspense>
+        )}
         {activeSection === 'digital-twin' && (
           <Suspense
             fallback={
@@ -2407,16 +2432,16 @@ export function OfficerDashboardPage() {
               currentUser={
                 officerData?.officerProfile?.availabilityStatus
                   ? {
-                      ...user,
-                      availabilityStatus: officerData.officerProfile.availabilityStatus,
-                      availabilityUpdatedAt: officerData.officerProfile.availabilityUpdatedAt,
-                      availabilityNote:
-                        officerData.officerProfile.availabilityNote ?? user?.availabilityNote ?? '',
-                      maxEmergencyWorkload:
-                        officerData.officerProfile.maxEmergencyWorkload ??
-                        user?.maxEmergencyWorkload ??
-                        null,
-                    }
+                    ...user,
+                    availabilityStatus: officerData.officerProfile.availabilityStatus,
+                    availabilityUpdatedAt: officerData.officerProfile.availabilityUpdatedAt,
+                    availabilityNote:
+                      officerData.officerProfile.availabilityNote ?? user?.availabilityNote ?? '',
+                    maxEmergencyWorkload:
+                      officerData.officerProfile.maxEmergencyWorkload ??
+                      user?.maxEmergencyWorkload ??
+                      null,
+                  }
                   : user
               }
               assignments={officerEmergencyAssignments}

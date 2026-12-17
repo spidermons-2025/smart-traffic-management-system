@@ -312,7 +312,10 @@ export default function PersistentNotificationCenter({
 
   const handleOpenTarget = async (item) => {
     if (!item) return;
-    if (!item.read) {
+    if (item.isBroadcast) {
+      // Silence alert chime on inspect without clearing the active broadcast until explicitly acknowledged
+      acknowledgeSoundAlert(item.id);
+    } else if (!item.read) {
       await handleMarkAsRead(item);
     }
     if (typeof onNavigate === 'function' && item.targetPath) {

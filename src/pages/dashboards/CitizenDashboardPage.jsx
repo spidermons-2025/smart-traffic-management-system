@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -14,6 +14,7 @@ import {
   IndianRupee,
   LayoutDashboard,
   Lock,
+  Map as MapIcon,
   Pencil,
   Plus,
   QrCode,
@@ -74,10 +75,17 @@ import { emergencyDataService } from '../../services/providers/firebase/emergenc
 import { formatAppErrorMessage } from '../../utils/errorMessages'
 import { formatInr } from '../../utils/formatters'
 
+const LiveTrafficMap = lazy(() =>
+  import('../../components/mobility/LiveTrafficMap').then((m) => ({
+    default: m.LiveTrafficMap,
+  }))
+)
+
 const SECTION_TITLES = {
   overview: 'Overview',
   'emergency-sos': 'Emergency SOS',
   'my-emergencies': 'My Emergency Reports',
+  'traffic-map': 'Live Traffic Map',
   vehicles: 'My Vehicles',
   violations: 'Violation History',
   challans: 'My Challans',
@@ -216,6 +224,7 @@ export function CitizenDashboardPage() {
     { label: 'Incident Reporting', to: '/dashboard/citizen/incidents', icon: AlertTriangle },
     { label: 'Complaints & Grievances', to: '/dashboard/citizen/grievances', icon: ShieldAlert },
     { label: 'Road Alerts', to: '/dashboard/citizen/road-alerts', icon: Radio },
+    { label: 'Live Traffic Map', to: '/dashboard/citizen/traffic-map', icon: MapIcon },
     { label: 'Smart Mobility Hub', to: '/dashboard/citizen/mobility-hub', icon: Car },
     { label: 'Personal Insights', to: '/dashboard/citizen/insights', icon: BarChart3 },
     {
@@ -1767,6 +1776,22 @@ export function CitizenDashboardPage() {
         )}
         {activeSection === 'mobility-hub' && (
           <CitizenMobilityHubPanel currentUser={user} />
+        )}
+        {activeSection === 'traffic-map' && (
+          <Suspense
+            fallback={
+              <div className="rounded-xl border border-[#DDE5F0] bg-[#0B1220] p-10 text-center text-sm text-slate-300">
+                Loading Interactive Live Traffic Map...
+              </div>
+            }
+          >
+            <LiveTrafficMap
+              junctions={[]}
+              incidents={citizenIncidents}
+              emergencies={[]}
+              violations={[]}
+            />
+          </Suspense>
         )}
         {activeSection === 'road-alerts' && (
           <div className="space-y-5">
