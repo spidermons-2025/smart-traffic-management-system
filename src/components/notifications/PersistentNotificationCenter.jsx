@@ -106,8 +106,26 @@ export default function PersistentNotificationCenter({
 
   const initialLoadRef = useRef(true);
   const seenIdsRef = useRef(new Set());
+  const containerRef = useRef(null);
   const onBroadcastsChangeRef = useRef(onBroadcastsChange);
   onBroadcastsChangeRef.current = onBroadcastsChange;
+
+  useEffect(() => {
+    if (!collapsible || isCollapsed || typeof document === 'undefined') {
+      return undefined;
+    }
+    const handleOutside = (event) => {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        if (typeof onToggleCollapse === 'function') {
+          onToggleCollapse(true);
+        } else {
+          setInternalCollapsed(true);
+        }
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, [collapsible, isCollapsed, onToggleCollapse]);
   const playbackConfigRef = useRef({
     enableSoundControls,
     soundEnabled,
@@ -291,6 +309,13 @@ export default function PersistentNotificationCenter({
           )
         );
       }
+      if (collapsible) {
+        if (typeof onToggleCollapse === 'function') {
+          onToggleCollapse(true);
+        } else {
+          setInternalCollapsed(true);
+        }
+      }
     } catch (err) {
       setError(err?.message || 'Failed to mark all notifications as read.');
     }
@@ -324,7 +349,7 @@ export default function PersistentNotificationCenter({
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+    <div ref={containerRef} className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
       {/* Header */}
       <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">

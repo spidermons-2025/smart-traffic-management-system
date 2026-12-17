@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import {
   Bell,
@@ -55,6 +55,22 @@ export function DashboardLayout({
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [notifications, setNotifications] = useState([])
+  const headerMenusRef = useRef(null)
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (
+        (notificationsOpen || profileMenuOpen) &&
+        headerMenusRef.current &&
+        !headerMenusRef.current.contains(event.target)
+      ) {
+        setNotificationsOpen(false)
+        setProfileMenuOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', handleOutsideClick)
+    return () => document.removeEventListener('pointerdown', handleOutsideClick)
+  }, [notificationsOpen, profileMenuOpen])
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -108,17 +124,26 @@ export function DashboardLayout({
     setCommandPaletteOpen(false)
   }
 
-  const handleMarkNotificationRead = async (id) => {
-    await dashboardDataService.markNotificationRead(id)
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-    )
+  const handleMarkNotificationRead = async (item) => {
+    const id = typeof item === 'string' ? item : item?.id
+    const targetPath = typeof item === 'object' ? item?.targetPath : ''
+    if (id && !item?.isBroadcast) {
+      await dashboardDataService.markNotificationRead(id)
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+      )
+    }
+    if (targetPath) {
+      setNotificationsOpen(false)
+      navigate(targetPath)
+    }
   }
 
   const handleMarkAllRead = async () => {
     if (!user) return
     await dashboardDataService.markAllNotificationsRead(user.roleKey, user.id)
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+    setNotificationsOpen(false)
   }
 
   const handleLogout = async () => {
@@ -321,6 +346,7 @@ export function DashboardLayout({
             {/* Multilingual Language Selector (EN / BN / HI) */}
             <LanguageSelector />
 
+            <div ref={headerMenusRef} className="flex items-center gap-2 sm:gap-3">
             {/* Notification Bell */}
             <div className="relative">
               <button
@@ -367,7 +393,7 @@ export function DashboardLayout({
                         <button
                           key={item.id}
                           type="button"
-                          onClick={() => handleMarkNotificationRead(item.id)}
+                          onClick={() => handleMarkNotificationRead(item)}
                           className={cn(
                             'w-full px-4 py-3 text-left transition-colors hover:bg-[#F5F7FA] cursor-pointer',
                             !item.read ? 'bg-[#FEF3D9]/30' : ''
@@ -457,6 +483,7 @@ export function DashboardLayout({
                   </div>
                 </div>
               )}
+            </div>
             </div>
           </div>
         </header>

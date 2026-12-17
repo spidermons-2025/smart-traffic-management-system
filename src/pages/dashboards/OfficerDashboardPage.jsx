@@ -187,10 +187,15 @@ export function OfficerDashboardPage() {
   const [rejectVehicleReason, setRejectVehicleReason] = useState('')
   const [citizenBroadcastAlerts, setCitizenBroadcastAlerts] = useState([])
   const [acknowledgingBroadcastId, setAcknowledgingBroadcastId] = useState('')
-  const isNotifCollapsed =
-    notifOverride !== null
-      ? notifOverride
-      : activeSection !== 'overview' && activeSection !== 'emergency-dispatch'
+  const isNotifCollapsed = notifOverride !== null ? notifOverride : true
+
+  useEffect(() => {
+    if (!actionBanner) return undefined
+    const timer = window.setTimeout(() => {
+      setActionBanner(null)
+    }, 5000)
+    return () => window.clearTimeout(timer)
+  }, [actionBanner])
 
   const loadOfficerData = () => {
     dashboardDataService.invalidateCache?.()
@@ -2061,7 +2066,17 @@ export function OfficerDashboardPage() {
     >
       {actionBanner && (
         <Alert variant={actionBanner.type} title={actionBanner.title}>
-          {actionBanner.message}
+          <div className="flex items-start justify-between gap-3">
+            <span>{actionBanner.message}</span>
+            <button
+              type="button"
+              onClick={() => setActionBanner(null)}
+              aria-label="Dismiss alert"
+              className="shrink-0 rounded p-0.5 text-xs font-bold opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
         </Alert>
       )}
 
