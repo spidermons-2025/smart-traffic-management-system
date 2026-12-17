@@ -73,11 +73,16 @@ export function OfficerEmergencyAssignmentsPanel({
   onRefresh,
   onNotify,
 }) {
-  const currentAvailability = normalizeOfficerAvailability(currentUser || {})
-  const freshness = classifyOfficerFreshness(currentUser || {})
+  const [savedOverride, setSavedOverride] = useState(null)
+  const effectiveUser = useMemo(
+    () => (savedOverride ? { ...(currentUser || {}), ...savedOverride } : currentUser || {}),
+    [currentUser, savedOverride]
+  )
+  const currentAvailability = normalizeOfficerAvailability(effectiveUser)
+  const freshness = classifyOfficerFreshness(effectiveUser)
   const workload = useMemo(
-    () => computeOfficerWorkloadSnapshot(currentUser || {}, assignments),
-    [currentUser, assignments]
+    () => computeOfficerWorkloadSnapshot(effectiveUser, assignments),
+    [effectiveUser, assignments]
   )
 
   const [selectedAvailability, setSelectedAvailability] =
@@ -139,6 +144,11 @@ export function OfficerEmergencyAssignmentsPanel({
     )
     setSavingAvailability(false)
     if (res.success) {
+      setSavedOverride({
+        availabilityStatus: selectedAvailability,
+        availabilityUpdatedAt: new Date().toISOString(),
+        availabilityNote: String(availabilityNote || '').trim(),
+      })
       setStatusFeedback({ type: 'success', title: 'Availability Updated', message: res.message })
       onNotify?.({ type: 'success', title: 'Availability Updated', message: res.message })
       onRefresh?.()

@@ -185,6 +185,7 @@ export function OfficerDashboardPage() {
       : activeSection !== 'overview' && activeSection !== 'emergency-dispatch'
 
   const loadOfficerData = () => {
+    dashboardDataService.invalidateCache?.()
     setLoading(true)
     setError('')
     setRefreshTick((t) => t + 1)
@@ -1144,13 +1145,12 @@ export function OfficerDashboardPage() {
                         setReportFieldErrors((prev) => ({ ...prev, vehicleId: '' }))
                       }
                     }}
-                    className={`flex items-start justify-between gap-2 rounded-md border p-3 text-left transition-colors ${
-                      isSelected
-                        ? 'border-[#101B2D] bg-[#101B2D]/5 ring-1 ring-[#101B2D]'
-                        : isVerified
-                          ? 'border-slate-200 bg-white hover:border-slate-400 cursor-pointer'
-                          : 'border-slate-200 bg-slate-50 opacity-65 cursor-not-allowed'
-                    }`}
+                    className={`flex items-start justify-between gap-2 rounded-md border p-3 text-left transition-colors ${isSelected
+                      ? 'border-[#101B2D] bg-[#101B2D]/5 ring-1 ring-[#101B2D]'
+                      : isVerified
+                        ? 'border-slate-200 bg-white hover:border-slate-400 cursor-pointer'
+                        : 'border-slate-200 bg-slate-50 opacity-65 cursor-not-allowed'
+                      }`}
                   >
                     <div className="space-y-0.5">
                       <p className="font-mono text-xs font-bold text-[#101B2D]">
@@ -2403,8 +2403,22 @@ export function OfficerDashboardPage() {
                 </div>
               </div>
             )}
-             <OfficerEmergencyAssignmentsPanel
-              currentUser={user}
+            <OfficerEmergencyAssignmentsPanel
+              currentUser={
+                officerData?.officerProfile?.availabilityStatus
+                  ? {
+                      ...user,
+                      availabilityStatus: officerData.officerProfile.availabilityStatus,
+                      availabilityUpdatedAt: officerData.officerProfile.availabilityUpdatedAt,
+                      availabilityNote:
+                        officerData.officerProfile.availabilityNote ?? user?.availabilityNote ?? '',
+                      maxEmergencyWorkload:
+                        officerData.officerProfile.maxEmergencyWorkload ??
+                        user?.maxEmergencyWorkload ??
+                        null,
+                    }
+                  : user
+              }
               assignments={officerEmergencyAssignments}
               loading={loading}
               onRefresh={loadOfficerData}

@@ -5,6 +5,10 @@ import { mobilityFirebaseService } from './providers/firebase/mobilityFirebaseSe
  * Unified Dashboard Data Service backed strictly by Cloud Firestore.
  */
 export const dashboardDataService = {
+  invalidateCache(prefix = '') {
+    return firebaseDashboardProvider.invalidateCache?.(prefix)
+  },
+
   getAdminDashboardData() {
     return firebaseDashboardProvider.getAdminDashboardData()
   },

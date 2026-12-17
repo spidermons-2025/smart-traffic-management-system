@@ -153,6 +153,12 @@ function mapUserDoc(snap) {
     shift: d.shift || 'Standard Duty',
     joiningDate: d.joiningDate || timestampToIsoDate(d.createdAt) || '',
     attendanceStatus: d.attendanceStatus || 'On Duty',
+    availabilityStatus: d.availabilityStatus || null,
+    availabilityUpdatedAt: d.availabilityUpdatedAt || null,
+    availabilityNote: d.availabilityNote || '',
+    maxEmergencyWorkload: d.maxEmergencyWorkload ?? null,
+    currentLatitude: d.currentLatitude ?? null,
+    currentLongitude: d.currentLongitude ?? null,
     dutySummary: d.dutySummary || '',
     statusReason: d.statusReason || '',
     address: d.address || '',
@@ -693,6 +699,10 @@ async function writeActivityAndNotification(
 }
 
 export const firebaseDashboardProvider = {
+  invalidateCache(prefix = '') {
+    invalidateCache(prefix)
+  },
+
   /**
    * Returns a normalized snapshot scoped to the acting user for analyticsService.
    */
